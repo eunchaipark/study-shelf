@@ -528,6 +528,7 @@
     padding:22px; box-shadow:var(--shadow-lg);
   }
   .modal h4{margin:0 0 14px; font-size:15px; font-family:var(--display-font); font-weight:600; color:var(--text-900); letter-spacing:-.01em;}
+  .modal p.modal-hint{font-size:12.5px; color:var(--text-500); margin-top:-4px;}
   .modal h4 .modal-hint{font-family:var(--ui-font); font-weight:500; font-size:12.5px; color:var(--text-500);}
   .modal p{margin:0 0 18px; font-size:13.5px; color:var(--text-500); line-height:1.55;}
   .modal h4, .modal p{overflow-wrap:anywhere;}
@@ -663,7 +664,17 @@
      spill into the scroll box above, while min-width keeps a narrow table
      stretched across the column exactly as before. */
   .read-inner table{border-collapse:collapse; width:max-content; min-width:100%; margin:0; font-size:.92em;}
-  .read-inner th,.read-inner td{border:1px solid rgba(0,0,0,0.15); padding:8px 10px; text-align:left;}
+  .read-inner th,.read-inner td{border:1px solid rgba(0,0,0,0.15); padding:8px 10px; text-align:left; vertical-align:top;}
+  /* Tables brought in from Word, PDF and 한글 are prose in cells, not short
+     values: they take the column's width and wrap, rather than run off the
+     side of a phone. One that still can't fit scrolls in its box as before. */
+  .read-inner table.doc-table{width:100%; min-width:0;}
+  /* narrow columns keep Korean words whole ("직계존속", not "직 / 계존속") */
+  .read-inner table.doc-table td, .read-inner table.doc-table th{word-break:keep-all; overflow-wrap:anywhere;}
+  /* tables brought in from Word carry paragraphs and lists in their cells */
+  .read-inner td > p, .read-inner th > p, .read-inner td > ul, .read-inner td > ol{margin:0 0 .4em;}
+  .read-inner td > :last-child, .read-inner th > :last-child{margin-bottom:0;}
+  .read-inner td img{margin:.3em 0;}
   .read-inner hr{border:none; border-top:1px solid rgba(0,0,0,0.15); margin:2em 0;}
   [data-theme="night"] .read-inner th, [data-theme="night"] .read-inner td,
   [data-theme="night"] .read-inner hr{border-color:rgba(255,255,255,0.16);}
@@ -1067,7 +1078,7 @@
       </div>
     </div>
 
-    <input type="file" id="fileInput" accept=".md,.markdown,text/markdown,text/plain,.png,.jpg,.jpeg,.gif,.webp,.svg,image/*" multiple>
+    <input type="file" id="fileInput" accept=".md,.markdown,text/markdown,text/plain,.docx,.pdf,.hwpx,.hwp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.png,.jpg,.jpeg,.gif,.webp,.svg,image/*" multiple>
     <input type="file" id="restoreInput" accept=".json,application/json">
   </section>
 
@@ -1368,6 +1379,9 @@
      exactly as typed, because the heading line was taken verbatim. The body
      was rendering correctly the whole time — only the labels lifted out of
      it were raw. Single _ is left alone so snake_case survives. */
+  // Kept exactly as it was: every saved title passes through it at launch,
+  // and if two versions of the app cleaned a title differently, they would
+  // rewrite each other's library for good. New cleaning goes in cleanTitle.
   function stripInlineMd(s){
     return String(s == null ? "" : s)
       .replace(/`([^`]*)`/g, "$1")
@@ -1381,6 +1395,20 @@
       .replace(/<\/?[a-zA-Z][^>]*>/g, "")
       .replace(/\s+/g, " ")
       .trim();
+  }
+  // A heading as a label, for chapter names and new books' titles: also an
+  // escaped character is that character ("0\. 순서" is "0. 순서", as Word
+  // headings come in), and the entities the converters write read as text.
+  function cleanTitle(s){
+    const kept = [];
+    const held = String(s == null ? "" : s)
+      .replace(/\\([\\`*_{}\[\]()#+\-.!|<>~$])/g, (m, c)=> "\u0000" + (kept.push(c) - 1) + "\u0001");
+    const out = stripInlineMd(held)
+      .replace(/\u0000(\d+)\u0001/g, (m, i)=> kept[+i])
+      .replace(/&#36;/g, "$").replace(/&#42;/g, "*").replace(/&amp;/g, "&");
+    // already in the form the launch-time cleanup leaves it in, so a saved
+    // title never changes again by itself
+    return stripInlineMd(out);
   }
   const genId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
   const escapeHtml = (s) => String(s).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[ch]));
@@ -3169,7 +3197,7 @@
       empty.innerHTML =
         '<svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/></svg>'+
         '<strong>'+(noFilesAtAll ? "아직 올린 파일이 없어요" : (libView==="browse" ? "이 폴더는 비어 있어요" : "여기엔 파일이 없어요"))+'</strong>'+
-        '<span>오른쪽 위 "파일 업로드" 버튼을 누르거나, md 파일을 화면에 끌어다 놓으면 서재에 추가돼요.</span>';
+        '<span>오른쪽 위 "파일 업로드" 버튼을 누르거나 파일을 화면에 끌어다 놓으면 서재에 추가돼요. 마크다운, 워드(docx), PDF, 한글(hwpx·hwp)을 올릴 수 있어요.</span>';
       list.appendChild(empty);
       return;
     }
@@ -3788,6 +3816,9 @@
     const menu = document.createElement("div");
     menu.className = "menu-pop";
     menu.innerHTML =
+      (appInstalled() ? '' :
+        '<button class="menu-item" id="installAppBtn"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7"/><path d="m9 11 3 3 3-3"/><path d="M10 18.5h4"/></svg>앱으로 설치</button>'+
+        '<div class="menu-divider"></div>')+
       '<button class="menu-item" id="uiThemeMenuBtn"></button>'+
       '<div class="menu-divider"></div>'+
       '<button class="menu-item" id="backupBtn"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>전체 백업 저장</button>'+
@@ -3808,6 +3839,7 @@
       cycleUiTheme();
       paintThemeItem();
     });
+    if($("installAppBtn")) $("installAppBtn").addEventListener("click", ()=>{ closeAllOverlays(); installApp(); });
     $("hlIndexBtn").addEventListener("click", ()=>{ closeAllOverlays(); openHighlightIndex(); });
     $("backupBtn").addEventListener("click", ()=>{ closeAllOverlays(); exportBackup(); });
     $("restoreBtn").addEventListener("click", ()=>{ closeAllOverlays(); $("restoreInput").click(); });
@@ -4488,20 +4520,22 @@
   // to each .md file so <img src="local.png"> can resolve to a data: URL.
   async function handleFileBatch(fileList){
     const mdFiles = fileList.filter(f=> /\.(md|markdown)$/i.test(f.name));
+    const docFiles = fileList.filter(f=> DOC_EXT_RE.test(f.name));
     const assetFiles = fileList.filter(f=> IMAGE_EXT_RE.test(f.name));
-    if(mdFiles.length===0){
+    if(mdFiles.length===0 && docFiles.length===0){
       if(fileList.length) toast(assetFiles.length
         ? "이미지는 마크다운 파일과 함께 올려주세요"
-        : "마크다운(.md) 파일만 서재에 추가할 수 있어요");
+        : "마크다운, 워드(docx), PDF, 한글(hwpx·hwp) 파일을 서재에 추가할 수 있어요");
       return;
     }
     let assetMap = {};
-    if(assetFiles.length){
+    if(assetFiles.length && mdFiles.length){
       for(const af of assetFiles){
         try{ assetMap[af.name] = await readFileAsDataURL(af); }catch(e){}
       }
     }
     for(const mf of mdFiles) await handleFile(mf, assetMap);
+    for(const df of docFiles) await handleDocument(df);
   }
 
   function handleFile(file, assetMap){
@@ -4513,33 +4547,8 @@
         try{
           await libraryReady;
           const text = decodeText(e.target.result);
-          const id = genId();
-          const title = stripInlineMd(firstH1(text)) || file.name.replace(/\.(md|markdown)$/i,"");
-          const chapters = chapterChunks(text, title); // count-only; images resolved at read time
-          // a book whose text could not be stored must not go on the shelf:
-          // it could never be opened, and every sync would fail trying to
-          // upload it
-          try{ await S.put("file-content:"+id, text); }
-          catch(err){ toast("\""+file.name+"\"을 저장하지 못했어요 · 기기 저장 공간을 확인해주세요"); return; }
-          if(assetMap && Object.keys(assetMap).length){
-            const used = {};
-            Object.keys(assetMap).forEach(name=>{ if(mdRefersTo(text, name)) used[name] = assetMap[name]; });
-            if(Object.keys(used).length){ try{ await S.put("assets:"+id, used); }catch(err){} }
-          }
-          const now = Date.now();
-          files.push({
-            id, name:file.name, title,
-            folderId: newBookFolderId(),
-            chapterCount: chapters.length,
-            createdTs: now,
-            updatedTs: now,
-            contentTs: now,
-            // no theme of its own yet, so it opens in the one that suits the
-            // screen (night on a dark one) rather than always a white page
-            progress: {chapterIdx:0, pct:0}
-          });
-          await persistFiles();
-          renderAll();
+          const title = cleanTitle(firstH1(text)) || file.name.replace(/\.(md|markdown)$/i,"");
+          await addBook(file.name, title, text, assetMap);
         }finally{ resolve(); }
       };
       // without this the promise never settles and every file queued behind
@@ -4547,6 +4556,61 @@
       reader.onerror = ()=>{ toast("\""+file.name+"\" 파일을 읽지 못했어요"); resolve(); };
       reader.readAsArrayBuffer(file);
     });
+  }
+
+  // Puts a book on the shelf: text, the pictures it names, and its record.
+  // Returns whether it got there.
+  async function addBook(fileName, title, text, assetMap){
+    const id = genId();
+    const chapters = chapterChunks(text, title); // count-only; images resolved at read time
+    // a book whose text could not be stored must not go on the shelf: it
+    // could never be opened, and every sync would fail trying to upload it
+    try{ await S.put("file-content:"+id, text); }
+    catch(err){ toast("\""+fileName+"\"을 저장하지 못했어요 · 기기 저장 공간을 확인해주세요"); return false; }
+    if(assetMap && Object.keys(assetMap).length){
+      const used = {};
+      Object.keys(assetMap).forEach(name=>{ if(mdRefersTo(text, name)) used[name] = assetMap[name]; });
+      if(Object.keys(used).length){ try{ await S.put("assets:"+id, used); }catch(err){} }
+    }
+    const now = Date.now();
+    files.push({
+      id, name: fileName, title,
+      folderId: newBookFolderId(),
+      chapterCount: chapters.length,
+      createdTs: now,
+      updatedTs: now,
+      contentTs: now,
+      // no theme of its own yet, so it opens in the one that suits the
+      // screen (night on a dark one) rather than always a white page
+      progress: {chapterIdx:0, pct:0}
+    });
+    await persistFiles();
+    renderAll();
+    return true;
+  }
+
+  // Word, PDF and 한글 files are turned into a book here, once, at upload.
+  async function handleDocument(file){
+    await libraryReady;
+    const label = "\"" + file.name + "\"";
+    toast(label + " 변환 중…");
+    let out;
+    try{
+      out = await convertDocument(file, (done, total)=> toast(label + " 변환 중… " + done + " / " + total + "쪽"));
+    }catch(e){
+      console.warn("convert failed", file.name, e);
+      toast(e && e.userMessage ? e.userMessage : label + "을 변환하지 못했어요");
+      return;
+    }
+    if(!out || !out.text.trim()){ toast(label + "에서 읽을 수 있는 글자를 찾지 못했어요"); return; }
+    // The file's name is its title — unless the name itself arrived broken
+    // (a zip made on a Korean PC and opened elsewhere turns 한글 into "���"):
+    // then the document's first heading names it instead.
+    let title = file.name.replace(/\.[^.]+$/, "").trim();
+    if(!title || /�/.test(title)) title = cleanTitle(firstH1(out.text)) || title.replace(/�+/g, "").trim() || "제목 없음";
+    if(await addBook(file.name, title, out.text, out.assets)){
+      toast(label + "을 서재에 추가했어요" + (out.note ? " · " + out.note : ""));
+    }
   }
 
   // Notes saved by older Windows tools are often CP949 rather than UTF-8,
@@ -4594,6 +4658,888 @@
     if(text.includes(name)) return true;
     try{ return text.includes(encodeURI(name)) || text.includes(encodeURIComponent(name)); }
     catch(e){ return false; }
+  }
+
+  /* ---------------- other formats: Word, PDF, 한글 ------------------------
+     Every format becomes what the shelf already knows — markdown text and a
+     map of pictures — at the moment it is uploaded. Chapters, highlights,
+     ink, search, export and sync then work on it exactly as on a .md file,
+     with nothing new for sync to carry. The converters are large and rarely
+     needed, so each one is fetched the first time it is used.
+
+     The formats share one intermediate shape, a list of blocks:
+       { type:"p", text, size, bold, styleLevel }   a paragraph
+       { type:"li", text }                          a bulleted line
+       { type:"h", level, text }                    a heading (1–3)
+       { type:"table", rows:[[{ parts, colspan, rowspan }]] }
+       { type:"img", name }                         a picture in the assets map
+     and one writer turns that into markdown. */
+  const DOC_EXT_RE = /\.(docx|pdf|hwpx|hwp)$/i;
+  function userError(msg){ const e = new Error(msg); e.userMessage = msg; return e; }
+  const scriptLoads = new Map();
+  function loadScriptOnce(src){
+    if(!scriptLoads.has(src)){
+      scriptLoads.set(src, new Promise((resolve, reject)=>{
+        const s = document.createElement("script");
+        s.src = src;
+        s.async = true;
+        s.onload = ()=> resolve();
+        // forgotten on failure, so the next upload tries again
+        s.onerror = ()=>{ scriptLoads.delete(src); s.remove(); reject(userError("변환 도구를 불러오지 못했어요 · 연결을 확인해주세요")); };
+        document.head.appendChild(s);
+      }));
+    }
+    return scriptLoads.get(src);
+  }
+  async function convertDocument(file, progress){
+    const ext = (file.name.match(/\.([^.]+)$/) || [])[1].toLowerCase();
+    const buf = await file.arrayBuffer();
+    if(ext === "docx") return convertDocx(buf);
+    if(ext === "pdf") return convertPdf(buf, progress);
+    if(ext === "hwpx") return convertHwpx(buf);
+    if(ext === "hwp") return convertHwp(buf);
+    throw userError("이 형식은 아직 읽을 수 없어요");
+  }
+
+  /* ---- writing blocks out as markdown ---- */
+  // Plain text that must stay plain once it is read as markdown: markup
+  // characters are escaped, and "$" becomes an entity so the math step
+  // never takes a price for a formula.
+  function mdPlain(s){
+    return String(s)
+      .replace(/&(?=#?[a-zA-Z0-9]+;)/g, "&amp;")
+      .replace(/\\/g, "\\\\")
+      .replace(/([`*_\[\]<>|~])/g, "\\$1")
+      .replace(/\$/g, "&#36;");
+  }
+  // Line breaks typed to fit the original page's width would break a phone's
+  // line in odd places ("…등본에" / "등재되어…"); they join back into the
+  // flow. One before a bullet or a number starts an item, and stays.
+  const ITEM_START = /^\s*([•·○◦▪■□◆◇※ㅇ*-]|\d{1,3}[.)]|[가-하][.)]|\(\d{1,3}\)|\([가-하]\)|[①-⑳])/;
+  function softBreaks(s){
+    const lines = String(s).split("\n").map(l=> l.trim()).filter(Boolean);
+    const out = [];
+    for(const l of lines){
+      if(out.length && !ITEM_START.test(l)) out[out.length - 1] += " " + l;
+      else out.push(l);
+    }
+    return out;
+  }
+  function mdParagraph(s){
+    return softBreaks(s).map(line=> mdPlain(line).replace(/^([#>+=-])/, "\\$1").replace(/^(\d+)([.)])(\s)/, "$1\\$2$3"))
+      .filter(Boolean).join("  \n");
+  }
+  // inside a raw HTML block markdown does nothing, but the math and the
+  // emphasis steps still read the text — so those characters are entities
+  function htmlCellText(s){
+    return softBreaks(s).map(l=> escapeHtml(l).replace(/\$/g, "&#36;").replace(/\*/g, "&#42;")).join("<br>");
+  }
+  function tableHtml(rows){
+    const body = rows.map(row=> "<tr>" + row.map(c=>{
+      const span = (c.colspan > 1 ? ' colspan="' + c.colspan + '"' : "") + (c.rowspan > 1 ? ' rowspan="' + c.rowspan + '"' : "");
+      const inner = (c.parts || []).map(p=> p.img ? '<img src="' + escapeHtml(p.img) + '" alt="">' : htmlCellText(p.text)).join("<br>");
+      return "<td" + span + ">" + inner + "</td>";
+    }).join("") + "</tr>").join("");
+    return '<table class="doc-table"><tbody>' + body + "</tbody></table>";
+  }
+  // Titles letter-spaced by hand ("제 1 장 개 요", "목 차") read as words
+  // again: a run of single syllables standing apart is one word.
+  function despaceTitle(t){
+    return t.replace(/(^|\s)((?:[가-힣]\s+·\s+){1,}[가-힣])(?=\s|$)/g, (m, pre, run)=> pre + run.replace(/\s+·\s+/g, ""))
+      .replace(/제\s*(\d+)\s*([장절편부권])(?=\s|$)/g, "제$1$2")
+      .replace(/(^|\s)((?:[가-힣] ){1,}[가-힣])(?=\s|$)/g, (m, pre, run)=> pre + run.replace(/ /g, ""));
+  }
+  function blocksToMarkdown(blocks){
+    const out = [];
+    for(const b of blocks){
+      if(b.type === "h"){
+        const t = despaceTitle(b.text.replace(/\s+/g, " ").trim());
+        if(t) out.push("#".repeat(Math.min(3, Math.max(1, b.level))) + " " + mdPlain(t));
+      } else if(b.type === "p"){
+        const t = mdParagraph(b.text);
+        if(t) out.push(b.bold && t.length <= 120 && !t.includes("\n") ? "**" + t + "**" : t);
+      } else if(b.type === "li"){
+        const t = mdPlain(b.text.replace(/\s+/g, " ").trim());
+        if(t) out.push("- " + t);
+      } else if(b.type === "table"){
+        if(b.rows.some(r=> r.some(c=> (c.parts || []).length))) out.push(tableHtml(b.rows));
+      } else if(b.type === "img"){
+        out.push("![](" + b.name + ")");
+      }
+    }
+    // list items stay together; everything else is its own block
+    let md = "";
+    out.forEach((s, i)=>{
+      if(i) md += (s.startsWith("- ") && out[i-1].startsWith("- ")) ? "\n" : "\n\n";
+      md += s;
+    });
+    return md.trim() + "\n";
+  }
+
+  /* ---- which paragraphs are headings ----
+     A style says so when there is one ("개요 1", "Heading 2", "1.1"), and is
+     believed only for a short line. Otherwise it is the type size: the size
+     carrying the most text is the body, and short lines set clearly larger
+     are headings, the largest size first. Headings 1 and 2 split chapters;
+     3 is a heading inside one. */
+  function styleHeadingLevel(name){
+    if(!name) return null;
+    const s = String(name).trim();
+    let m = /^(?:개요|outline|heading|제목)\s*(\d)\b/i.exec(s);
+    if(m) return +m[1];
+    if(/^(?:제목|title|문서\s*제목)$/i.test(s)) return 1;
+    // numbered style names some templates use: "1.0", "1.1", "1.1.1"
+    m = /^(\d+(?:\.\d+)+)$/.exec(s);
+    if(m){ const parts = m[1].split("."); return parts.length - (parts[parts.length-1] === "0" ? 1 : 0); }
+    return null;
+  }
+  // "<그림 3.1-1> …", "[표 2] …": a caption, however it is set
+  const CAPTION_RE = /^[<\[〈《(【]?\s*(그림|표|사진|도면|Figure|Fig\.?|Table)\s*[\dⅠ-Ⅻ]/i;
+  // A numbered section and its depth: "2.7.1 상위계획 검토" (3), "1.0 서론"
+  // (1), and — set larger or bold, since a plain list looks the same —
+  // "1. 설치 개요", "Ⅱ. 본론", "제3장 종합분석" (1).
+  function sectionDepth(t, emphasized){
+    let m = /^(\d{1,2}(?:\.\d{1,2}){1,3})\.?\s+[가-힣A-Z]/.exec(t);
+    if(m){
+      const parts = m[1].split(".");
+      return parts.length - (parts[parts.length - 1] === "0" ? 1 : 0);
+    }
+    if(!emphasized) return 0;
+    if(/^제\s*\d+\s*[장편부]/.test(t)) return 1;
+    if(/^([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]|[IVX]{1,4}|\d{1,2})\.\s*[가-힣A-Z(]/.test(t)) return 1;
+    return 0;
+  }
+  // a table-of-contents line: dot leaders, or a "3-12" page number at the end
+  const TOC_LINE_RE = /([.·…‥]{3,}\s*\d+(-\d+)?|\s\d+-\d+)$/;
+  function assignHeadings(blocks){
+    const paras = blocks.filter(b=> b.type === "p" && !b.inTable);
+    const short = (b)=> { const t = b.text.replace(/\s+/g, " ").trim(); return t.length > 0 && t.length <= 70 && !b.text.includes("\n") && !CAPTION_RE.test(t) && !TOC_LINE_RE.test(t); };
+    const round = (v)=> Math.round(v * 2) / 2;
+    // the body size: the one carrying the most text
+    const weight = new Map();
+    for(const b of paras) if(b.size) weight.set(round(b.size), (weight.get(round(b.size)) || 0) + b.text.length);
+    let body = 0, best = -1;
+    for(const [k, w] of weight) if(w > best){ best = w; body = k; }
+    const emphasized = (b)=> !!b.bold || (body > 0 && b.size >= body + 0.45);
+    let styled = 0;
+    for(const b of paras){
+      if(b.styleLevel && short(b) && b.styleLevel <= 3){ b.type = "h"; b.level = b.styleLevel; styled++; }
+    }
+    // numbered sections, when the styles said nothing: the shallowest
+    // numbering found marks chapters, the next level sections
+    if(styled < 2){
+      const depth = (b)=> sectionDepth(b.text.trim(), emphasized(b));
+      const numbered = paras.filter(b=> b.type === "p" && short(b) && !/[.。,:;]$/.test(b.text.trim()) && (!b.size || !body || b.size >= body - 0.25) && depth(b));
+      if(numbered.length >= 2){
+        const top = Math.min(...numbered.map(depth));
+        for(const b of numbered){ b.type = "h"; b.level = Math.min(3, depth(b) - top + 1); styled++; }
+      }
+    }
+    // a short line boxed on its own (a one-row table in 한글) is a title
+    // or a numbered question, set apart on purpose — unless it is set
+    // smaller than the text, which is what a boxed command or note looks like
+    const boxed = paras.filter(b=> b.type === "p" && b.boxed && short(b) && (!b.size || !body || b.size >= body - 0.25) && !/^※/.test(b.text.trim()) && !/[.다]$/.test(b.text.trim()));
+    if(boxed.length >= 2) for(const b of boxed){ b.type = "h"; b.level = styled >= 2 ? 3 : 2; }
+    const rest = paras.filter(b=> b.type === "p" && b.size);
+    if(!rest.length) return dedupeHeadings(blocks);
+    const cands = rest.filter(b=> short(b) && b.size >= body * 1.18 && !/[.。:,]$/.test(b.text.trim()));
+    // a size that sets a large share of the text is a body style, not a heading
+    const total = rest.reduce((n, b)=> n + b.text.length, 0);
+    const sizes = [...new Set(cands.map(b=> round(b.size)))]
+      .filter(k=> (weight.get(k) || 0) < total * 0.25)
+      .sort((a, b)=> b - a);
+    // set larger than any styled or numbered heading: the document's title
+    const marked = blocks.filter(b=> b.type === "h" && b.size);
+    const markedMax = marked.length ? Math.max(...marked.map(b=> b.size)) : Infinity;
+    for(const b of cands){
+      const r = sizes.indexOf(round(b.size));
+      if(r < 0) continue;
+      b.type = "h";
+      // with a style already marking chapters, sizes only mark sections
+      b.level = styled >= 2 ? (b.size > markedMax + 0.45 ? 1 : 3) : Math.min(3, r + 1);
+    }
+    // a bold short line at body size, standing alone, reads as a heading too
+    for(const b of rest){
+      if(b.type === "p" && b.bold && short(b) && b.text.trim().length <= 40 && round(b.size) >= body) { b.type = "h"; b.level = 3; }
+    }
+    dedupeHeadings(blocks);
+  }
+  // A chapter's opening page often lists its sections, which then follow
+  // under the same names; both read as headings, leaving a row of empty
+  // chapters. A heading repeated after next to no text keeps only the later.
+  function dedupeHeadings(blocks){
+    const norm = (t)=> t.replace(/\s+/g, "");
+    const demote = (b)=>{ b.type = "p"; delete b.level; };
+    const weightOf = (c)=> c.type === "h" ? 0 : (c.text || "").length + (c.type === "table" || c.type === "img" ? 300 : 0);
+    // Headings stacked one after another with nothing under them are a list
+    // — a chapter's opening page, a table of the whole report's contents —
+    // not the structure, when siblings sit side by side ("1.1, 1.2, 1.3").
+    // A chain going deeper ("제3장 → 3.1 → 3.1.1 → 가.") is structure.
+    const numberKind = (t)=>{
+      const s = t.trim();
+      let m;
+      if((m = /^(\d+(?:\.\d+)*)\.?\s/.exec(s))) return "d" + m[1].split(".").length + (/^\d+\.\s/.test(s) ? "." : "");
+      if(/^제\s*\d+\s*[장편부]/.test(s)) return "chap";
+      if(/^[가-하]\.\s/.test(s)) return "k";
+      if(/^\(\d+\)/.test(s)) return "(d)";
+      if(/^\([가-하]\)/.test(s)) return "(k)";
+      if(/^[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]\./.test(s)) return "R";
+      return "";
+    };
+    for(let i = 0; i < blocks.length; ){
+      if(blocks[i].type !== "h"){ i++; continue; }
+      const run = [i];
+      let j = i + 1, gap = 0;
+      for(; j < blocks.length; j++){
+        if(blocks[j].type === "h"){ if(gap < 40){ run.push(j); gap = 0; continue; } break; }
+        gap += weightOf(blocks[j]);
+        if(gap >= 40) break;
+      }
+      const kinds = run.map(k=> numberKind(blocks[k].text));
+      const siblings = kinds.some((k, n)=> n > 0 && k && k === kinds[n - 1]);
+      if(run.length >= 3 && siblings) run.forEach(k=> demote(blocks[k]));
+      i = run[run.length - 1] + 1;
+    }
+    // one title twice in a row under different numbers ("11.0 효과분석" over
+    // "제11장 효과분석" on a cover page): the first is the cover's
+    const bare = (t)=> norm(t.replace(/^\s*(제\s*\d+\s*[장절편부]|\d+(?:\.\d+)*\.?|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]\.|[가-하]\.|\(\d+\)|\([가-하]\))\s*/, ""));
+    for(let i = 0; i + 1 < blocks.length; i++){
+      const a = blocks[i], b = blocks[i + 1];
+      if(a.type === "h" && b.type === "h" && bare(a.text) && bare(a.text) === bare(b.text)) demote(a);
+    }
+    for(let i = 0; i < blocks.length; i++){
+      const b = blocks[i];
+      if(b.type !== "h") continue;
+      let between = 0;
+      for(let j = i + 1; j < blocks.length && between < 300; j++){
+        const c = blocks[j];
+        if(c.type === "h" && norm(c.text) === norm(b.text)){ b.type = "p"; delete b.level; break; }
+        if(c.type !== "h") between += (c.text || "").length + (c.type === "table" || c.type === "img" ? 300 : 0);
+      }
+    }
+  }
+
+  /* ---- Word (.docx) ---- */
+  async function convertDocx(buf){
+    await loadScriptOnce("./vendor/mammoth/mammoth.browser.min.js");
+    await loadScriptOnce("./vendor/turndown/turndown.js");
+    await loadScriptOnce("./vendor/turndown/turndown-plugin-gfm.js");
+    const assets = {};
+    let n = 0, skipped = 0;
+    const result = await mammoth.convertToHtml({ arrayBuffer: buf }, {
+      // Korean Word names its built-in styles in Korean
+      styleMap: [
+        "p[style-name='제목 1'] => h1:fresh", "p[style-name='제목 2'] => h2:fresh", "p[style-name='제목 3'] => h3:fresh",
+        "p[style-name='제목'] => h1:fresh", "p[style-name='Title'] => h1:fresh", "p[style-name='부제'] => h2:fresh", "p[style-name='Subtitle'] => h2:fresh",
+      ],
+      convertImage: mammoth.images.imgElement(async (image)=>{
+        const type = image.contentType || "";
+        // EMF/WMF drawings exist only in Office; a browser can't show them
+        if(!/^image\/(png|jpe?g|gif|webp|svg\+xml|bmp)$/i.test(type)){ skipped++; return { src: "" }; }
+        const b64 = await image.read("base64");
+        const ext = type.split("/")[1].replace("jpeg", "jpg").replace("svg+xml", "svg");
+        const name = "image-" + (++n) + "." + ext;
+        assets[name] = "data:" + type + ";base64," + b64;
+        return { src: name, alt: image.altText || "" };
+      }),
+    });
+    const td = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced", bulletListMarker: "-", emDelimiter: "*" });
+    // Word tables hold paragraphs, lists and pictures in their cells, which a
+    // markdown table can't — written as one they fell apart. They stay HTML.
+    td.use([turndownPluginGfm.strikethrough, turndownPluginGfm.taskListItems]);
+    td.addRule("docTable", {
+      filter: "table",
+      replacement: (content, node)=> "\n\n" + node.outerHTML.replace(/^<table\b/i, '<table class="doc-table"').replace(/\n+/g, " ") + "\n\n",
+    });
+    td.addRule("noEmptyImages", { filter: (node)=> node.nodeName === "IMG" && !node.getAttribute("src"), replacement: ()=> "" });
+    // headings deeper than 3 read as bold lines; they would not split chapters anyway
+    td.addRule("deepHeadings", { filter: ["h4", "h5", "h6"], replacement: (content)=> content.trim() ? "\n\n**" + content.trim() + "**\n\n" : "" });
+    let text = td.turndown(result.value || "");
+    // a price is not a formula
+    text = text.replace(/\$/g, "&#36;");
+    return { text, assets, note: skipped ? "그림 " + skipped + "개는 이 앱에서 볼 수 없는 형식이라 뺐어요" : "" };
+  }
+
+  /* ---- PDF ----
+     A PDF stores positioned pieces of text, not paragraphs; they are put
+     back together from where they sit. Lines come from pieces on one
+     baseline; paragraphs from lines that follow at the usual spacing and
+     run to the margin. The document's own outline, when it has one, marks
+     the chapters. Running heads and page numbers repeated on every page are
+     dropped. A page with no text layer (a scan) comes in as a picture. */
+  // a line that opens a new item: its symbol stays (□ ○ - carry meaning in
+  // Korean reports), but it never joins the line above
+  const PDF_BULLET_RE = /^(?:[•●○◦▪■□◆◇►▶▸·∙‣⁃※ㅇ]\s*|-\s+)/;
+  async function convertPdf(buf, progress){
+    const base = new URL("./vendor/pdfjs/", location.href).href;
+    let pdfjs;
+    try{ pdfjs = await import(base + "pdf.min.mjs"); }
+    catch(e){ throw userError("PDF 도구를 불러오지 못했어요 · 연결을 확인해주세요"); }
+    pdfjs.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.mjs";
+    let doc;
+    try{
+      doc = await pdfjs.getDocument({
+        data: new Uint8Array(buf), cMapUrl: base + "cmaps/", cMapPacked: true,
+        standardFontDataUrl: base + "standard_fonts/", wasmUrl: base + "wasm/", iccUrl: base + "iccs/",
+        isEvalSupported: false, enableXfa: false,
+      }).promise;
+    }catch(e){
+      if(e && e.name === "PasswordException") throw userError("암호가 걸린 PDF는 열 수 없어요");
+      throw userError("PDF를 열지 못했어요 · 파일이 손상됐을 수 있어요");
+    }
+    try{
+      const pages = [];
+      for(let p = 1; p <= doc.numPages; p++){
+        const page = await doc.getPage(p);
+        const height = page.getViewport({ scale: 1 }).height;
+        const tc = await page.getTextContent();
+        pages.push({ lines: pdfLines(tc.items), height });
+        page.cleanup();
+        if(progress && (p % 5 === 0 || p === doc.numPages)) progress(p, doc.numPages);
+      }
+      dropRunningLines(pages);
+      const outline = await pdfOutline(doc);
+      const assets = {};
+      const blocks = [];
+      let pictures = 0, picturesSkipped = 0;
+      const PICTURE_LIMIT = 60;
+      let carry = null;   // a paragraph that may continue onto the next page
+      for(let i = 0; i < pages.length; i++){
+        const pg = pages[i];
+        const chars = pg.lines.reduce((n, l)=> n + l.text.replace(/\s/g, "").length, 0);
+        const marks = outline ? outline.filter(m=> m.page === i) : [];
+        const paras = pdfParagraphs(pg.lines);
+        // the document's outline names this page's chapters
+        for(const m of marks){
+          const want = m.title.replace(/\s+/g, "");
+          const hit = paras.find(pp=> pp.text.replace(/\s+/g, "").startsWith(want.slice(0, 24)) || (want.length > 4 && want.startsWith(pp.text.replace(/\s+/g, ""))));
+          if(hit){ hit.headingLevel = m.level; hit.text = m.title; }
+          else paras.unshift({ text: m.title, headingLevel: m.level, size: 0 });
+        }
+        const page = i + 1;
+        if(chars < 15){
+          // a scan: the page itself, under any chapter the outline puts here
+          carry = null;
+          for(const pp of paras.filter(pp=> pp.headingLevel)) blocks.push({ type: "h", level: pp.headingLevel, text: pp.text, page });
+          if(pictures < PICTURE_LIMIT){
+            const url = await pdfPageImage(doc, page);
+            if(url){ const name = "page-" + page + ".jpg"; assets[name] = url; blocks.push({ type: "img", name, page }); pictures++; }
+          } else picturesSkipped++;
+          continue;
+        }
+        paras.forEach((pp, k)=>{
+          if(pp.headingLevel){ carry = null; blocks.push({ type: "h", level: pp.headingLevel, text: pp.text, page }); return; }
+          // the last paragraph of the previous page running on into this one
+          if(k === 0 && carry && !pp.bullet && Math.abs(pp.size - carry.size) < Math.max(0.6, carry.size * 0.08)){
+            carry.text = joinPdfLines(carry.text, pp.text);
+            carry.open = pp.open;
+            return;
+          }
+          blocks.push({ type: "p", text: pp.text, size: pp.size, open: pp.open, page });
+        });
+        const last = blocks[blocks.length - 1];
+        carry = last && last.type === "p" && last.open ? last : null;
+      }
+      if(outline){
+        // the outline has the chapters; type size can still mark sections
+        const sized = blocks.filter(b=> b.type === "p");
+        assignHeadings(sized);
+        for(const b of sized) if(b.type === "h") b.level = 3;
+      } else assignHeadings(blocks);
+      // with nothing to split on, a long PDF still gets chapters: by pages
+      const splits = blocks.filter(b=> b.type === "h" && b.level <= 2).length;
+      if(splits < 2 && pages.length > 12) addPageChapters(blocks, pages);
+      const notes = [];
+      if(pictures) notes.push("글자가 없는 " + pictures + "쪽은 그림으로 넣었어요");
+      if(picturesSkipped) notes.push(picturesSkipped + "쪽은 그림이 너무 많아 뺐어요");
+      return { text: blocksToMarkdown(blocks), assets, note: notes.join(" · ") };
+    }finally{
+      try{ await doc.destroy(); }catch(e){}
+    }
+  }
+  // positioned pieces → lines, in the order the page draws them (for most
+  // documents that is reading order, columns included)
+  // Bullets set in Wingdings without a Unicode map arrive as the letters
+  // that share their codes ("Ÿ" for •), or as private-use characters.
+  const WINGDINGS = { "": "•", "": "•", "": "▪", "": "■", "": "❑", "": "➢", "": "✓", "": "◆", "": "❖", "": "→" };
+  function pdfGlyphs(s){
+    return s.replace(/[-]/g, (c)=> WINGDINGS[c] || "•").replace(/^\s*[Ÿ§](?=\s|$)/, (m)=> m.trim() === "§" ? "▪" : "•");
+  }
+  // Pieces go on one line by where they sit: on the same baseline, each to
+  // the right of the last. The end-of-line hints the text layer gives can't
+  // be trusted for this — justified text came back one word per line.
+  function pdfLines(items){
+    const lines = [];
+    let cur = null;
+    for(const it of items){
+      if(typeof it.str !== "string" || !it.str.length) continue;
+      // a space is a space, whatever width the font claims for it — some
+      // claim many times the letter's, which threw every following letter
+      // of a spaced-out title onto a line of its own
+      if(!it.str.trim()){ if(cur) cur.space = true; continue; }
+      const t = it.transform;
+      const size = Math.hypot(t[2], t[3]) || it.height || 10;
+      const x = t[4], y = t[5];
+      const em = cur ? Math.max(cur.size, size) : size;
+      const same = cur && Math.abs(y - cur.y) < em * 0.45 && x > cur.x1 - em * 0.6;
+      if(!same){
+        cur = { parts: [], size, y, x0: x, x1: x, weight: 0 };
+        lines.push(cur);
+      } else {
+        const gap = x - cur.x1;
+        const prevPart = cur.parts[cur.parts.length - 1] || "";
+        if(gap > em * 3.5) cur.parts.push("  ·  ");        // a wide gap: a table's next column
+        else if((cur.space || gap > em * 0.18) && !/\s$/.test(prevPart) && !/^\s/.test(it.str)) cur.parts.push(" ");
+      }
+      cur.space = false;
+      cur.parts.push(it.str);
+      cur.x1 = Math.max(cur.x1, x + (it.width || 0));
+      // the line's size is the one most of its text is set in
+      const w = it.str.trim().length;
+      if(w > cur.weight){ cur.size = size; cur.weight = w; }
+    }
+    return lines.map(l=> ({ text: pdfGlyphs(l.parts.join("").replace(/\s+/g, " ").trim()), size: l.size, x0: l.x0, x1: l.x1, y: l.y }))
+      .filter(l=> l.text);
+  }
+  // running heads, footers and page numbers: the same line in the top or
+  // bottom margin of many pages
+  function dropRunningLines(pages){
+    const key = (t)=> t.replace(/\d+/g, "#").replace(/\s+/g, "");
+    const inMargin = (l, h)=> l.y > h * 0.9 || l.y < h * 0.1;
+    const count = new Map();
+    for(const pg of pages){
+      const seen = new Set();
+      for(const l of pg.lines) if(inMargin(l, pg.height)) seen.add(key(l.text));
+      for(const k of seen) count.set(k, (count.get(k) || 0) + 1);
+    }
+    const need = Math.max(3, pages.length * 0.3);
+    const pageNo = /^[-–—(\[\s]*(\d+|[ivxlc]+)([\s)\]\-–—]*(\/|of)?\s*\d*)?[\s)\]\-–—]*$/i;
+    for(const pg of pages){
+      pg.lines = pg.lines.filter(l=> !(inMargin(l, pg.height) && (count.get(key(l.text)) >= need || pageNo.test(l.text))));
+    }
+  }
+  function joinPdfLines(a, b){
+    if(/[A-Za-z]-$/.test(a) && /^[a-z]/.test(b)) return a.slice(0, -1) + b;   // a word hyphenated across the break
+    return a + " " + b;
+  }
+  function pdfParagraphs(lines){
+    const out = [];
+    if(!lines.length) return out;
+    const gaps = [];
+    for(let i = 1; i < lines.length; i++){
+      const a = lines[i-1], b = lines[i], dy = (a.y - b.y) / b.size;
+      if(dy > 0.6 && dy < 4 && Math.abs(a.size - b.size) < 0.6) gaps.push(dy);
+    }
+    gaps.sort((p, q)=> p - q);
+    const lineGap = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 1.4;
+    const rights = lines.map(l=> l.x1).sort((p, q)=> p - q);
+    const right = rights[Math.floor(rights.length * 0.9)] || 0;
+    const NUMBERED = /^(\(?\d{1,3}[.)]|\(?[가-하][.)]|[①-⑳]|제\s*\d+\s*[장절편조])\s*/;
+    let para = null;
+    for(const l of lines){
+      const bullet = PDF_BULLET_RE.test(l.text) && l.text.length > 1;
+      const numbered = NUMBERED.test(l.text);
+      if(para){
+        const p = para.last;
+        const dy = (p.y - l.y) / l.size;
+        const sameSize = Math.abs(l.size - p.size) < Math.max(0.6, p.size * 0.08);
+        const prevShort = p.x1 < right - p.size * 2;
+        if(sameSize && dy > 0 && dy < lineGap * 1.45 && !prevShort && !bullet && !numbered){
+          para.text = joinPdfLines(para.text, l.text);
+          para.last = l;
+          para.open = l.x1 >= right - l.size * 2;
+          continue;
+        }
+      }
+      para = { text: l.text, size: l.size, last: l, bullet: bullet || numbered, open: l.x1 >= right - l.size * 2 };
+      out.push(para);
+    }
+    return out;
+  }
+  // the document's bookmarks: [{ page (0-based), title, level }]
+  async function pdfOutline(doc){
+    let outline = null;
+    try{ outline = await doc.getOutline(); }catch(e){}
+    if(!outline || !outline.length) return null;
+    const marks = [];
+    const walk = async (items, level)=>{
+      for(const it of items){
+        const title = String(it.title || "").replace(/\s+/g, " ").trim();
+        if(title){
+          try{
+            let dest = it.dest;
+            if(typeof dest === "string") dest = await doc.getDestination(dest);
+            if(Array.isArray(dest) && dest[0] != null){
+              const page = typeof dest[0] === "number" ? dest[0] : await doc.getPageIndex(dest[0]);
+              marks.push({ page, title, level });
+            }
+          }catch(e){}
+        }
+        if(level < 2 && it.items && it.items.length) await walk(it.items, level + 1);
+      }
+    };
+    await walk(outline, 1);
+    return marks.length >= 2 ? marks : null;
+  }
+  async function pdfPageImage(doc, n){
+    let canvas = null;
+    try{
+      const page = await doc.getPage(n);
+      const vp1 = page.getViewport({ scale: 1 });
+      const scale = Math.min(2, 1400 / vp1.width);
+      const vp = page.getViewport({ scale });
+      canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(vp.width);
+      canvas.height = Math.ceil(vp.height);
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvas, canvasContext: ctx, viewport: vp }).promise;
+      page.cleanup();
+      return canvas.toDataURL("image/jpeg", 0.72);
+    }catch(e){
+      console.warn("pdf page image failed", n, e);
+      return null;
+    }finally{
+      if(canvas){ canvas.width = canvas.height = 0; }
+    }
+  }
+  // ten pages to a chapter, named by their pages
+  function addPageChapters(blocks, pages){
+    const n = pages.length, step = n > 300 ? Math.ceil(n / 30) : 10;
+    for(let from = 1; from <= n; from += step){
+      const to = Math.min(n, from + step - 1);
+      const at = blocks.findIndex(b=> (b.page || 0) >= from);
+      if(at < 0) break;
+      // where the previous group ran on into this one, the chapter starts at the first block of the group
+      blocks.splice(at, 0, { type: "h", level: 2, text: from + "–" + to + "쪽", page: from });
+    }
+  }
+
+  // A table that is one row of a few short cells — a boxed title, a
+  // numbered question, a callout — is layout, not data. It reads as one
+  // paragraph, and can be a heading. Returns null for a real table.
+  function boxedLine(rows){
+    const cells = rows.flat();
+    if(rows.length !== 1 || !cells.length || cells.length > 3) return null;
+    if(!cells.every(c=> (c.parts || []).every(p=> p.text != null))) return null;
+    const texts = cells.map(c=> c.parts.map(p=> p.text).join("\n").trim()).filter(Boolean);
+    const text = texts.join(cells.length > 1 ? " " : "\n");
+    if(cells.length > 1 && (texts.some(t=> t.length > 80 || t.includes("\n")) || text.length > 120)) return null;
+    return { type: "p", text, size: Math.max(0, ...cells.map(c=> c.size || 0)), boxed: true };
+  }
+
+  /* ---- 한글 (.hwpx) ----
+     A zip of XML (OWPML): sections of paragraphs made of runs of text, with
+     tables and pictures inside runs. Character sizes and style names come
+     from the header, and decide the headings. */
+  async function convertHwpx(buf){
+    await loadScriptOnce("./vendor/jszip/jszip.min.js");
+    let zip;
+    try{ zip = await JSZip.loadAsync(buf); }
+    catch(e){ throw userError("한글(hwpx) 파일을 열지 못했어요 · 파일이 손상됐을 수 있어요"); }
+    const xml = async (path)=>{
+      const f = zip.file(path);
+      if(!f) return null;
+      const doc = new DOMParser().parseFromString(await f.async("string"), "application/xml");
+      return doc.getElementsByTagName("parsererror").length ? null : doc;
+    };
+    const els = (root, name)=> root ? Array.from(root.getElementsByTagNameNS("*", name)) : [];
+    const kids = (el, name)=> el ? Array.from(el.children).filter(c=> c.localName === name) : [];
+    const hpf = await xml("Contents/content.hpf");
+    const items = new Map();
+    for(const it of els(hpf, "item")) items.set(it.getAttribute("id"), { href: it.getAttribute("href"), type: it.getAttribute("media-type") });
+    let sections = els(hpf, "itemref").map(r=> items.get(r.getAttribute("idref"))).filter(it=> it && /section\d*\.xml$/i.test(it.href)).map(it=> it.href);
+    if(!sections.length){
+      sections = Object.keys(zip.files).filter(n=> /^Contents\/section\d+\.xml$/i.test(n))
+        .sort((a, b)=> parseInt(a.replace(/\D/g, ""), 10) - parseInt(b.replace(/\D/g, ""), 10));
+    }
+    if(!sections.length) throw userError("한글(hwpx) 파일에서 본문을 찾지 못했어요");
+    const header = await xml("Contents/header.xml");
+    const charSize = new Map(), charBold = new Map(), styleName = new Map();
+    for(const c of els(header, "charPr")){
+      charSize.set(c.getAttribute("id"), (parseInt(c.getAttribute("height"), 10) || 1000) / 100);
+      charBold.set(c.getAttribute("id"), els(c, "bold").length > 0);
+    }
+    for(const s of els(header, "style")) styleName.set(s.getAttribute("id"), [s.getAttribute("name"), s.getAttribute("engName")]);
+    const assets = {};
+    const picture = async (pic)=>{
+      const img = els(pic, "img")[0];
+      const ref = img && img.getAttribute("binaryItemIDRef");
+      const it = ref && items.get(ref);
+      const path = it ? it.href : (ref ? Object.keys(zip.files).find(n=> n.startsWith("BinData/" + ref)) : null);
+      const f = path && zip.file(path);
+      if(!f) return null;
+      const type = (it && it.type) || ("image/" + (path.split(".").pop() || "png").toLowerCase().replace("jpg", "jpeg"));
+      if(!/^image\/(png|jpe?g|gif|bmp|webp|svg\+xml)$/i.test(type)) return null;
+      const name = path.split("/").pop();
+      if(!assets[name]) assets[name] = "data:" + type + ";base64," + await f.async("base64");
+      return name;
+    };
+    // a run's text, with its line breaks and tabs
+    const runText = (t)=>{
+      let s = "";
+      for(const n of t.childNodes){
+        if(n.nodeType === 3) s += n.nodeValue;
+        else if(n.nodeType === 1){
+          const k = n.localName;
+          if(k === "lineBreak") s += "\n";
+          else if(k === "tab" || k === "fwSpace" || k === "nbSpace") s += " ";
+          else if(k === "hyphen") s += "-";
+          else s += n.textContent || "";
+        }
+      }
+      return s;
+    };
+    // one paragraph: its text, and the tables and pictures anchored in it
+    const readPara = (p)=>{
+      let text = "";
+      const sizes = new Map();
+      let boldChars = 0, chars = 0;
+      const objects = [];
+      for(const run of kids(p, "run")){
+        const cid = run.getAttribute("charPrIDRef");
+        for(const node of run.children){
+          const k = node.localName;
+          if(k === "t"){
+            const s = runText(node);
+            text += s;
+            const n = s.replace(/\s/g, "").length;
+            if(n){
+              const sz = charSize.get(cid) || 10;
+              sizes.set(sz, (sizes.get(sz) || 0) + n);
+              chars += n;
+              if(charBold.get(cid)) boldChars += n;
+            }
+          } else if(k === "tbl" || k === "pic") objects.push(node);
+          else if(k === "container" || k === "ctrl"){
+            for(const o of node.getElementsByTagNameNS("*", "pic")) objects.push(o);
+          }
+        }
+      }
+      let size = 0, most = -1;
+      for(const [sz, n] of sizes) if(n > most){ most = n; size = sz; }
+      const sn = styleName.get(p.getAttribute("styleIDRef")) || [];
+      const level = styleHeadingLevel(sn[0]) || styleHeadingLevel(sn[1]);
+      return { text: text.replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").trim(), size, bold: chars > 0 && boldChars >= chars * 0.8, styleLevel: level, objects };
+    };
+    const readTable = async (tbl, depth)=>{
+      const rows = [];
+      for(const tr of kids(tbl, "tr")){
+        const row = [];
+        for(const tc of kids(tr, "tc")){
+          const span = kids(tc, "cellSpan")[0];
+          const cell = { parts: [], colspan: parseInt(span && span.getAttribute("colSpan"), 10) || 1, rowspan: parseInt(span && span.getAttribute("rowSpan"), 10) || 1, size: 0 };
+          for(const sub of kids(tc, "subList")){
+            for(const p of kids(sub, "p")){
+              const r = readPara(p);
+              if(r.text) cell.parts.push({ text: r.text });
+              if(r.size > cell.size) cell.size = r.size;
+              for(const o of r.objects){
+                if(o.localName === "pic"){ const name = await picture(o); if(name) cell.parts.push({ img: name }); }
+                else if(depth < 3){
+                  // a table inside a cell is flattened into the cell's lines
+                  const inner = await readTable(o, depth + 1);
+                  for(const ir of inner) cell.parts.push({ text: ir.map(c=> c.parts.filter(x=> x.text).map(x=> x.text).join(" ")).filter(Boolean).join(" · ") });
+                }
+              }
+            }
+          }
+          row.push(cell);
+        }
+        rows.push(row);
+      }
+      return rows;
+    };
+    const blocks = [];
+    const emitPara = async (p)=>{
+      const r = readPara(p);
+      if(r.text) blocks.push({ type: "p", text: r.text, size: r.size, bold: r.bold, styleLevel: r.styleLevel });
+      for(const o of r.objects){
+        if(o.localName === "pic"){ const name = await picture(o); if(name) blocks.push({ type: "img", name }); continue; }
+        const rows = await readTable(o, 0);
+        const box = boxedLine(rows);
+        if(box){ if(box.text) blocks.push(box); continue; }
+        blocks.push({ type: "table", rows });
+      }
+    };
+    for(const path of sections){
+      const doc = await xml(path);
+      if(!doc) continue;
+      for(const p of kids(doc.documentElement, "p")) await emitPara(p);
+    }
+    assignHeadings(blocks);
+    return { text: blocksToMarkdown(blocks), assets };
+  }
+
+  /* ---- 한글 (.hwp) ----
+     The older binary format: a compound file (the same container old .doc
+     files use) whose BodyText sections are deflated streams of tagged
+     records. Text, table structure, type sizes and style names are read;
+     pictures and drawn objects are not. */
+  const HWP_TAG = { CHAR_SHAPE: 21, STYLE: 26, PARA_HEADER: 66, PARA_TEXT: 67, PARA_CHAR_SHAPE: 68, CTRL_HEADER: 71, LIST_HEADER: 72, TABLE: 77 };
+  async function convertHwp(buf){
+    await loadScriptOnce("./vendor/cfb/cfb.min.js");
+    let cfb;
+    try{ cfb = CFB.read(new Uint8Array(buf), { type: "array" }); }
+    catch(e){ throw userError("한글(hwp) 파일을 열지 못했어요 · 파일이 손상됐을 수 있어요"); }
+    const stream = (name)=>{
+      const i = cfb.FullPaths.findIndex(p=> p.toLowerCase().endsWith("/" + name.toLowerCase()));
+      const c = i >= 0 ? cfb.FileIndex[i].content : null;
+      return c ? new Uint8Array(c) : null;
+    };
+    const head = stream("FileHeader");
+    if(!head || new TextDecoder("ascii").decode(head.slice(0, 17)) !== "HWP Document File"){
+      throw userError("한글 97 같은 아주 오래된 형식은 읽을 수 없어요 · 한글에서 HWPX로 저장해 올려주세요");
+    }
+    const hv = new DataView(head.buffer, head.byteOffset, head.byteLength);
+    const flags = hv.getUint32(36, true);
+    if(flags & 2) throw userError("암호가 걸린 한글 문서는 열 수 없어요");
+    if(flags & 4) throw userError("배포용 한글 문서는 열 수 없어요 · 한글에서 HWPX로 저장해 올려주세요");
+    const compressed = !!(flags & 1);
+    // Hancom pads its streams past the end of the deflated data. The
+    // browser's own decompressor calls that padding an error and throws
+    // away whatever it hadn't handed over yet — a long chapter came out cut
+    // at 128KB with no sign anything was missing. fflate stops at the end of
+    // the data and ignores what follows.
+    await loadScriptOnce("./vendor/fflate/fflate.min.js");
+    const inflate = async (data)=>{
+      if(!compressed) return data;
+      try{ return fflate.inflateSync(data); }
+      catch(e){ throw userError("한글(hwp) 파일의 압축을 풀지 못했어요 · 한글에서 HWPX로 저장해 올려주세요"); }
+    };
+    const records = (data)=>{
+      const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+      const out = [];
+      let off = 0;
+      while(off + 4 <= data.length){
+        const h = dv.getUint32(off, true);
+        const tag = h & 0x3ff, level = (h >>> 10) & 0x3ff;
+        let size = h >>> 20;
+        off += 4;
+        if(size === 0xfff){ if(off + 4 > data.length) break; size = dv.getUint32(off, true); off += 4; }
+        if(off + size > data.length) break;
+        out.push({ tag, level, data: data.subarray(off, off + size) });
+        off += size;
+      }
+      return out;
+    };
+    const u16 = (d, o)=> o + 2 <= d.length ? d[o] | (d[o+1] << 8) : 0;
+    const u32 = (d, o)=> o + 4 <= d.length ? (d[o] | (d[o+1] << 8) | (d[o+2] << 16) | (d[o+3] << 24)) >>> 0 : 0;
+    const wstr = (d, o, n)=> { let s = ""; for(let i = 0; i < n; i++) s += String.fromCharCode(u16(d, o + i*2)); return s; };
+    // DocInfo: type sizes (1/100 pt) and boldness per character shape, and style names
+    const charShapes = [], styles = [];
+    const docInfo = stream("DocInfo");
+    if(docInfo){
+      for(const r of records(await inflate(docInfo))){
+        if(r.tag === HWP_TAG.CHAR_SHAPE) charShapes.push({ size: (u32(r.data, 42) | 0) / 100, bold: !!(u32(r.data, 46) & 2) });
+        else if(r.tag === HWP_TAG.STYLE){
+          const n1 = u16(r.data, 0), name = wstr(r.data, 2, n1);
+          const n2 = u16(r.data, 2 + n1*2), eng = wstr(r.data, 4 + n1*2, n2);
+          styles.push([name, eng]);
+        }
+      }
+    }
+    // a paragraph's text, with control characters taken out
+    const paraText = (d)=>{
+      let s = "";
+      for(let i = 0; i + 1 < d.length; ){
+        const c = u16(d, i);
+        if(c < 32){
+          if(c === 10) s += "\n";
+          else if(c === 9) s += " ";
+          else if(c === 24) s += "-";
+          else if(c === 30 || c === 31) s += " ";
+          // the rest carry seven more code units of their own
+          i += [0, 10, 13, 24, 25, 26, 27, 28, 29, 30, 31].includes(c) ? 2 : 16;
+          continue;
+        }
+        s += String.fromCharCode(c);
+        i += 2;
+      }
+      return s;
+    };
+    // records → a tree, each under the nearest record one level up
+    const tree = (recs)=>{
+      const root = { children: [] }, stack = [root];
+      for(const r of recs){
+        const node = { tag: r.tag, data: r.data, children: [] };
+        while(stack.length - 1 > r.level) stack.pop();
+        (stack[stack.length - 1] || root).children.push(node);
+        stack.length = r.level + 1;
+        stack[r.level + 1] = node;
+      }
+      return root;
+    };
+    const readPara = (node)=>{
+      const textRec = node.children.find(c=> c.tag === HWP_TAG.PARA_TEXT);
+      const text = textRec ? paraText(textRec.data) : "";
+      const styleId = node.data[10];
+      const st = styles[styleId] || [];
+      // the character shape that covers most of the text
+      const shapeRec = node.children.find(c=> c.tag === HWP_TAG.PARA_CHAR_SHAPE);
+      let size = 0, bold = false;
+      if(shapeRec){
+        const d = shapeRec.data, len = text.length, runs = [];
+        for(let o = 0; o + 8 <= d.length; o += 8) runs.push([u32(d, o), u32(d, o + 4)]);
+        let most = -1;
+        runs.forEach(([pos, id], k)=>{
+          const n = (k + 1 < runs.length ? runs[k+1][0] : len) - pos;
+          const cs = charShapes[id];
+          if(cs && n > most){ most = n; size = cs.size; bold = cs.bold; }
+        });
+      }
+      const tables = node.children.filter(c=> c.tag === HWP_TAG.CTRL_HEADER && ctrlId(c.data) === "tbl ");
+      return { text: text.replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").trim(), size, bold, styleLevel: styleHeadingLevel(st[0]) || styleHeadingLevel(st[1]), tables };
+    };
+    const ctrlId = (d)=> String.fromCharCode(d[3] || 32, d[2] || 32, d[1] || 32, d[0] || 32);
+    const readTable = (ctrl, depth)=>{
+      const cells = [];
+      let cell = null;
+      for(const c of ctrl.children){
+        if(c.tag === HWP_TAG.LIST_HEADER){
+          const d = c.data;
+          cell = { col: u16(d, 8), row: u16(d, 10), colspan: u16(d, 12) || 1, rowspan: u16(d, 14) || 1, parts: [], size: 0 };
+          cells.push(cell);
+        } else if(c.tag === HWP_TAG.PARA_HEADER && cell){
+          const r = readPara(c);
+          if(r.text) cell.parts.push({ text: r.text });
+          if(r.size > cell.size) cell.size = r.size;
+          for(const t of r.tables){
+            if(depth >= 3) continue;
+            for(const row of readTable(t, depth + 1)){
+              const line = row.map(x=> x.parts.map(p=> p.text).join(" ")).filter(Boolean).join(" · ");
+              if(line) cell.parts.push({ text: line });
+            }
+          }
+        }
+      }
+      const rows = [];
+      for(const c of cells.sort((a, b)=> a.row - b.row || a.col - b.col)){
+        (rows[c.row] = rows[c.row] || []).push(c);
+      }
+      return rows.filter(Boolean);
+    };
+    const blocks = [];
+    for(let s = 0; s < 1000; s++){
+      const data = stream("BodyText/Section" + s);
+      if(!data) break;
+      const root = tree(records(await inflate(data)));
+      for(const node of root.children){
+        if(node.tag !== HWP_TAG.PARA_HEADER) continue;
+        const r = readPara(node);
+        if(r.text) blocks.push({ type: "p", text: r.text, size: r.size, bold: r.bold, styleLevel: r.styleLevel });
+        for(const t of r.tables){
+          const rows = readTable(t, 0);
+          const box = boxedLine(rows);
+          if(box){ if(box.text) blocks.push(box); }
+          else if(rows.flat().length) blocks.push({ type: "table", rows });
+        }
+      }
+    }
+    if(!blocks.length) throw userError("한글(hwp) 파일에서 글자를 찾지 못했어요 · 한글에서 HWPX로 저장해 올려주세요");
+    assignHeadings(blocks);
+    return { text: blocksToMarkdown(blocks), assets: {}, note: "hwp는 글자와 표만 가져왔어요" };
   }
 
   const dragOverlay = $("dragOverlay");
@@ -4729,7 +5675,7 @@
         const end = i+1<headIdx.length ? headIdx[i+1] : lines.length;
         const text = lines.slice(start,end).join("\n");
         const m = lines[start].match(/^#{1,2}\s+(.*)/);
-        chunks.push({title: m ? (stripInlineMd(m[1]) || "챕터 "+(i+1)) : "챕터 "+(i+1), text});
+        chunks.push({title: m ? (cleanTitle(m[1]) || "챕터 "+(i+1)) : "챕터 "+(i+1), text});
       }
     } else {
       chunks.push({title: fallbackTitle, text: md});
@@ -6722,6 +7668,71 @@
   // take it off so the first press after a reload is not a dead one
   if(history.state && history.state.ss) takeSentinelBack();
 
+  /* ---------------- installing it as an app --------------------------------
+     The site already is an app — it works offline and keeps its own window
+     once installed — but the only way in was a browser menu few people
+     open. Chrome, Edge and Samsung Internet hand over an install prompt to
+     show from our own button; Safari has none, so there the button explains
+     the two taps instead. */
+  let installPrompt = null;
+  window.addEventListener("beforeinstallprompt", (e)=>{
+    e.preventDefault();
+    installPrompt = e;
+    // said once, the first time the browser says it could be installed
+    let told = false;
+    try{ told = !!localStorage.getItem("hint.install"); }catch(err){}
+    if(told || appInstalled()) return;
+    try{ localStorage.setItem("hint.install", "1"); }catch(err){}
+    setTimeout(()=>{
+      if(installPrompt && !readerScreenVisible()) toast("앱으로 설치하면 아이콘으로 바로 열고, 인터넷 없이도 읽을 수 있어요", "설치", installApp);
+    }, 4000);
+  });
+  window.addEventListener("appinstalled", ()=>{ installPrompt = null; toast("앱으로 설치했어요 · 홈 화면이나 바탕화면의 아이콘으로 열 수 있어요"); });
+  function appInstalled(){
+    return !!((window.matchMedia && (matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: window-controls-overlay)").matches))
+      || navigator.standalone === true);
+  }
+  async function installApp(){
+    if(appInstalled()){ toast("이미 앱으로 열려 있어요"); return; }
+    if(installPrompt){
+      const p = installPrompt;
+      try{
+        await p.prompt();
+        installPrompt = null;         // shown: a prompt can be used only once
+        await p.userChoice;
+        return;
+      }catch(e){
+        // refused (no tap behind it, or already used): the steps instead
+        console.warn("install prompt refused", e);
+      }
+    }
+    openInstallHelp();
+  }
+  function openInstallHelp(){
+    closeAllOverlays();
+    showOverlay();
+    const ua = navigator.userAgent || "";
+    const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const samsung = /SamsungBrowser/i.test(ua);
+    const android = /Android/i.test(ua);
+    const steps = ios
+      ? "Safari 아래쪽의 <b>공유</b> 버튼(네모에서 화살표가 나오는 모양)을 누르고 <b>홈 화면에 추가</b>를 고르세요."
+      : samsung
+        ? "아래쪽 <b>메뉴(≡)</b>를 누르고 <b>현재 페이지 추가 → 홈 화면</b>을 고르세요."
+        : android
+          ? "오른쪽 위 <b>⋮ 메뉴</b>를 누르고 <b>앱 설치</b>(또는 <b>홈 화면에 추가</b>)를 고르세요."
+          : "주소창 오른쪽 끝의 <b>설치 아이콘</b>(모니터에 화살표 모양)을 누르거나, <b>⋮ 메뉴 → 저장 및 공유 → 앱 설치</b>를 고르세요. (크롬·엣지)";
+    const modal = document.createElement("div");
+    modal.className = "modal";
+    modal.innerHTML =
+      '<h4>앱으로 설치하기</h4>'+
+      '<p>' + steps + '</p>'+
+      '<p class="modal-hint">설치하면 아이콘으로 바로 열리고, 인터넷이 없어도 읽을 수 있어요. 로그인과 동기화도 그대로예요. 새 버전은 저절로 받아져요.</p>'+
+      '<div class="modal-actions"><button class="btn btn-primary" id="closeInstallHelp">알겠어요</button></div>';
+    $("modalLayer").appendChild(modal);
+    $("closeInstallHelp").addEventListener("click", closeAllOverlays);
+  }
+
   /* ---------------- PWA: service worker registration ---------------- */
   // GitHub Pages serves sw.js with Cache-Control: max-age=600, so a plain
   // "./sw.js" registration can keep re-checking a stale cached copy for up
@@ -6729,7 +7740,7 @@
   // query string on every deploy (alongside the cache names in sw.js) forces
   // a genuine network fetch every time, since the browser has never cached
   // that exact URL before.
-  const SW_VERSION = "69";
+  const SW_VERSION = "70";
   if("serviceWorker" in navigator){
     // Only offer when an *update* replaces an already-controlling worker.
     // sw.js calls clients.claim(), so controller becomes non-null right

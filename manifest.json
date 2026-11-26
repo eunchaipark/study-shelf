@@ -1,7 +1,7 @@
 {
   "name": "Study Shelf",
   "short_name": "Study Shelf",
-  "description": "업로드한 마크다운 파일을 챕터 단위로 넘겨 읽는 개인 서재 앱",
+  "description": "마크다운·워드·PDF·한글 문서를 올려 챕터 단위로 넘겨 읽는 개인 서재 앱",
   "id": ".",
   "start_url": "./index.html",
   "scope": "./",
