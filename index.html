@@ -1410,6 +1410,27 @@
     // title never changes again by itself
     return stripInlineMd(out);
   }
+  // What the launch-time cleanup would leave, all the way down: one pass of
+  // stripInlineMd can uncover more markup ("*a**b*"), and a title saved
+  // anywhere short of this changed by itself at the next launch. Like that
+  // cleanup, it never cleans a title away to nothing — "***\t*" stops at
+  // "* *", where the older version's cleanup stops too.
+  function settledTitle(s){
+    let t = String(s == null ? "" : s);
+    for(let i = 0; i < 200; i++){ const n = stripInlineMd(t); if(!n || n === t) break; t = n; }
+    return t;
+  }
+  // Every title that gets saved goes through here: typed, taken from a file
+  // name, or from a heading. Saved unsettled, it was cleaned at the next
+  // launch without its clock moving, and two devices then kept rewriting
+  // each other's library. "[초안](v2)" in a file name is not a link, so it
+  // keeps both its parts instead of losing "(v2)".
+  function labelTitle(s){
+    // spaces alone are no title (settledTitle leaves what would clean away
+    // to nothing as it is, so they are dropped first)
+    const t = String(s == null ? "" : s).replace(/\s+/g, " ").trim();
+    return t ? settledTitle(t.replace(/\]\(/g, "] (")) : "";
+  }
   const genId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
   const escapeHtml = (s) => String(s).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[ch]));
 
@@ -1443,9 +1464,12 @@
     // a library saved in a broken shape must not be able to hang the app on
     // every subsequent launch
     // titles saved before they were being cleaned still carry the markup
+    // The clock is left alone: moved, a book deleted elsewhere under the old
+    // clock read as edited after the delete and came back. Sync doesn't
+    // count a cleanup-only difference as a change (publishedSig).
     let filesFixed = false;
     files.forEach(f=>{
-      const clean = stripInlineMd(f.title);
+      const clean = settledTitle(f.title);
       if(clean && clean !== f.title){ f.title = clean; filesFixed = true; }
     });
     // A record's contentTs says which body this device holds. A sync that
@@ -1732,10 +1756,15 @@
   // devices whose lists differ are not disagreeing about the library — and
   // counting it, they would rewrite the document at each other forever.
   const DEVICE_FIELDS = ["inkChapters", "hlChapters"];
+  // A title, likewise, counts as it reads once cleaned: one device cleans a
+  // title with markup in it at launch without moving its clock (moved, it
+  // made a delete elsewhere look older than an edit), and the other device's
+  // raw copy must not count as a disagreement — that was a write loop.
   function publishedSig(folders, files){
     return librarySig(folders, files.map(f=>{
       const o = Object.assign({}, f);
       for(const k of DEVICE_FIELDS) delete o[k];
+      if(typeof o.title === "string") o.title = settledTitle(o.title);
       return o;
     }));
   }
@@ -2363,6 +2392,12 @@
         // against a tombstone and would delete it again, so updatedTs is moved
         // past the delete — once, and then every version agrees it stays.
         if(tomb && (rec.updatedTs || 0) <= tombTs(tomb)) rec.updatedTs = tombTs(tomb) + 1;
+        // A title another device saved with markup in it reads clean here
+        // too — on this device only, clock untouched, as at launch. Whether
+        // the library needs publishing ignores that difference (see
+        // publishedSig), so it never sets two devices rewriting at each other.
+        const tidy = settledTitle(rec.title);
+        if(tidy && tidy !== rec.title) rec.title = tidy;
         // Kept despite a tombstone: edited here after the delete. The device
         // that deleted it removes the book's documents from the cloud once
         // its tombstone is in, so what the library still claims may already
@@ -3296,8 +3331,34 @@
   async function contentFor(f){ return (await contentEntry(f)).text; }
   // lowercased once per body, not once per query
   function lowerOf(entry){
-    if(entry.lower === null) entry.lower = entry.text.toLowerCase();
+    if(entry.lower === null) entry.lower = searchText(entry.text).toLowerCase();
     return entry.lower;
+  }
+  // The text as it reads, which is what a search is for: tags gone (a
+  // converted document's tables are HTML), "\[" as "[", and "&#36;" as "$".
+  // Matched against the stored text, a hit inside a table showed tag soup,
+  // and "$5" or "<표 3>" could never be found at all.
+  // Only tags that really are markup are taken out — the ones tables and
+  // Word's text arrive in, each within one line — and never inside code:
+  // "i<n" in a loop, or "List<String>", used to swallow everything up to the
+  // next ">" in the book, and what lay between could not be found.
+  const SEARCH_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: "\"", nbsp: " " };
+  const SEARCH_TAG_RE = /<\/?(?:table|thead|tbody|tfoot|tr|td|th|caption|colgroup|col|p|br|img|span|div|strong|b|em|i|u|s|del|ins|sup|sub|a|ul|ol|li|h[1-6]|hr|mark|small|blockquote)\b[^>\n]*>/gi;
+  function searchText(t){
+    return mapOutsideCode(String(t), (seg)=>{
+      // an escaped "\<b\>" is text, so escapes are held aside while tags go
+      const kept = [];
+      return seg
+        .replace(/\\([\\`*_{}\[\]()#+\-.!|<>~$])/g, (m, c)=> "\u0000" + (kept.push(c) - 1) + "\u0001")
+        .replace(SEARCH_TAG_RE, " ")
+        .replace(/\u0000(\d+)\u0001/g, (m, i)=> kept[+i])
+        .replace(/&(#\d{1,7}|#x[0-9a-fA-F]{1,6}|amp|lt|gt|quot|nbsp);/g, (m, e)=>{
+          if(e[0] !== "#") return SEARCH_ENTITIES[e];
+          const n = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+          return n > 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : m;
+        })
+        .replace(/[ \t]{2,}/g, " ");
+    });
   }
 
   function plainish(t){
@@ -3309,12 +3370,25 @@
       .replace(/\s+/g, " ")
       .trim();
   }
-  function makeSnippet(text, at, len){
+  // A converted document's "*", ">" and "|" are its own characters, not
+  // markup (its markup is only headings, "- " items, bold lines and
+  // pictures), so they stay in its snippets: "<표 3.1-11>", "합계*".
+  function docPlainish(t){
+    return t
+      .replace(/^#{1,6}\s+/gm, "")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+      .replace(/^\s*-\s+/gm, "")
+      .replace(/\*\*/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+  function makeSnippet(text, at, len, clean){
+    clean = clean || plainish;
     const start = Math.max(0, at - 45);
     const end = Math.min(text.length, at + len + 70);
-    const lead = plainish(text.slice(start, at));
+    const lead = clean(text.slice(start, at));
     const hit = text.slice(at, at + len);
-    const tail = plainish(text.slice(at + len, end));
+    const tail = clean(text.slice(at + len, end));
     return {
       lead: (start > 0 && lead ? "…" : "") + (lead ? lead + " " : ""),
       hit,
@@ -3333,11 +3407,12 @@
       if(!lowerOf(entry).includes(needle)) continue;
       const chunks = chapterChunks(entry.text, f.title);
       for(let ci = 0; ci < chunks.length && out.length < CONTENT_HIT_LIMIT; ci++){
-        const at = chunks[ci].text.toLowerCase().indexOf(needle);
+        const plain = searchText(chunks[ci].text);
+        const at = plain.toLowerCase().indexOf(needle);
         if(at === -1) continue;
         out.push({
           file: f, chapterIdx: ci, chapterTitle: chunks[ci].title,
-          snippet: makeSnippet(chunks[ci].text, at, needle.length),
+          snippet: makeSnippet(plain, at, needle.length, DOC_EXT_RE.test(f.name || "") ? docPlainish : plainish),
         });
       }
       if(out.length >= CONTENT_HIT_LIMIT) break;
@@ -3925,7 +4000,7 @@
     input.focus(); input.select();
     $("cancelRename").addEventListener("click", closeAllOverlays);
     const confirm = ()=>{
-      const val = input.value.trim();
+      const val = labelTitle(input.value);
       if(!val) return;
       f.title = val;
       f.updatedTs = Date.now();
@@ -4383,7 +4458,7 @@
     finally{ editorSaving = false; }
   }
   async function saveEditorFileNow(){
-    const title = editorTitleInput.value.trim() || "제목 없음";
+    const title = labelTitle(editorTitleInput.value) || "제목 없음";
     const text = editorTextarea.value;
     const chapters = chapterChunks(text, title);
     const usedAssets = {};
@@ -4436,7 +4511,7 @@
       if(hasAssets){ try{ await S.put("assets:"+id, usedAssets); }catch(e){} }
       files.push({
         id, name: title+".md",
-        title: changedElsewhere ? title + " (사본)" : title,
+        title: changedElsewhere ? labelTitle(title + " (사본)") : title,
         folderId: changedElsewhere ? (existing.folderId || null) : newBookFolderId(),
         chapterCount: chapters.length,
         createdTs: now,
@@ -4547,7 +4622,7 @@
         try{
           await libraryReady;
           const text = decodeText(e.target.result);
-          const title = cleanTitle(firstH1(text)) || file.name.replace(/\.(md|markdown)$/i,"");
+          const title = labelTitle(cleanTitle(firstH1(text))) || labelTitle(file.name.replace(/\.(md|markdown)$/i,"")) || "제목 없음";
           await addBook(file.name, title, text, assetMap);
         }finally{ resolve(); }
       };
@@ -4606,8 +4681,8 @@
     // The file's name is its title — unless the name itself arrived broken
     // (a zip made on a Korean PC and opened elsewhere turns 한글 into "���"):
     // then the document's first heading names it instead.
-    let title = file.name.replace(/\.[^.]+$/, "").trim();
-    if(!title || /�/.test(title)) title = cleanTitle(firstH1(out.text)) || title.replace(/�+/g, "").trim() || "제목 없음";
+    let title = labelTitle(file.name.replace(/\.[^.]+$/, ""));
+    if(!title || /�/.test(title)) title = labelTitle(cleanTitle(firstH1(out.text))) || labelTitle(title.replace(/�+/g, "")) || "제목 없음";
     if(await addBook(file.name, title, out.text, out.assets)){
       toast(label + "을 서재에 추가했어요" + (out.note ? " · " + out.note : ""));
     }
@@ -4705,19 +4780,35 @@
   // Plain text that must stay plain once it is read as markdown: markup
   // characters are escaped, and "$" becomes an entity so the math step
   // never takes a price for a formula.
+  // "*" is an entity too: an escaped "\*" still pairs up in the step that
+  // fixes Korean emphasis, and "주석 *1) … *2)" came out as a literal "<em>".
+  // A web or mail address is left as typed, so it still links — escaped,
+  // "a_b" showed its backslashes and "user_name@…" lost its first half.
+  // An address runs to the next space, as the reader's link-finder takes it
+  // (escaping part of it put visible backslashes into the link). Inside it
+  // only "*" and "$" become entities, which a link reads back as they were:
+  // raw, a "*" there paired up with one after it as emphasis. A mail address
+  // starts with a letter or digit ("_admin_@…" is emphasis to markdown).
+  const MD_ADDRESS_RE = /((?:https?:\/\/|www\.)[^\s<>"]+|[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/;
   function mdPlain(s){
-    return String(s)
-      .replace(/&(?=#?[a-zA-Z0-9]+;)/g, "&amp;")
-      .replace(/\\/g, "\\\\")
-      .replace(/([`*_\[\]<>|~])/g, "\\$1")
-      .replace(/\$/g, "&#36;");
+    return String(s).split(MD_ADDRESS_RE).map((part, i)=>{
+      const kept = part.replace(/&(?=#?[a-zA-Z0-9]+;)/g, "&amp;");
+      if(i % 2) return kept.replace(/\$/g, "&#36;").replace(/\*/g, "&#42;");
+      return kept
+        .replace(/\\/g, "\\\\")
+        .replace(/([`_\[\]<>|~])/g, "\\$1")
+        .replace(/\$/g, "&#36;")
+        .replace(/\*/g, "&#42;");
+    }).join("");
   }
   // Line breaks typed to fit the original page's width would break a phone's
   // line in odd places ("…등본에" / "등재되어…"); they join back into the
   // flow. One before a bullet or a number starts an item, and stays.
   const ITEM_START = /^\s*([•·○◦▪■□◆◇※ㅇ*-]|\d{1,3}[.)]|[가-하][.)]|\(\d{1,3}\)|\([가-하]\)|[①-⑳])/;
   function softBreaks(s){
-    const lines = String(s).split("\n").map(l=> l.trim()).filter(Boolean);
+    // a bare "\r" is a line break too: left in, two of them were a blank
+    // line to markdown, which cut a table off in the middle of a cell
+    const lines = String(s).split(/\r\n?|\n/).map(l=> l.trim()).filter(Boolean);
     const out = [];
     for(const l of lines){
       if(out.length && !ITEM_START.test(l)) out[out.length - 1] += " " + l;
@@ -4744,17 +4835,25 @@
   }
   // Titles letter-spaced by hand ("제 1 장 개 요", "목 차") read as words
   // again: a run of single syllables standing apart is one word.
+  // Only a title spaced out all the way: "물 및 토양" and "1.1 왜 이 일을"
+  // are words that happen to be one syllable, and stay as they are.
+  const TITLE_NUMBER_RE = /^((?:제\d+[장절편부권]|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]\.?|[IVX]{1,4}\.|\d{1,2}(?:\.\d{1,2})*\.?|[가-하]\.|\(\d{1,3}\)|\([가-하]\)|[▣□■●○◎◆◇◈※▶►])\s*)?([【\[〈《<(]?)\s*(.*?)\s*([】\]〉》>)]?)$/;
+  // Joined only when the spaced syllables are the whole title ("목 차",
+  // "참 고"), or three or more ending it — a name on a cover page,
+  // "대표이사 최 동 식". In the middle ("이 중 한 곳 이상") they are words.
   function despaceTitle(t){
-    return t.replace(/(^|\s)((?:[가-힣]\s+·\s+){1,}[가-힣])(?=\s|$)/g, (m, pre, run)=> pre + run.replace(/\s+·\s+/g, ""))
-      .replace(/제\s*(\d+)\s*([장절편부권])(?=\s|$)/g, "제$1$2")
-      .replace(/(^|\s)((?:[가-힣] ){1,}[가-힣])(?=\s|$)/g, (m, pre, run)=> pre + run.replace(/ /g, ""));
+    t = t.replace(/제\s*(\d+)\s*([장절편부권])(?=\s|$)/g, "제$1$2");
+    const m = TITLE_NUMBER_RE.exec(t);
+    if(m && /^[가-힣](?:\s+(?:·\s+)?[가-힣])+$/.test(m[3])) return (m[1] || "") + m[2] + m[3].replace(/[\s·]+/g, "") + m[4];
+    return t.replace(/(^|\s)((?:[가-힣] ){2,}[가-힣])$/, (s, pre, run)=> pre + run.replace(/ /g, ""));
   }
   function blocksToMarkdown(blocks){
     const out = [];
     for(const b of blocks){
       if(b.type === "h"){
         const t = despaceTitle(b.text.replace(/\s+/g, " ").trim());
-        if(t) out.push("#".repeat(Math.min(3, Math.max(1, b.level))) + " " + mdPlain(t));
+        // a "#" ending the line would read as the heading's closing marks
+        if(t) out.push("#".repeat(Math.min(3, Math.max(1, b.level))) + " " + mdPlain(t).replace(/(^|\s)#(#*)$/, "$1\\#$2"));
       } else if(b.type === "p"){
         const t = mdParagraph(b.text);
         if(t) out.push(b.bold && t.length <= 120 && !t.includes("\n") ? "**" + t + "**" : t);
@@ -4798,8 +4897,13 @@
   // A numbered section and its depth: "2.7.1 상위계획 검토" (3), "1.0 서론"
   // (1), and — set larger or bold, since a plain list looks the same —
   // "1. 설치 개요", "Ⅱ. 본론", "제3장 종합분석" (1).
+  // "2.5 이상인 지점은…", "1.5 배 증가": a quantity starting a sentence —
+  // the word carrying a particle ("이상인", "정도의"), or "배" alone; bare,
+  // "이상 탐지" and "정도 관리" are section names
+  const QUANTITY_RE = /^\d+(?:\.\d+)+\s*(?:(?:이상|이하|미만|초과|가량|정도|내외|수준)[인의은는이가을를로으와과에도만]|(?:배|퍼센트|%)(?=[\s,.)]|[인의은는이가을를로으와과에도만]|$))/;
   function sectionDepth(t, emphasized){
     let m = /^(\d{1,2}(?:\.\d{1,2}){1,3})\.?\s+[가-힣A-Z]/.exec(t);
+    if(m && QUANTITY_RE.test(t)) return 0;
     if(m){
       const parts = m[1].split(".");
       return parts.length - (parts[parts.length - 1] === "0" ? 1 : 0);
@@ -4816,8 +4920,10 @@
     const short = (b)=> { const t = b.text.replace(/\s+/g, " ").trim(); return t.length > 0 && t.length <= 70 && !b.text.includes("\n") && !CAPTION_RE.test(t) && !TOC_LINE_RE.test(t); };
     const round = (v)=> Math.round(v * 2) / 2;
     // the body size: the one carrying the most text
+    // (a boxed command or note is not the running text, and a long one
+    // used to become the "body", turning every real paragraph into a heading)
     const weight = new Map();
-    for(const b of paras) if(b.size) weight.set(round(b.size), (weight.get(round(b.size)) || 0) + b.text.length);
+    for(const b of paras) if(b.size && !b.boxed) weight.set(round(b.size), (weight.get(round(b.size)) || 0) + b.text.length);
     let body = 0, best = -1;
     for(const [k, w] of weight) if(w > best){ best = w; body = k; }
     const emphasized = (b)=> !!b.bold || (body > 0 && b.size >= body + 0.45);
@@ -4884,25 +4990,62 @@
       if(/^\(\d+\)/.test(s)) return "(d)";
       if(/^\([가-하]\)/.test(s)) return "(k)";
       if(/^[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]\./.test(s)) return "R";
+      // bulleted lines set large (a slide's agenda) are a list the same way
+      if(/^[•●○◦▪■□◆◇►▶▸‣⁃※-]\s/.test(s)) return "b" + s[0];
       return "";
+    };
+    const bare = (t)=> norm(t.replace(/^\s*(제\s*\d+\s*[장절편부]|\d+(?:\.\d+)*\.?|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]\.|[가-하]\.|\(\d+\)|\([가-하]\))\s*/, ""));
+    // where each title last stands as a heading
+    const lastAt = new Map();
+    blocks.forEach((b, k)=>{ if(b.type === "h") lastAt.set(norm(b.text), k); });
+    // (a contents line may still carry its page number, "1. 검토 개요 4",
+    // and the heading it points to may be unnumbered, "검토 개요" — but a
+    // short bare title like "개요" recurs in every chapter and proves nothing)
+    // (only an unnumbered heading answers to a numbered entry: "2.1 추진
+    // 배경" is chapter 2's own section, not where "1.1 추진 배경" points)
+    blocks.forEach((b, k)=>{ if(b.type === "h"){ const t = bare(b.text); if(t.length >= 4 && t === norm(b.text)) lastAt.set("~" + t, k); } });
+    const comesBack = (k, after)=>{
+      const t = blocks[k].text, cut = t.replace(/[\s.·…‥]+\d{1,4}\s*$/, ""), b = bare(cut);
+      return (lastAt.get(norm(t)) || 0) > after || (lastAt.get(norm(cut)) || 0) > after
+        || (b.length >= 4 && (lastAt.get("~" + b) || 0) > after);
     };
     for(let i = 0; i < blocks.length; ){
       if(blocks[i].type !== "h"){ i++; continue; }
-      const run = [i];
+      const run = [i], gaps = [];
       let j = i + 1, gap = 0;
       for(; j < blocks.length; j++){
-        if(blocks[j].type === "h"){ if(gap < 40){ run.push(j); gap = 0; continue; } break; }
+        if(blocks[j].type === "h"){ if(gap < 40){ run.push(j); gaps.push(gap); gap = 0; continue; } break; }
         gap += weightOf(blocks[j]);
         if(gap >= 40) break;
       }
       const kinds = run.map(k=> numberKind(blocks[k].text));
       const siblings = kinds.some((k, n)=> n > 0 && k && k === kinds[n - 1]);
-      if(run.length >= 3 && siblings) run.forEach(k=> demote(blocks[k]));
-      i = run[run.length - 1] + 1;
+      // A list, not the structure, when it lists what comes later — its
+      // titles return further on as headings — or when nothing at all
+      // stands between its numbered lines. Short sections side by side (an
+      // FAQ, "1.1 대상 / 1.2 일정", a subsection holding one figure) look
+      // much the same and are real; they were all being flattened. Only the
+      // list's own entries go: the heading it sits under stays.
+      // (a title that returns inside this same stretch — the contents, then
+      // straight on into the first chapter — counts as returning)
+      const end = run[run.length - 1];
+      let drop = [];
+      if(run.length >= 3 && siblings){
+        drop = run.filter(k=> comesBack(k, k));
+        if(drop.length < 2){
+          const listed = new Set();
+          kinds.forEach((kd, n)=>{ if(kd && n > 0 && kinds[n - 1] === kd && gaps[n - 1] === 0) listed.add(kd); });
+          // the list's numbering, all of it: an item after a one-line note
+          // ("5. 데이터 → 자료 / 데이터베이스 → DB / 6. 에러 → 오차") too
+          drop = run.filter((k, n)=> listed.has(kinds[n]));
+          if(drop.length < 2) drop = [];
+        }
+      }
+      drop.forEach(k=> demote(blocks[k]));
+      i = end + 1;
     }
     // one title twice in a row under different numbers ("11.0 효과분석" over
     // "제11장 효과분석" on a cover page): the first is the cover's
-    const bare = (t)=> norm(t.replace(/^\s*(제\s*\d+\s*[장절편부]|\d+(?:\.\d+)*\.?|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]\.|[가-하]\.|\(\d+\)|\([가-하]\))\s*/, ""));
     for(let i = 0; i + 1 < blocks.length; i++){
       const a = blocks[i], b = blocks[i + 1];
       if(a.type === "h" && b.type === "h" && bare(a.text) && bare(a.text) === bare(b.text)) demote(a);
@@ -4949,14 +5092,18 @@
     td.use([turndownPluginGfm.strikethrough, turndownPluginGfm.taskListItems]);
     td.addRule("docTable", {
       filter: "table",
-      replacement: (content, node)=> "\n\n" + node.outerHTML.replace(/^<table\b/i, '<table class="doc-table"').replace(/\n+/g, " ") + "\n\n",
+      // a "*" in one cell and another in the next paired up as emphasis
+      // across the cell border, and both vanished
+      replacement: (content, node)=> "\n\n" + node.outerHTML.replace(/^<table\b/i, '<table class="doc-table"').replace(/\n+/g, " ").replace(/\*/g, "&#42;") + "\n\n",
     });
     td.addRule("noEmptyImages", { filter: (node)=> node.nodeName === "IMG" && !node.getAttribute("src"), replacement: ()=> "" });
     // headings deeper than 3 read as bold lines; they would not split chapters anyway
     td.addRule("deepHeadings", { filter: ["h4", "h5", "h6"], replacement: (content)=> content.trim() ? "\n\n**" + content.trim() + "**\n\n" : "" });
     let text = td.turndown(result.value || "");
-    // a price is not a formula
-    text = text.replace(/\$/g, "&#36;");
+    // a price is not a formula; and a typed "*", which turndown writes as
+    // "\*", is an entity, since "\*" still pairs up as emphasis when a
+    // letter follows ("/tmp/\*.log /var/\*log")
+    text = text.replace(/\$/g, "&#36;").replace(/\\([\s\S])/g, (m, c)=> c === "*" ? "&#42;" : m);
     return { text, assets, note: skipped ? "그림 " + skipped + "개는 이 앱에서 볼 수 없는 형식이라 뺐어요" : "" };
   }
 
@@ -5010,11 +5157,25 @@
         const marks = outline ? outline.filter(m=> m.page === i) : [];
         const paras = pdfParagraphs(pg.lines);
         // the document's outline names this page's chapters
+        let top = 0;   // where unplaced titles go: the page's top, in order
         for(const m of marks){
+          // the heading itself, not a paragraph that merely opens with the
+          // same words ("Conclusions drawn by the team: …"), which the
+          // title used to replace, sentence and all
           const want = m.title.replace(/\s+/g, "");
-          const hit = paras.find(pp=> pp.text.replace(/\s+/g, "").startsWith(want.slice(0, 24)) || (want.length > 4 && want.startsWith(pp.text.replace(/\s+/g, ""))));
-          if(hit){ hit.headingLevel = m.level; hit.text = m.title; }
-          else paras.unshift({ text: m.title, headingLevel: m.level, size: 0 });
+          const hit = paras.find(pp=>{
+            const t = pp.text.replace(/\s+/g, "");
+            if(t.startsWith(want.slice(0, 24))) return t.length <= want.length + Math.max(6, want.length * 0.25);
+            return want.length > 4 && t.length >= want.length * 0.5 && want.startsWith(t);
+          });
+          if(hit){ hit.headingLevel = m.level; hit.text = m.title; top = Math.max(top, paras.indexOf(hit) + 1); continue; }
+          // no line of its own: the heading run into its first sentence. The
+          // title goes just before that paragraph, which keeps its text, so
+          // the chapter starts where it does on the page and not at the top.
+          const at = paras.findIndex((pp, k)=> k >= top && !pp.headingLevel && pp.text.replace(/\s+/g, "").startsWith(want.slice(0, 24)));
+          const heading = { text: m.title, headingLevel: m.level, size: 0 };
+          if(at >= 0){ paras.splice(at, 0, heading); top = at + 1; }
+          else paras.splice(top++, 0, heading);
         }
         const page = i + 1;
         if(chars < 15){
@@ -5186,7 +5347,9 @@
     try{
       const page = await doc.getPage(n);
       const vp1 = page.getViewport({ scale: 1 });
-      const scale = Math.min(2, 1400 / vp1.width);
+      // a very tall page at full width passed the largest canvas a phone
+      // will draw (about 16.7 million pixels on iOS) and came out blank
+      const scale = Math.min(2, 1400 / vp1.width, Math.sqrt(16e6 / (vp1.width * vp1.height)));
       const vp = page.getViewport({ scale });
       canvas = document.createElement("canvas");
       canvas.width = Math.ceil(vp.width);
@@ -5223,7 +5386,10 @@
     const cells = rows.flat();
     if(rows.length !== 1 || !cells.length || cells.length > 3) return null;
     if(!cells.every(c=> (c.parts || []).every(p=> p.text != null))) return null;
-    const texts = cells.map(c=> c.parts.map(p=> p.text).join("\n").trim()).filter(Boolean);
+    // a label in a cell of its own, spaced out ("참 고"), is one word — only
+    // a short one standing whole: the text beside it is left as written
+    const texts = cells.map(c=> c.parts.map(p=> p.text).join("\n").trim()).filter(Boolean)
+      .map((t, k)=> k === 0 && cells.length > 1 && /^[가-힣](?: [가-힣]){1,3}$/.test(t) ? t.replace(/ /g, "") : t);
     const text = texts.join(cells.length > 1 ? " " : "\n");
     if(cells.length > 1 && (texts.some(t=> t.length > 80 || t.includes("\n")) || text.length > 120)) return null;
     return { type: "p", text, size: Math.max(0, ...cells.map(c=> c.size || 0)), boxed: true };
@@ -5267,7 +5433,8 @@
       const img = els(pic, "img")[0];
       const ref = img && img.getAttribute("binaryItemIDRef");
       const it = ref && items.get(ref);
-      const path = it ? it.href : (ref ? Object.keys(zip.files).find(n=> n.startsWith("BinData/" + ref)) : null);
+      // by its exact name: "image1" is not "image10.png"
+      const path = it ? it.href : (ref ? Object.keys(zip.files).find(n=> n === "BinData/" + ref || n.startsWith("BinData/" + ref + ".")) : null);
       const f = path && zip.file(path);
       if(!f) return null;
       const type = (it && it.type) || ("image/" + (path.split(".").pop() || "png").toLowerCase().replace("jpg", "jpeg"));
@@ -5336,12 +5503,15 @@
               if(r.text) cell.parts.push({ text: r.text });
               if(r.size > cell.size) cell.size = r.size;
               for(const o of r.objects){
+                const cap = captionOf(o);
+                if(cap && !cap.below) cell.parts.push({ text: cap.text });
                 if(o.localName === "pic"){ const name = await picture(o); if(name) cell.parts.push({ img: name }); }
                 else if(depth < 3){
                   // a table inside a cell is flattened into the cell's lines
                   const inner = await readTable(o, depth + 1);
                   for(const ir of inner) cell.parts.push({ text: ir.map(c=> c.parts.filter(x=> x.text).map(x=> x.text).join(" ")).filter(Boolean).join(" · ") });
                 }
+                if(cap && cap.below) cell.parts.push({ text: cap.text });
               }
             }
           }
@@ -5351,16 +5521,35 @@
       }
       return rows;
     };
+    // a table's or a picture's caption, and whether it sits below it
+    const captionOf = (o)=>{
+      const cap = kids(o, "caption")[0];
+      if(!cap) return null;
+      const parts = [];
+      let size = 0;
+      for(const sub of kids(cap, "subList")) for(const p of kids(sub, "p")){
+        const r = readPara(p);
+        if(r.text) parts.push(r.text);
+        if(r.size > size) size = r.size;
+      }
+      const text = parts.join("\n").trim();
+      return text ? { type: "p", text, size, below: /^BOTTOM$/i.test(cap.getAttribute("side") || "") } : null;
+    };
     const blocks = [];
     const emitPara = async (p)=>{
       const r = readPara(p);
       if(r.text) blocks.push({ type: "p", text: r.text, size: r.size, bold: r.bold, styleLevel: r.styleLevel });
       for(const o of r.objects){
-        if(o.localName === "pic"){ const name = await picture(o); if(name) blocks.push({ type: "img", name }); continue; }
-        const rows = await readTable(o, 0);
-        const box = boxedLine(rows);
-        if(box){ if(box.text) blocks.push(box); continue; }
-        blocks.push({ type: "table", rows });
+        const cap = captionOf(o);
+        if(cap && !cap.below) blocks.push({ type: "p", text: cap.text, size: cap.size });
+        if(o.localName === "pic"){ const name = await picture(o); if(name) blocks.push({ type: "img", name }); }
+        else {
+          const rows = await readTable(o, 0);
+          const box = boxedLine(rows);
+          if(box){ if(box.text) blocks.push(box); }
+          else blocks.push({ type: "table", rows });
+        }
+        if(cap && cap.below) blocks.push({ type: "p", text: cap.text, size: cap.size });
       }
     };
     for(const path of sections){
@@ -5379,6 +5568,15 @@
      pictures and drawn objects are not. */
   const HWP_TAG = { CHAR_SHAPE: 21, STYLE: 26, PARA_HEADER: 66, PARA_TEXT: 67, PARA_CHAR_SHAPE: 68, CTRL_HEADER: 71, LIST_HEADER: 72, TABLE: 77 };
   async function convertHwp(buf){
+    // 한글 97 (3.0) files are not compound files at all — they start with
+    // the same words in plain text — and the container reader took them
+    // for damaged ones
+    const lead = new Uint8Array(buf, 0, Math.min(32, buf.byteLength));
+    const CFB_MAGIC = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+    if(!CFB_MAGIC.every((v, i)=> lead[i] === v)){
+      if(new TextDecoder("latin1").decode(lead).startsWith("HWP Document File")) throw userError("한글 97 같은 아주 오래된 형식은 읽을 수 없어요 · 한글에서 HWPX로 저장해 올려주세요");
+      throw userError("한글(hwp) 파일을 열지 못했어요 · 파일이 손상됐을 수 있어요");
+    }
     await loadScriptOnce("./vendor/cfb/cfb.min.js");
     let cfb;
     try{ cfb = CFB.read(new Uint8Array(buf), { type: "array" }); }
@@ -5493,13 +5691,33 @@
       return { text: text.replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").trim(), size, bold, styleLevel: styleHeadingLevel(st[0]) || styleHeadingLevel(st[1]), tables };
     };
     const ctrlId = (d)=> String.fromCharCode(d[3] || 32, d[2] || 32, d[1] || 32, d[0] || 32);
+    // A table's caption ("<표 3.1-18> …") is a list of its own, ahead of the
+    // TABLE record; read as a cell, it took the caption's width (8504) for
+    // a column span and pushed the header row off the side. The cells come
+    // after the TABLE record, which says how many rows and columns there are.
     const readTable = (ctrl, depth)=>{
       const cells = [];
-      let cell = null;
+      const caption = { parts: [], size: 0, below: false };
+      let cell = null, nRows = 0, nCols = 0, seenTable = false;
       for(const c of ctrl.children){
-        if(c.tag === HWP_TAG.LIST_HEADER){
+        if(c.tag === HWP_TAG.TABLE){
+          seenTable = true;
+          nRows = u16(c.data, 4); nCols = u16(c.data, 6);
+          cell = null;
+        } else if(c.tag === HWP_TAG.LIST_HEADER){
           const d = c.data;
+          if(!seenTable){
+            // the caption's side: 0 left, 1 right, 2 top, 3 bottom
+            caption.below = (u32(d, 8) & 3) === 3;
+            cell = caption;
+            continue;
+          }
           cell = { col: u16(d, 8), row: u16(d, 10), colspan: u16(d, 12) || 1, rowspan: u16(d, 14) || 1, parts: [], size: 0 };
+          if(nRows && nCols){
+            if(cell.row >= nRows || cell.col >= nCols){ cell = null; continue; }
+            cell.colspan = Math.min(cell.colspan, nCols - cell.col);
+            cell.rowspan = Math.min(cell.rowspan, nRows - cell.row);
+          }
           cells.push(cell);
         } else if(c.tag === HWP_TAG.PARA_HEADER && cell){
           const r = readPara(c);
@@ -5507,10 +5725,13 @@
           if(r.size > cell.size) cell.size = r.size;
           for(const t of r.tables){
             if(depth >= 3) continue;
-            for(const row of readTable(t, depth + 1)){
+            const inner = readTable(t, depth + 1);
+            if(inner.caption && !inner.caption.below) cell.parts.push({ text: inner.caption.text });
+            for(const row of inner){
               const line = row.map(x=> x.parts.map(p=> p.text).join(" ")).filter(Boolean).join(" · ");
               if(line) cell.parts.push({ text: line });
             }
+            if(inner.caption && inner.caption.below) cell.parts.push({ text: inner.caption.text });
           }
         }
       }
@@ -5518,7 +5739,10 @@
       for(const c of cells.sort((a, b)=> a.row - b.row || a.col - b.col)){
         (rows[c.row] = rows[c.row] || []).push(c);
       }
-      return rows.filter(Boolean);
+      const out = rows.filter(Boolean);
+      const capText = caption.parts.filter(p=> p.text).map(p=> p.text).join("\n").trim();
+      if(capText) out.caption = { text: capText, size: caption.size, below: caption.below };
+      return out;
     };
     const blocks = [];
     for(let s = 0; s < 1000; s++){
@@ -5531,9 +5755,12 @@
         if(r.text) blocks.push({ type: "p", text: r.text, size: r.size, bold: r.bold, styleLevel: r.styleLevel });
         for(const t of r.tables){
           const rows = readTable(t, 0);
+          const cap = rows.caption ? { type: "p", text: rows.caption.text, size: rows.caption.size } : null;
+          if(cap && !rows.caption.below) blocks.push(cap);
           const box = boxedLine(rows);
           if(box){ if(box.text) blocks.push(box); }
           else if(rows.flat().length) blocks.push({ type: "table", rows });
+          if(cap && rows.caption.below) blocks.push(cap);
         }
       }
     }
@@ -7675,24 +7902,44 @@
      show from our own button; Safari has none, so there the button explains
      the two taps instead. */
   let installPrompt = null;
+  let installedHere = false;   // installed from this tab, which itself stays a tab
+  let installHintTimer = null;
   window.addEventListener("beforeinstallprompt", (e)=>{
     e.preventDefault();
     installPrompt = e;
-    // said once, the first time the browser says it could be installed
+    // said once, the first time the browser says it could be installed —
+    // and only counted as said once it is actually on screen: not over the
+    // open reader, and not in place of another message (a finished
+    // conversion's) that is still showing
     let told = false;
     try{ told = !!localStorage.getItem("hint.install"); }catch(err){}
-    if(told || appInstalled()) return;
-    try{ localStorage.setItem("hint.install", "1"); }catch(err){}
-    setTimeout(()=>{
-      if(installPrompt && !readerScreenVisible()) toast("앱으로 설치하면 아이콘으로 바로 열고, 인터넷 없이도 읽을 수 있어요", "설치", installApp);
-    }, 4000);
+    if(told || appInstalled() || installHintTimer) return;
+    let tries = 0;
+    const offer = ()=>{
+      installHintTimer = null;
+      if(!installPrompt || appInstalled() || installedHere) return;
+      const host = $("toastHost");
+      if(readerScreenVisible() || editorScreenVisible() || (host && host.children.length)){
+        if(++tries < 30) installHintTimer = setTimeout(offer, 6000);
+        return;
+      }
+      try{ localStorage.setItem("hint.install", "1"); }catch(err){}
+      toast("앱으로 설치하면 아이콘으로 바로 열고, 인터넷 없이도 읽을 수 있어요", "설치", installApp);
+    };
+    installHintTimer = setTimeout(offer, 4000);
   });
-  window.addEventListener("appinstalled", ()=>{ installPrompt = null; toast("앱으로 설치했어요 · 홈 화면이나 바탕화면의 아이콘으로 열 수 있어요"); });
+  window.addEventListener("appinstalled", ()=>{
+    installPrompt = null;
+    installedHere = true;
+    clearTimeout(installHintTimer); installHintTimer = null;
+    toast("앱으로 설치했어요 · 홈 화면이나 바탕화면의 아이콘으로 열 수 있어요");
+  });
   function appInstalled(){
-    return !!((window.matchMedia && (matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: window-controls-overlay)").matches))
+    return installedHere || !!((window.matchMedia && (matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: window-controls-overlay)").matches))
       || navigator.standalone === true);
   }
   async function installApp(){
+    if(installedHere){ toast("이미 설치했어요 · 홈 화면이나 바탕화면의 아이콘으로 열 수 있어요"); return; }
     if(appInstalled()){ toast("이미 앱으로 열려 있어요"); return; }
     if(installPrompt){
       const p = installPrompt;
@@ -7712,16 +7959,35 @@
     closeAllOverlays();
     showOverlay();
     const ua = navigator.userAgent || "";
-    const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const ipad = /iPad/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const ios = ipad || /iPhone|iPod/i.test(ua);
     const samsung = /SamsungBrowser/i.test(ua);
     const android = /Android/i.test(ua);
-    const steps = ios
-      ? "Safari 아래쪽의 <b>공유</b> 버튼(네모에서 화살표가 나오는 모양)을 누르고 <b>홈 화면에 추가</b>를 고르세요."
-      : samsung
-        ? "아래쪽 <b>메뉴(≡)</b>를 누르고 <b>현재 페이지 추가 → 홈 화면</b>을 고르세요."
-        : android
-          ? "오른쪽 위 <b>⋮ 메뉴</b>를 누르고 <b>앱 설치</b>(또는 <b>홈 화면에 추가</b>)를 고르세요."
-          : "주소창 오른쪽 끝의 <b>설치 아이콘</b>(모니터에 화살표 모양)을 누르거나, <b>⋮ 메뉴 → 저장 및 공유 → 앱 설치</b>를 고르세요. (크롬·엣지)";
+    // a browser inside another app (KakaoTalk, Naver, Instagram…) can't install
+    const inApp = /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|FB_IAB|Line\/|DaumApps|everytimeApp|; wv\)/i.test(ua);
+    const iosOther = ios && /CriOS|FxiOS|EdgiOS|Whale/i.test(ua);
+    const firefox = /Firefox\//i.test(ua) && !android && !ios;
+    const edge = /Edg\//i.test(ua);
+    const macSafari = !ios && /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|Edg\/|Firefox|Whale/i.test(ua);
+    const steps = inApp
+      ? "지금은 다른 앱 안의 화면이라 설치할 수 없어요. 메뉴(<b>⋮</b> 또는 <b>···</b>)에서 <b>" + (ios ? "Safari로 열기" : "다른 브라우저로 열기") + "</b>를 고른 다음, 그 브라우저에서 다시 <b>앱으로 설치</b>를 눌러주세요."
+      : iosOther
+        ? "주소창 옆의 <b>공유</b> 버튼(네모에서 화살표가 나오는 모양)을 누르고 <b>홈 화면에 추가</b>를 고르세요. 보이지 않으면 Safari에서 열어 같은 방법으로 추가할 수 있어요."
+        : ipad
+          ? "Safari 위쪽의 <b>공유</b> 버튼(네모에서 화살표가 나오는 모양)을 누르고 <b>홈 화면에 추가</b>를 고르세요."
+          : ios
+            ? "Safari의 <b>공유</b> 버튼(네모에서 화살표가 나오는 모양 · 아래쪽에 있거나 <b>···</b> 메뉴 안에 있어요)을 누르고 <b>홈 화면에 추가</b>를 고르세요."
+            : samsung
+              ? "아래쪽 <b>메뉴(≡)</b>를 누르고 <b>현재 페이지 추가 → 홈 화면</b>을 고르세요."
+              : android
+                ? "오른쪽 위 <b>⋮ 메뉴</b>를 누르고 <b>앱 설치</b>(또는 <b>홈 화면에 추가</b>)를 고르세요."
+                : macSafari
+                  ? "메뉴 막대의 <b>파일 → Dock에 추가</b>를 고르세요. (macOS Sonoma 이상)"
+                  : firefox
+                    ? "Firefox는 앱 설치를 지원하지 않아요. <b>크롬</b>이나 <b>엣지</b>에서 이 주소를 열고 설치해주세요. Firefox에서 즐겨찾기로 열어도 인터넷 없이 읽을 수 있어요."
+                    : edge
+                      ? "주소창 오른쪽의 <b>앱 설치 아이콘</b>을 누르거나, <b>··· 메뉴 → 앱 → 이 사이트를 앱으로 설치</b>를 고르세요."
+                      : "주소창 오른쪽 끝의 <b>설치 아이콘</b>(모니터에 화살표 모양)을 누르거나, <b>⋮ 메뉴 → 전송, 저장 및 공유 → 앱 설치</b>를 고르세요.";
     const modal = document.createElement("div");
     modal.className = "modal";
     modal.innerHTML =
@@ -7740,7 +8006,7 @@
   // query string on every deploy (alongside the cache names in sw.js) forces
   // a genuine network fetch every time, since the browser has never cached
   // that exact URL before.
-  const SW_VERSION = "70";
+  const SW_VERSION = "71";
   if("serviceWorker" in navigator){
     // Only offer when an *update* replaces an already-controlling worker.
     // sw.js calls clients.claim(), so controller becomes non-null right
