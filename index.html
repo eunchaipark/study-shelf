@@ -382,6 +382,8 @@
   .empty-state strong{color:var(--text-900); font-size:15px; font-weight:600; letter-spacing:-.01em;}
   .empty-state span{font-size:13px; line-height:1.55; color:var(--text-500);}
   .empty-state--sub{padding:36px 20px; color:var(--text-400); font-size:13px; max-width:280px;}
+  .empty-state .empty-state-sync{margin-top:6px; padding-top:12px; border-top:1px solid var(--line);}
+  .empty-state .empty-state-sync b{color:var(--text-700);}
 
   .file-grid{display:flex; flex-direction:column; gap:var(--sp-3);}
 
@@ -449,7 +451,7 @@
   .overlay.show{opacity:1; pointer-events:auto;}
 
   .menu-pop{
-    position:fixed; z-index:51; min-width:180px; max-width:calc(100vw - 16px); max-height:calc(100vh - 16px); overflow-y:auto;
+    position:fixed; z-index:51; min-width:180px; max-width:calc(100vw - 16px); max-height:calc(100vh - 16px); max-height:calc(100dvh - 16px); overflow-y:auto;
     background:var(--surface); border:1px solid var(--line); border-radius:var(--r-md); padding:6px;
     box-shadow:var(--shadow-lg);
   }
@@ -526,6 +528,7 @@
     position:absolute; z-index:52; left:50%; top:50%; transform:translate(-50%,-50%);
     width:min(320px, 86vw); background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg);
     padding:22px; box-shadow:var(--shadow-lg);
+    max-height:calc(100% - 24px); overflow-y:auto; overscroll-behavior:contain;
   }
   .modal h4{margin:0 0 14px; font-size:15px; font-family:var(--display-font); font-weight:600; color:var(--text-900); letter-spacing:-.01em;}
   .modal p.modal-hint{font-size:12.5px; color:var(--text-500); margin-top:-4px;}
@@ -610,8 +613,12 @@
   #readerScreen.chrome-hidden .chapternav{display:none;}
 
   .read-scroll{flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; background:var(--read-bg, var(--bg-app)); scroll-behavior:smooth;}
+  /* The column's width is taken from the pane it sits in, not the screen:
+     sized off the viewport, a tablet with the contents panel open (or the
+     editor's half-width preview) gave the text the whole pane and left it
+     6px from the panel's edge. */
   .read-inner{
-    position:relative; max-width:min(680px, 92vw); margin:0 auto; padding:44px 6px 96px;
+    position:relative; max-width:min(680px, calc(100% - 32px)); margin:0 auto; padding:44px 6px 96px;
     font-family:var(--read-font); font-size:var(--read-size); line-height:var(--read-line); color:var(--read-text, #1d1e21);
     overflow-wrap:anywhere;
   }
@@ -771,6 +778,9 @@
     position:absolute; top:8px; right:10px; z-index:55;
     background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); padding:18px; width:226px;
     box-shadow:var(--shadow-lg); opacity:0; transform:translateY(-6px) scale(.98); pointer-events:none; transition:all .15s var(--ease);
+    /* taller than a sideways phone: the themes and the edit button fell off
+       the bottom with no way to reach them */
+    max-height:calc(100% - 16px); overflow-y:auto; overscroll-behavior:contain;
   }
   .pop.show{opacity:1; transform:translateY(0) scale(1); pointer-events:auto;}
   .pop h5{margin:0 0 10px; font-size:10.5px; text-transform:uppercase; letter-spacing:.1em; color:var(--text-400); font-weight:600;}
@@ -855,6 +865,18 @@
   @media (hover:hover) and (pointer:fine){ .ink-act:not(:disabled):hover{background:var(--bg-sunken);} }
   .ink-act.danger{color:var(--danger);}
   .ink-act.done{color:var(--accent-500); border-color:var(--accent-400); background:var(--accent-wash);}
+  /* The strip is one line that scrolls sideways once it runs out of room,
+     and on most phones it did: the finish button was the part cut off. It
+     now stays pinned at the right end (on a solid backing, since the wash
+     alone is see-through), and narrow screens drop its label and tighten
+     the spacing so the whole row fits from 360px up. */
+  .ink-act.done{position:sticky; right:0; background:linear-gradient(var(--accent-wash), var(--accent-wash)), var(--surface);}
+  @media (max-width:440px){
+    .ink-bar{padding-left:8px; padding-right:8px;}
+    .ink-bar-row{gap:5px;}
+    .ink-act{padding:0 7px;}
+    .ink-act.done span{display:none;}
+  }
   .ink-row{display:flex; align-items:center; gap:9px; margin-bottom:18px; flex-wrap:wrap;}
   .ink-swatch{width:30px; height:30px; border-radius:50%; border:2px solid transparent; background:var(--sw); position:relative; flex:0 0 auto; padding:0;}
   .ink-swatch.active{box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--text-700);}
@@ -890,6 +912,10 @@
     transition:background-color .15s var(--ease);
   }
   .editor-title-input:focus{outline:none; background:var(--bg-sunken);}
+  /* the reader's bar packs icon buttons 2px apart; the editor's carries
+     labelled buttons, which at that spacing ran together into one block */
+  #editorScreen .topbar{gap:6px; padding-right:10px;}
+  #editorScreen .topbar .btn{padding-top:8px; padding-bottom:8px;}
   .editor-title-input::placeholder{color:var(--text-400); font-weight:500;}
   .editor-body{flex:1; min-height:0; display:flex; position:relative;}
   .editor-body.drag-over::after{
@@ -971,7 +997,14 @@
     /* settings/ink toolbars sit at the top of the reading column (not the
        whole screen) now that the TOC can occupy the left edge, and get
        roomier touch targets for stylus/finger use */
-    .read-inner{padding-top:52px; max-width:min(720px, 88vw);}
+    .read-inner{padding-top:52px; max-width:min(720px, calc(100% - 64px));}
+    /* in the flow beside the page here, so it sits under the dimming layer
+       like the rest of the screen when a popover is open */
+    .drawer{z-index:1;}
+    /* the edge line is drawn inside the panel rather than as a border: a
+       border kept the closed panel 1px wide, a hairline down the left of
+       the page, while an inset line simply has nothing to draw at 0px */
+    .drawer{border-right:none; box-shadow:inset -1px 0 0 var(--line);}
     .pop{width:288px; padding:22px;}
     .ink-row{gap:12px;}
     .ink-fly .ink-swatch{width:36px; height:36px;}
@@ -1009,6 +1042,47 @@
     .topbar .title{font-size:13px;}
     .topbar .aa-btn{font-size:13px;}
     .topbar .progress-pct{font-size:11.5px; width:32px;}
+  }
+
+  /* ============ landscape phones ============
+     Turned sideways, an iPhone's notch and rounded corners sit over the left
+     or right edge of the page (viewport-fit=cover hands that strip to us),
+     and the back button, the folder list and the contents panel all start
+     right there. The insets are 0 everywhere else, so this changes nothing
+     on a phone held upright, a tablet or a computer. Phones turned sideways
+     are all wider than 720px, hence the breakpoint. */
+  @media (min-width:720px){
+    .lib-topbar{padding-left:calc(16px + env(safe-area-inset-left)); padding-right:calc(16px + env(safe-area-inset-right));}
+    .lib-search-bar{padding-left:calc(20px + env(safe-area-inset-left)); padding-right:calc(20px + env(safe-area-inset-right));}
+    .folder-rail{padding-left:calc(14px + env(safe-area-inset-left));}
+    .lib-main{padding-right:calc(34px + env(safe-area-inset-right));}
+    .topbar{padding-left:calc(8px + env(safe-area-inset-left)); padding-right:calc(8px + env(safe-area-inset-right));}
+    #editorScreen .topbar{padding-right:calc(10px + env(safe-area-inset-right));}
+    .chapternav{padding-left:calc(14px + env(safe-area-inset-left)); padding-right:calc(14px + env(safe-area-inset-right));}
+    .drawer-inner{padding-left:env(safe-area-inset-left);}
+    .ink-bar{padding-left:calc(10px + env(safe-area-inset-left)); padding-right:calc(10px + env(safe-area-inset-right));}
+    .editor-textarea{padding-left:calc(24px + env(safe-area-inset-left));}
+  }
+  @media (min-width:960px){
+    .lib-main{padding-right:calc(40px + env(safe-area-inset-right));}
+  }
+  /* The same sideways phone is wide enough for the tablet layout but has
+     only ~390px of height, and the tablet-sized bars above and below the
+     page left under 280px of it to read. Short screens get the phone's
+     slimmer bars back (top and bottom only — the sides keep the insets
+     set just above). */
+  @media (min-width:720px) and (max-height:500px){
+    .lib-topbar{padding-top:calc(9px + env(safe-area-inset-top)); padding-bottom:9px;}
+    .lib-topbar .btn{padding-top:8px; padding-bottom:8px;}
+    .lib-search-bar{padding-top:8px; padding-bottom:8px;}
+    .folder-rail{padding-top:12px; padding-bottom:12px; gap:10px;}
+    .lib-main{padding-top:16px;}
+    .topbar{padding-top:calc(4px + env(safe-area-inset-top)); padding-bottom:4px;}
+    .icon-btn{width:34px; height:34px;}
+    .icon-btn .icon{width:18px; height:18px;}
+    .read-inner{padding-top:22px;}
+    .chapternav{padding-top:6px; padding-bottom:calc(6px + env(safe-area-inset-bottom));}
+    .navbtn{padding-top:7px; padding-bottom:7px;}
   }
 </style>
 </head>
@@ -1881,6 +1955,7 @@
           authResolved = true;
           cacheAuthUser(user);
           renderAccount();
+          if(!files.length) renderFileList();   // the empty shelf's "sign in" line
           if(user){ watchCloud(user.uid); syncNow(); }
           else stopWatchingCloud();
         });
@@ -3232,7 +3307,13 @@
       empty.innerHTML =
         '<svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/></svg>'+
         '<strong>'+(noFilesAtAll ? "아직 올린 파일이 없어요" : (libView==="browse" ? "이 폴더는 비어 있어요" : "여기엔 파일이 없어요"))+'</strong>'+
-        '<span>오른쪽 위 "파일 업로드" 버튼을 누르거나 파일을 화면에 끌어다 놓으면 서재에 추가돼요. 마크다운, 워드(docx), PDF, 한글(hwpx·hwp)을 올릴 수 있어요.</span>';
+        '<span>오른쪽 위 "파일 업로드" 버튼을 누르거나 파일을 화면에 끌어다 놓으면 서재에 추가돼요. 마크다운, 워드(docx), PDF, 한글(hwpx·hwp)을 올릴 수 있어요.</span>'+
+        // A new device starts empty, and an iPhone/iPad home-screen app
+        // starts empty even on the same device: it keeps its own storage,
+        // apart from Safari's. Signing in is what brings the books over.
+        (noFilesAtAll && !(authResolved ? (fb && fb.currentUser) : cachedAuthUser)
+          ? '<span class="empty-state-sync">다른 기기'+(navigator.standalone === true ? '나 브라우저' : '')+'에 넣어 둔 책은 오른쪽 위 <b>G</b>를 눌러 로그인하면 여기로 내려와요.</span>'
+          : '');
       list.appendChild(empty);
       return;
     }
@@ -5980,9 +6061,10 @@
     setReaderChrome(true);
     setPenMode(false);
     syncBackGuard();
-    // tablet+: TOC panel defaults open (it's a side panel, not an overlay);
-    // phones keep the drawer closed until the user taps the toc button
-    if(isTabletUp()) openDrawer(); else closeDrawer();
+    // tablet+: the TOC is a side panel, not an overlay, and opens by itself
+    // where it fits (see tocStartsOpen); phones keep the drawer closed until
+    // the user taps the toc button
+    if(isTabletUp() && tocStartsOpen()) openDrawer(); else closeDrawer();
     const prog = f.progress || {};
     let frac = typeof prog.frac === "number" ? prog.frac : 0;
     // records written before the position was stored still carry the overall
@@ -6462,11 +6544,41 @@
   function isTabletUp(){ return window.innerWidth >= 720; }
   function openDrawer(){ drawer.classList.add("show"); syncOverlay(); }
   function closeDrawer(){ drawer.classList.remove("show"); syncOverlay(); }
+  // Crossing 720px (a phone turned sideways, a window dragged wider) turns
+  // the drawer from an overlay into a side panel or back. The dimming layer
+  // has to follow; left on, it sat over the panel and ate its taps.
+  let wasTabletUp = isTabletUp();
+  window.addEventListener("resize", ()=>{
+    const now = isTabletUp();
+    if(now !== wasTabletUp){ wasTabletUp = now; syncOverlay(); }
+  });
+  // Whether a book opens with the contents panel showing. It used to open
+  // at every tablet width, and on an iPad held upright it took 300 of about
+  // 800px and left the page a phone's column. Now it opens by itself only
+  // where both fit, and after that it does what you last chose — kept apart
+  // for roomy and tight screens, so closing it upright doesn't also close
+  // it sideways. Device-local, like the light/dark choice.
+  function tocRoomy(){ return window.innerWidth >= 940; }   // the panel's 300px still leaves a page of ~580px
+  function tocPrefKey(){ return "reader.toc." + (tocRoomy() ? "wide" : "narrow"); }
+  function tocStartsOpen(){
+    let pref = null;
+    try{ pref = localStorage.getItem(tocPrefKey()); }catch(e){}
+    if(pref === "open") return true;
+    if(pref === "closed") return false;
+    return tocRoomy();
+  }
+  function rememberToc(){
+    if(!isTabletUp()) return;
+    try{ localStorage.setItem(tocPrefKey(), drawer.classList.contains("show") ? "open" : "closed"); }catch(e){}
+  }
   $("tocBtn").addEventListener("click", ()=>{
     buildTOC();
     if(drawer.classList.contains("show")) closeDrawer(); else openDrawer();
+    rememberToc();
   });
-  $("overlay").addEventListener("click", ()=>{ closeDrawer(); closeSettings(); });
+  // the side panel isn't what the dimming is for: a tap meant to dismiss the
+  // settings shouldn't fold the contents away too
+  $("overlay").addEventListener("click", ()=>{ if(!isTabletUp()) closeDrawer(); closeSettings(); });
 
   // Double-clicking the reading content closes the TOC if it's open — mainly
   // for tablet/desktop, where the panel is persistent (doesn't auto-close on
@@ -6474,7 +6586,8 @@
   // Gated on the drawer actually being open so it never fights normal
   // double-click-to-select-a-word while reading.
   readScroll.addEventListener("dblclick", ()=>{
-    if(drawer.classList.contains("show")) closeDrawer();
+    if(penMode) return;   // two quick taps of the pen are writing, not a request
+    if(drawer.classList.contains("show")){ closeDrawer(); rememberToc(); }
   });
 
   // Touch-drag for the TOC drawer (phones + tablets): swipe in from the left
@@ -6512,6 +6625,11 @@
         drawer.style.transform = "";
         $("overlay").style.opacity = "";
         if(open){ buildTOC(); openDrawer(); } else { closeDrawer(); }
+        rememberToc();
+        // a drag that ends exactly open or shut leaves no width left to
+        // animate, so no transitionend comes to resize the ink surface for
+        // the column the panel now leaves
+        if(isTabletUp()) setTimeout(()=>{ if(readerScreenVisible()) resizeInkCanvas(); }, 360);
       });
     }
     function onStart(e){
@@ -7993,7 +8111,13 @@
     modal.innerHTML =
       '<h4>앱으로 설치하기</h4>'+
       '<p>' + steps + '</p>'+
-      '<p class="modal-hint">설치하면 아이콘으로 바로 열리고, 인터넷이 없어도 읽을 수 있어요. 로그인과 동기화도 그대로예요. 새 버전은 저절로 받아져요.</p>'+
+      // iPhone and iPad give a home-screen app its own storage, apart from
+      // Safari's: it opens empty and signed out, so "sign-in carries over"
+      // was untrue there
+      // (a Mac's Dock web app, made from Safari, keeps its own storage too)
+      '<p class="modal-hint">' + (ios || macSafari
+        ?"설치하면 아이콘으로 바로 열리고, 인터넷이 없어도 읽을 수 있어요. 다만 설치한 앱은 " + (iosOther ? "브라우저" : "Safari") + "와 저장 공간을 따로 써서 처음엔 서재가 비어 있어요. 앱에서 오른쪽 위 <b>G</b>로 한 번 더 로그인하면 책이 내려와요. 로그인하지 않고 " + (iosOther ? "브라우저" : "Safari") + "에만 넣은 책은 옮겨지지 않아요."
+        : "설치하면 아이콘으로 바로 열리고, 인터넷이 없어도 읽을 수 있어요. 로그인과 동기화도 그대로예요. 새 버전은 저절로 받아져요.") + '</p>'+
       '<div class="modal-actions"><button class="btn btn-primary" id="closeInstallHelp">알겠어요</button></div>';
     $("modalLayer").appendChild(modal);
     $("closeInstallHelp").addEventListener("click", closeAllOverlays);
@@ -8006,7 +8130,7 @@
   // query string on every deploy (alongside the cache names in sw.js) forces
   // a genuine network fetch every time, since the browser has never cached
   // that exact URL before.
-  const SW_VERSION = "71";
+  const SW_VERSION = "72";
   if("serviceWorker" in navigator){
     // Only offer when an *update* replaces an already-controlling worker.
     // sw.js calls clients.claim(), so controller becomes non-null right
