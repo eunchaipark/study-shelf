@@ -19,7 +19,12 @@
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Noto+Serif+KR:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" crossorigin="anonymous">
+<!-- Pretendard: the app's sans, and the reading 고딕 and headings. Loaded
+     without holding up the first paint: a slow CDN must not keep the shelf
+     blank, and the system's own Korean sans stands in until it lands. -->
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'" crossorigin="anonymous">
 <script src="./vendor/marked.min.js"></script>
 <script src="./vendor/purify.min.js"></script>
 <script src="./vendor/highlight.min.js"></script>
@@ -79,10 +84,15 @@
     --code-bg:rgba(0,0,0,0.06);
     --rule:rgba(0,0,0,0.15);
 
-    --ui-font:'Noto Sans KR', sans-serif;
-    --display-font:'Space Grotesk', 'Noto Sans KR', sans-serif;
+    --sans-font:'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+    --ui-font:var(--sans-font);
+    --display-font:'Space Grotesk', var(--sans-font);
     --read-font-serif:'Noto Serif KR', serif;
     --read-font:'Noto Serif KR', serif;
+    /* headings are set in the sans whatever the text is in: a heading that
+       differs from its text in kind, not only in size, is found at a glance */
+    --read-head-font:var(--sans-font);
+    --mono-font:'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, var(--sans-font), monospace;
     --read-line:1.85;
     --turn-dur:.48s;   /* replaced at runtime from the 페이지 전환 setting */
     --read-size:18px;
@@ -131,11 +141,15 @@
      reader theme, so it needs the app's own colours instead of the light
      defaults baked into the reading styles */
   :root[data-ui="dark"] #editorPreviewScroll{--read-bg:var(--bg-app); --read-text:var(--text-900);}
-  :root[data-ui="dark"] #editorPreviewPane code,
-  :root[data-ui="dark"] #editorPreviewPane pre{background:var(--code-bg);}
-  :root[data-ui="dark"] #editorPreviewPane th,
-  :root[data-ui="dark"] #editorPreviewPane td,
-  :root[data-ui="dark"] #editorPreviewPane hr{border-color:var(--rule);}
+
+  /* 마루 부리 (Naver, SIL OFL), from Naver's own font host. Declared here
+     rather than through its stylesheet, which names each weight as a family
+     of its own, so bold text gets the real bold instead of a smeared one.
+     Nothing downloads until a book is set in it. */
+  @font-face{font-family:'MaruBuri'; font-weight:400; font-style:normal; font-display:swap;
+    src:url(https://hangeul.pstatic.net/hangeul_static/webfont/MaruBuri/MaruBuri-Regular.woff2) format("woff2");}
+  @font-face{font-family:'MaruBuri'; font-weight:700; font-style:normal; font-display:swap;
+    src:url(https://hangeul.pstatic.net/hangeul_static/webfont/MaruBuri/MaruBuri-Bold.woff2) format("woff2");}
 
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
   html,body{height:100%; overscroll-behavior:none;}
@@ -617,25 +631,81 @@
      sized off the viewport, a tablet with the contents panel open (or the
      editor's half-width preview) gave the text the whole pane and left it
      6px from the panel's edge. */
+  /* Every colour the page draws besides its text is taken from the text
+     colour itself, so the four themes, a custom pair and the editor's
+     preview all get rules, panels and muted greys that belong to them —
+     the fixed rgba(0,0,0,…) ones vanished on the night page. */
   .read-inner{
+    --rt:var(--read-text, #1d1e21);
+    --read-rule:color-mix(in srgb, var(--rt) 14%, transparent);
+    --read-soft:color-mix(in srgb, var(--rt) 5.5%, transparent);
+    --read-muted:color-mix(in srgb, var(--rt) 58%, transparent);
+    --read-accent:var(--read-accent-theme, color-mix(in srgb, #C97A45 72%, var(--rt)));
     position:relative; max-width:min(680px, calc(100% - 32px)); margin:0 auto; padding:44px 6px 96px;
-    font-family:var(--read-font); font-size:var(--read-size); line-height:var(--read-line); color:var(--read-text, #1d1e21);
+    font-family:var(--read-font); font-size:var(--read-size); line-height:var(--read-line); color:var(--rt);
     overflow-wrap:anywhere;
+    /* Korean wraps between words, the way it is printed: "운영체 / 제로부터"
+       and "스레 / 드라고" were splitting words at every line end */
+    word-break:keep-all;
+    font-kerning:normal;
   }
+  /* Without color-mix (Safari before 16.2, Chrome before 111) every colour
+     above would be dropped — rules, code panels, and with them the drawn
+     checkboxes. Plain values that read on light and dark pages alike. */
+  @supports not (color: color-mix(in srgb, red 50%, blue)){
+    .read-inner{
+      --read-rule:rgba(128,128,128,.32); --read-soft:rgba(128,128,128,.12); --read-muted:rgba(128,128,128,.95);
+      --read-accent:var(--read-accent-theme, #C97A45);
+    }
+    .read-inner blockquote{background:rgba(201,122,69,.1);}
+    .read-inner a{text-decoration-color:currentColor;}
+  }
+  /* no last line left holding a single word; headings break evenly */
+  .read-inner p, .read-inner li, .read-inner blockquote{text-wrap:pretty;}
+  .read-inner h1, .read-inner h2, .read-inner h3, .read-inner h4{text-wrap:balance;}
   /* code keeps its own horizontal scroll box instead of wrapping mid-token */
-  .read-inner pre{overflow-wrap:normal;}
-  .read-inner h1,.read-inner h2,.read-inner h3{font-weight:700; line-height:1.35; margin:1.4em 0 .6em; color:inherit; letter-spacing:-.01em;}
-  .read-inner h1{font-size:1.55em; border-bottom:1px solid currentColor; padding-bottom:.35em; opacity:1;}
-  .read-inner h2{font-size:1.28em;}
-  .read-inner h3{font-size:1.1em;}
-  .read-inner p{margin:0 0 1.1em;}
-  .read-inner ul,.read-inner ol{margin:0 0 1.1em; padding-left:1.4em;}
-  .read-inner li{margin-bottom:.4em;}
-  .read-inner blockquote{margin:0 0 1.1em; padding:.5em 1.1em; border-left:3px solid var(--accent-500); background:rgba(201,122,69,0.08); font-style:italic; border-radius:0 6px 6px 0;}
-  .read-inner code{font-family:'SFMono-Regular',Consolas,monospace; font-size:.85em; background:rgba(0,0,0,0.06); padding:.15em .4em; border-radius:5px;}
-  .read-inner pre{background:rgba(0,0,0,0.06); padding:16px; border-radius:var(--r-md); overflow-x:auto; margin:0 0 1.2em;}
-  .read-inner pre code{background:none; padding:0;}
-  .read-inner img{max-width:100%; border-radius:var(--r-sm); display:block; margin:1em auto;}
+  .read-inner pre{overflow-wrap:normal; word-break:normal;}
+  .read-inner h1,.read-inner h2,.read-inner h3,.read-inner h4,.read-inner h5,.read-inner h6{
+    font-family:var(--read-head-font, var(--read-font)); font-weight:700; line-height:1.4; margin:2em 0 .7em; color:inherit; letter-spacing:-.02em;
+  }
+  .read-inner > :first-child{margin-top:0;}
+  /* a chapter that is only its title: a title page, centred in the pane */
+  .read-inner.cover{min-height:100%; display:flex; flex-direction:column; justify-content:center; padding-bottom:18vh;}
+  .read-inner.cover > h1{border:none; margin:0; padding:0; text-align:center; font-size:1.85em; line-height:1.35;}
+  /* drawn on the column rather than the heading, so the heading's box —
+     what handwriting on it is measured against — is the title alone */
+  .read-inner.cover::before{content:""; align-self:center; width:34px; height:3px; border-radius:2px; background:var(--read-accent); margin-bottom:1.5em;}
+  .read-inner.cover[data-sub]::after{
+    content:attr(data-sub); text-align:center; margin-top:1.4em;
+    font-family:var(--sans-font); font-size:.75em; font-weight:500; letter-spacing:.02em; color:var(--read-muted);
+  }
+  .read-inner h1{font-size:1.6em; line-height:1.3; border-bottom:1px solid var(--read-rule); padding-bottom:.5em; margin-bottom:1em;}
+  .read-inner h2{font-size:1.32em;}
+  .read-inner h3{font-size:1.14em;}
+  /* the smallest headings used to fall to the browser's own sizes, smaller
+     than the text they head */
+  .read-inner h4{font-size:1em; color:var(--read-accent);}
+  .read-inner h5,.read-inner h6{font-size:.92em; color:var(--read-muted); letter-spacing:0;}
+  .read-inner h2 + h3, .read-inner h3 + h4{margin-top:1em;}
+  .read-inner p{margin:0 0 1.15em;}
+  .read-inner strong{font-weight:700;}
+  .read-inner ul,.read-inner ol{margin:0 0 1.15em; padding-left:1.45em;}
+  .read-inner li{margin-bottom:.35em; padding-left:.1em;}
+  .read-inner li::marker{color:var(--read-muted);}
+  .read-inner ol > li::marker{font-variant-numeric:tabular-nums;}
+  .read-inner li > ul, .read-inner li > ol{margin:.35em 0 .1em;}
+  .read-inner li > p{margin-bottom:.4em;}
+  /* upright: 한글 has no italic, and a whole slanted paragraph of it is the
+     browser shearing the letters */
+  .read-inner blockquote{
+    margin:0 0 1.2em; padding:.75em 1.1em; border-left:3px solid var(--read-accent);
+    background:color-mix(in srgb, var(--read-accent) 8%, transparent); border-radius:0 10px 10px 0;
+  }
+  .read-inner blockquote > :last-child{margin-bottom:0;}
+  .read-inner code{font-family:var(--mono-font); font-size:.86em; background:var(--read-soft); padding:.12em .38em; border-radius:5px;}
+  .read-inner pre{background:var(--read-soft); padding:14px 16px; border-radius:10px; overflow-x:auto; margin:0 0 1.3em; line-height:1.6;}
+  .read-inner pre code{background:none; padding:0; font-size:.84em; word-break:normal;}
+  .read-inner img{max-width:100%; border-radius:8px; display:block; margin:1.2em auto;}
   /* a diagram squeezed into a 380px column is unreadable on a phone, and the
      page itself cannot be pinched while the app owns the whole viewport */
   @media (hover:hover) and (pointer:fine){ .read-inner img{cursor:zoom-in;} }
@@ -663,15 +733,23 @@
      the way pre and .katex-display already do. Without this the table
      dragged the whole reading pane sideways — headings, paragraphs and all
      — and that drag was also what the page-turn swipe was reading. */
-  .table-scroll{overflow-x:auto; -webkit-overflow-scrolling:touch; max-width:100%; margin:0 0 1.2em;}
+  .table-scroll{overflow-x:auto; -webkit-overflow-scrolling:touch; max-width:100%; margin:0 0 1.3em;}
+  /* a markdown table is a framed box ruled only between rows: the full
+     grid made every cell a separate little box */
+  .read-inner .table-scroll:not(:has(> table.doc-table)){border:1px solid var(--read-rule); border-radius:10px;}
   /* width:max-content rather than 100%: at 100% a table with more columns
      than fit does not overflow, it *compresses*, wrapping every cell down to
      roughly one character per line — which is unreadable and gives the
      reader nothing to scroll. Sizing to content lets it stay legible and
      spill into the scroll box above, while min-width keeps a narrow table
      stretched across the column exactly as before. */
-  .read-inner table{border-collapse:collapse; width:max-content; min-width:100%; margin:0; font-size:.92em;}
-  .read-inner th,.read-inner td{border:1px solid rgba(0,0,0,0.15); padding:8px 10px; text-align:left; vertical-align:top;}
+  .read-inner table{border-collapse:collapse; width:max-content; min-width:100%; margin:0; font-size:.9em; line-height:1.6;}
+  .read-inner th,.read-inner td{border:none; border-bottom:1px solid var(--read-rule); padding:9px 13px; text-align:left; vertical-align:top;}
+  .read-inner tr:last-child > td{border-bottom:none;}
+  .read-inner thead th{background:var(--read-soft); font-weight:700; white-space:nowrap;}
+  /* tables from Word, PDF and 한글 merge cells, which only a full grid can show */
+  .read-inner table.doc-table th, .read-inner table.doc-table td{border:1px solid var(--read-rule);}
+  .read-inner table.doc-table thead th{white-space:normal;}
   /* Tables brought in from Word, PDF and 한글 are prose in cells, not short
      values: they take the column's width and wrap, rather than run off the
      side of a phone. One that still can't fit scrolls in its box as before. */
@@ -682,16 +760,23 @@
   .read-inner td > p, .read-inner th > p, .read-inner td > ul, .read-inner td > ol{margin:0 0 .4em;}
   .read-inner td > :last-child, .read-inner th > :last-child{margin-bottom:0;}
   .read-inner td img{margin:.3em 0;}
-  .read-inner hr{border:none; border-top:1px solid rgba(0,0,0,0.15); margin:2em 0;}
-  [data-theme="night"] .read-inner th, [data-theme="night"] .read-inner td,
-  [data-theme="night"] .read-inner hr{border-color:rgba(255,255,255,0.16);}
-  .read-inner a{color:var(--accent-500);}
+  .read-inner hr{border:none; border-top:1px solid var(--read-rule); margin:2.4em 0;}
+  .read-inner a{color:var(--read-accent); text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:.24em; text-decoration-color:color-mix(in srgb, var(--read-accent) 45%, transparent);}
 
   /* GFM task lists: marked doesn't add a task-list-item class, so target the
      structural shape (li whose first child is the checkbox) directly and
      drop the bullet that would otherwise sit next to it */
-  .read-inner li:has(> input[type="checkbox"]:first-child){list-style:none; margin-left:-1.4em;}
-  .read-inner input[type="checkbox"]{width:15px; height:15px; margin-right:7px; accent-color:var(--accent-400); vertical-align:-2px;}
+  .read-inner li:has(> input[type="checkbox"]:first-child){list-style:none; margin-left:-1.45em;}
+  /* drawn rather than left to the browser, whose read-only box is a grey
+     "disabled" one; a ticked item fades back as done */
+  .read-inner input[type="checkbox"]{
+    -webkit-appearance:none; appearance:none; width:1.02em; height:1.02em; margin:0 .5em 0 0; vertical-align:-.16em;
+    border:1.5px solid var(--read-muted); border-radius:.26em; background:transparent; opacity:1;
+  }
+  .read-inner input[type="checkbox"]:checked{
+    border-color:var(--read-accent); background:var(--read-accent) no-repeat center / 78% url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  }
+  .read-inner li:has(> input[type="checkbox"]:checked:first-child){color:var(--read-muted);}
 
   /* math (KaTeX) */
   .read-inner .katex-display{overflow-x:auto; overflow-y:hidden; padding:.3em 0; margin:0 0 1.2em;}
@@ -699,7 +784,7 @@
 
   /* code syntax highlighting (highlight.js), tuned to the app palette */
   .read-inner pre code.hljs{display:block; overflow-x:auto; background:none; padding:0;}
-  .hljs-comment,.hljs-quote{color:var(--text-500); font-style:italic;}
+  .hljs-comment,.hljs-quote{color:var(--text-500);}
   .hljs-keyword,.hljs-selector-tag,.hljs-literal,.hljs-subst{color:var(--accent-500); font-weight:600;}
   .hljs-string,.hljs-doctag,.hljs-regexp{color:#3b7a57;}
   .hljs-number,.hljs-symbol{color:#7c8fa6;}
@@ -725,13 +810,9 @@
   .ink-canvas.highlight-layer{z-index:4; pointer-events:none; mix-blend-mode:multiply;}
   .ink-cursor{position:fixed; top:0; left:0; pointer-events:none; border-radius:50%; z-index:200; display:none; box-sizing:border-box;}
 
-  [data-theme="light"] .read-scroll{ --read-bg:#faf9f6; --read-text:#1d1e21; }
-  [data-theme="sepia"] .read-scroll{ --read-bg:#f1e6d3; --read-text:#3b3226; }
-  [data-theme="night"] .read-scroll{ --read-bg:#111318; --read-text:#e6e6e2; }
-  [data-theme="night"] .read-inner code, [data-theme="night"] .read-inner pre{background:rgba(255,255,255,0.08);}
-  [data-theme="night"] .read-inner blockquote{background:rgba(227,165,118,0.12);}
-  [data-theme="night"] .read-inner th,[data-theme="night"] .read-inner td{border-color:rgba(255,255,255,0.15);}
-  [data-theme="night"] .read-inner hr{border-color:rgba(255,255,255,0.15);}
+  [data-theme="light"] .read-scroll{ --read-bg:#faf9f6; --read-text:#24211d; --read-accent-theme:#A85F30; }
+  [data-theme="sepia"] .read-scroll{ --read-bg:#f1e6d3; --read-text:#3b3226; --read-accent-theme:#96512A; }
+  [data-theme="night"] .read-scroll{ --read-bg:#111318; --read-text:#e4e2dc; --read-accent-theme:#E2A571; }
 
   .chapternav{
     display:flex; align-items:center; gap:10px; padding:10px 14px; padding-bottom:calc(10px + env(safe-area-inset-bottom));
@@ -757,14 +838,42 @@
 
   .drawer{
     position:absolute; top:0; left:0; height:100%; width:min(300px, 82vw);
-    background:var(--surface); z-index:55; transform:translateX(-100%); transition:transform .28s var(--ease);
-    box-shadow:2px 0 30px rgba(63,58,52,0.18); border-right:1px solid var(--line); overflow:hidden;
+    background:var(--surface); z-index:55; transform:translateX(-100%); transition:transform .28s var(--ease), box-shadow .28s var(--ease);
+    border-right:1px solid var(--line); overflow:hidden;
   }
-  .drawer.show{transform:translateX(0);}
+  /* the shadow only while it is out: parked off the left edge, its 30px
+     blur lay over the page as a grey band down the side of every phone */
+  .drawer.show{transform:translateX(0); box-shadow:2px 0 30px rgba(63,58,52,0.18);}
   .drawer-inner{display:flex; flex-direction:column; height:100%; width:100%;}
   .drawer-resize-handle{display:none;}
   .drawer-head{padding:20px 18px 14px; border-bottom:1px solid var(--line);}
   .drawer-head .k{font-size:10.5px; text-transform:uppercase; letter-spacing:.12em; color:var(--text-400); font-weight:600;}
+  .drawer-tabs{display:flex; gap:16px; margin:-4px 0 0;}
+  .drawer-tab{
+    background:none; border:none; padding:4px 0 5px; font-size:12.5px; font-weight:600; color:var(--text-400);
+    border-bottom:2px solid transparent; transition:color .15s var(--ease), border-color .15s var(--ease);
+  }
+  .drawer-tab.active{color:var(--accent-500); border-bottom-color:var(--accent-400);}
+  .drawer-tab .tab-count{margin-left:4px; font-variant-numeric:tabular-nums; font-weight:500;}
+  .drawer-tab .tab-count:empty{display:none;}
+  .bm-row{display:flex; align-items:stretch; border-radius:var(--r-sm); transition:background-color .15s var(--ease);}
+  @media (hover:hover) and (pointer:fine){ .bm-row:hover{background:var(--bg-sunken);} }
+  .bm-go{flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; text-align:left; background:none; border:none; padding:11px 4px 11px 10px; color:var(--text-700);}
+  .bm-where{display:flex; gap:8px; align-items:baseline; font-size:11.5px; color:var(--text-400);}
+  .bm-where .bm-ch{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; color:var(--accent-500);}
+  .bm-where .bm-when{flex:0 0 auto; font-variant-numeric:tabular-nums;}
+  .bm-text{font-size:13.5px; line-height:1.5; color:var(--text-700); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; word-break:keep-all; overflow-wrap:anywhere;}
+  .bm-del{align-self:center; color:var(--text-400);}
+  .bm-del .icon{width:16px; height:16px;}
+  .bm-empty{padding:18px 12px; font-size:13px; line-height:1.65; color:var(--text-500); word-break:keep-all;}
+  .topbar .bm-btn.on{color:var(--accent-500);}
+  .topbar .bm-btn.on .icon{fill:currentColor;}
+  /* the paragraph a bookmark is on: a slim ribbon in the margin beside it,
+     drawn as a shadow so it adds nothing to the text's own layout */
+  .read-inner > .bm-mark{box-shadow:-4px 0 0 0 var(--read-bg, #faf9f6), -13px 0 0 -6px var(--read-accent);}
+  .read-inner > .bm-flash{animation:bm-flash 1.6s var(--ease);}
+  /* no closing frame: it fades back to whatever the block's own colour is */
+  @keyframes bm-flash{ 0%, 35%{background-color:color-mix(in srgb, var(--read-accent) 14%, transparent);} }
   .drawer-head .book-title{font-family:var(--display-font); font-weight:600; font-size:17px; margin-top:5px; color:var(--text-900); letter-spacing:-.01em;}
   .toc-list{flex:1; overflow-y:auto; padding:8px;}
   .toc-item{display:flex; align-items:baseline; gap:10px; width:100%; text-align:left; background:transparent; border:none; color:var(--text-700); padding:11px 10px; border-radius:var(--r-sm); font-size:14px; border-left:2px solid transparent; transition:background-color .15s var(--ease), border-color .15s var(--ease);}
@@ -791,11 +900,11 @@
   @media (hover:hover) and (pointer:fine){ .font-row button:hover{background:var(--bg-sunken-2); border-color:var(--text-400);} }
   .font-row .val{font-size:13px; color:var(--text-900); font-variant-numeric:tabular-nums; font-weight:600;}
   .theme-row{display:flex; gap:6px;}
-  .theme-swatch{position:relative; flex:1; height:44px; border-radius:var(--r-sm); border:2px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:10.5px; font-weight:700; transition:border-color .15s var(--ease);}
+  .theme-swatch{position:relative; flex:1; min-width:0; padding:0 2px; white-space:nowrap; height:44px; border-radius:var(--r-sm); border:2px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:10.5px; font-weight:700; transition:border-color .15s var(--ease);}
   .theme-swatch.active{border-color:var(--accent-400); box-shadow:0 0 0 3px var(--accent-wash);}
-  .sw-light{background:#faf9f6; color:#1d1e21;}
+  .sw-light{background:#faf9f6; color:#24211d;}
   .sw-sepia{background:#f1e6d3; color:#3b3226;}
-  .sw-night{background:#131418; color:#e6e6e2;}
+  .sw-night{background:#131418; color:#e4e2dc;}
   .sw-custom{background:var(--sw-custom-bg, #faf9f6); color:var(--sw-custom-text, #1d1e21);}
   .custom-theme-row{display:flex; gap:18px; margin-top:12px;}
   .pop-foot-btn{width:100%; justify-content:center; margin-top:18px; padding:9px 10px; font-size:12.5px;}
@@ -887,13 +996,14 @@
   .ink-swatch.ink-highlighter.active{box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--text-700);}
   .seg-row{display:flex; gap:6px; margin-bottom:18px;}
   .seg-btn{
-    flex:1; height:34px; border-radius:var(--r-sm); border:1px solid var(--line-strong);
-    background:var(--surface); color:var(--text-500); font-size:12.5px; font-weight:600;
+    flex:1; min-width:0; height:34px; padding:0 3px; border-radius:var(--r-sm); border:1px solid var(--line-strong);
+    background:var(--surface); color:var(--text-500); font-size:12.5px; font-weight:600; white-space:nowrap; letter-spacing:-.01em;
     transition:background-color .15s var(--ease), color .15s var(--ease), border-color .15s var(--ease);
   }
   .seg-btn.active{border-color:var(--accent-400); color:var(--accent-500); background:var(--accent-wash);}
   .seg-btn.serif{font-family:var(--read-font-serif);}
-  .seg-btn.sans{font-family:'Noto Sans KR', sans-serif;}
+  .seg-btn.maru{font-family:var(--read-font-serif);}
+  .seg-btn.sans{font-family:var(--sans-font);}
   .ink-size-row{display:flex; gap:8px; margin-bottom:18px;}
   .ink-size-btn{flex:1; height:34px; border-radius:var(--r-sm); border:1px solid var(--line-strong); background:var(--surface); color:var(--text-500); font-size:14px; display:flex; align-items:center; justify-content:center; transition:all .15s var(--ease);}
   .ink-size-btn .dot{border-radius:50%; background:currentColor;}
@@ -1004,7 +1114,7 @@
     /* the edge line is drawn inside the panel rather than as a border: a
        border kept the closed panel 1px wide, a hairline down the left of
        the page, while an inset line simply has nothing to draw at 0px */
-    .drawer{border-right:none; box-shadow:inset -1px 0 0 var(--line);}
+    .drawer, .drawer.show{border-right:none; box-shadow:inset -1px 0 0 var(--line);}
     .pop{width:288px; padding:22px;}
     .ink-row{gap:12px;}
     .ink-fly .ink-swatch{width:36px; height:36px;}
@@ -1168,6 +1278,9 @@
       <button class="icon-btn" id="penBtn" aria-label="필기"></button>
       <div class="title" id="bookTitleTop">제목</div>
       <div class="progress-pct" id="progressPct">0%</div>
+      <button class="icon-btn bm-btn" id="bookmarkBtn" aria-label="책갈피 꽂기" aria-pressed="false" title="책갈피 (B)">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-4.2L6 20.5v-16a1 1 0 0 1 1-1z"/></svg>
+      </button>
       <button class="icon-btn aa-btn" id="settingsBtn" aria-label="설정">Aa</button>
     </div>
 
@@ -1175,10 +1288,14 @@
       <div class="drawer" id="drawer">
         <div class="drawer-inner">
           <div class="drawer-head">
-            <div class="k">목차</div>
+            <div class="drawer-tabs" role="tablist">
+              <button class="drawer-tab active" id="tocTab" role="tab" aria-selected="true">목차</button>
+              <button class="drawer-tab" id="bmTab" role="tab" aria-selected="false">책갈피<span class="tab-count" id="bmCount"></span></button>
+            </div>
             <div class="book-title" id="drawerTitle">제목</div>
           </div>
-          <div class="toc-list" id="tocList"></div>
+          <div class="toc-list" id="tocList" role="tabpanel"></div>
+          <div class="toc-list bm-list hidden" id="bmList" role="tabpanel"></div>
         </div>
         <div class="drawer-resize-handle" id="drawerResizeHandle" aria-hidden="true"></div>
       </div>
@@ -1278,6 +1395,7 @@
           <h5>서체</h5>
           <div class="seg-row" id="familyRow">
             <button class="seg-btn serif" data-family="serif">명조</button>
+            <button class="seg-btn maru" data-family="maru">마루부리</button>
             <button class="seg-btn sans" data-family="sans">고딕</button>
           </div>
           <h5>페이지 전환</h5>
@@ -1521,6 +1639,14 @@
   let customText = "#1d1e21";
   let readLine = 1.85;        // line height and typeface are a reading habit,
   let readFamily = "serif";   // not something to re-pick per book
+  // what each typeface choice sets the text in. A version that doesn't know
+  // a choice reads it as 명조 and leaves the synced setting alone.
+  const READ_FAMILIES = {
+    serif: "'Noto Serif KR', serif",
+    maru: "'MaruBuri', 'Noto Serif KR', serif",
+    sans: "var(--sans-font)",
+  };
+  const isReadFamily = (v)=> typeof v === "string" && Object.prototype.hasOwnProperty.call(READ_FAMILIES, v);
   let turnMotion = "";        // "" until loaded, then off | normal | slow
 
   // IndexedDB's initial open+read is async, so a file dropped/uploaded in the
@@ -1579,7 +1705,7 @@
     customBg = prefs.customBg || "#faf9f6";
     customText = prefs.customText || "#1d1e21";
     readLine = Number(prefs.readLine) || 1.85;
-    readFamily = prefs.readFamily === "sans" ? "sans" : "serif";
+    readFamily = isReadFamily(prefs.readFamily) ? prefs.readFamily : "serif";
     // never chosen: take the system's word for it
     turnMotion = ["off","normal","slow"].includes(prefs.turnMotion) ? prefs.turnMotion
       : ((window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) ? "off" : "normal");
@@ -1855,6 +1981,74 @@
     while(publishTimes.length && now - publishTimes[0] > 60000) publishTimes.shift();
     return publishTimes.length < PUBLISH_BURST;
   }
+
+  /* ---- bookmarks ----
+     A book's bookmarks ride on its library record, but not on its clock:
+     updatedTs moves every time the book is merely read, so a record winning
+     whole would let reading on one device wipe a bookmark just made on the
+     other. Each bookmark carries its own id and time and the two sides are
+     merged one by one, newest of each id winning. Removing one leaves
+     { id, ts, del } behind, so the other device's copy can't bring it back.
+       { id, ch: chapter, b: block on the page, o: how far into that block,
+         t: the block's opening words (shown in the list, and how it is
+         found again after an edit moves it), ts }                          */
+  // cut to a length without leaving half of an emoji at the end
+  const clipText = (t, n)=> t.length <= n ? t : t.slice(0, n).replace(/[\uD800-\uDBFF]$/, "");
+  const BM_FIELDS = ["id", "ts", "del", "ch", "b", "o", "t"];
+  function cleanBookmark(m){
+    if(!m || typeof m !== "object" || typeof m.id !== "string" || !m.id || m.id.length > 64) return null;
+    const ts = Number(m.ts);
+    if(!Number.isFinite(ts) || ts <= 0) return null;
+    if(m.del) return { id: m.id, ts, del: true };
+    if(!Number.isInteger(m.ch) || m.ch < 0 || !Number.isInteger(m.b) || m.b < 0) return null;
+    const o = Number(m.o);
+    const out = { id: m.id, ch: m.ch, b: m.b, o: Number.isFinite(o) ? Math.min(1, Math.max(0, o)) : 0,
+                  t: typeof m.t === "string" ? clipText(m.t, 80) : "", ts };
+    // A later version may give a bookmark more to say (a note, say). Simple
+    // values it adds are carried along untouched: dropped here, this version
+    // would publish them away, and that one would put them back, for good.
+    for(const k of Object.keys(m)){
+      if(BM_FIELDS.includes(k)) continue;
+      const v = m[k];
+      if(typeof v === "number" ? Number.isFinite(v) : (typeof v === "boolean" || (typeof v === "string" && v.length <= 500))) out[k] = v;
+    }
+    return out;
+  }
+  // the same answer from either side, in either order: ties go to the
+  // larger of the two as written, and the list comes out sorted by id
+  function mergeBookmarks(...lists){
+    // The record lives in the library document, the one payload that isn't
+    // split into chunks, so removals can't leave their marks there for ever.
+    // A removal is let go once it is half a year older than the newest
+    // change to the book's bookmarks, or past the 200 newest. Both are read
+    // off the list itself, not the clock, so every device lets go of the
+    // same ones. (A device offline that long could bring one back — a
+    // bookmark, not a book, and the list stays the same on every device.)
+    const TOMB_SPAN = 180 * 86400000, TOMB_MAX = 200;
+    const by = new Map();
+    for(const list of lists){
+      if(!Array.isArray(list)) continue;
+      for(const raw of list){
+        const m = cleanBookmark(raw);
+        if(!m) continue;
+        const cur = by.get(m.id);
+        if(!cur || m.ts > cur.ts || (m.ts === cur.ts && stableStr(m) > stableStr(cur))) by.set(m.id, m);
+      }
+    }
+    let out = [...by.values()];
+    const newest = out.reduce((t, m)=> Math.max(t, m.ts), 0);
+    const tombs = out.filter(m=> m.del).sort((a, b)=> b.ts - a.ts || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const letGo = new Set(tombs.filter((m, k)=> k >= TOMB_MAX || m.ts < newest - TOMB_SPAN).map(m=> m.id));
+    if(letGo.size) out = out.filter(m=> !letGo.has(m.id));
+    return out.sort((a, b)=> a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  }
+  // A record with none keeps no field at all. Writing an empty list onto
+  // every book would make each one differ from what a version without
+  // bookmarks publishes, and the two would rewrite the library at each other.
+  function setBookmarks(f, list){
+    if(list.length) f.bookmarks = list; else delete f.bookmarks;
+  }
+  const liveBookmarks = (f)=> mergeBookmarks(f && f.bookmarks).filter(m=> !m.del);
 
   /* ---- per-resource clocks, with fallbacks for pre-split records ---- */
   // contentTs 0 is a real reading — "no body here yet" — and is exactly
@@ -2425,6 +2619,7 @@
         const lInk = l ? inkTsMap(l) : {}, cInk = c ? inkTsMap(c) : {};
         const lHl = l ? hlTsMap(l) : {}, cHl = c ? hlTsMap(c) : {};
         const lInkCh = l ? l.inkChapters : undefined, lHlCh = l ? l.hlChapters : undefined;
+        const lBm = l ? l.bookmarks : undefined;
 
         // Merge into the existing local object whenever there is one, so a
         // book open in the reader (activeFile) keeps pointing at a record
@@ -2441,6 +2636,8 @@
           rec = l;
         } else if(l) rec = l;
         else { rec = Object.assign({}, c); rec.inkChapters = []; rec.hlChapters = []; }
+        const cBmClean = c ? mergeBookmarks(c.bookmarks) : [];
+        setBookmarks(rec, mergeBookmarks(lBm, cBmClean));
 
         // A deleted book comes back only if edited after the delete — and
         // only if there is a book to bring back. With no body here and none
@@ -2467,6 +2664,11 @@
         // against a tombstone and would delete it again, so updatedTs is moved
         // past the delete — once, and then every version agrees it stays.
         if(tomb && (rec.updatedTs || 0) <= tombTs(tomb)) rec.updatedTs = tombTs(tomb) + 1;
+        // Bookmarks the cloud's copy lacks or holds differently (made here,
+        // or carried here by a device that does know them). A version without bookmarks takes a
+        // record only when it is newer than its own, so the record is moved
+        // one step past the cloud's — once, and then every version agrees.
+        if(c && stableStr(rec.bookmarks || []) !== stableStr(c.bookmarks || []) && (rec.updatedTs || 0) <= (c.updatedTs || 0)) rec.updatedTs = (c.updatedTs || 0) + 1;
         // A title another device saved with markup in it reads clean here
         // too — on this device only, clock untouched, as at launch. Whether
         // the library needs publishing ignores that difference (see
@@ -2749,7 +2951,7 @@
         customBg = cloudPrefs.customBg || customBg;
         customText = cloudPrefs.customText || customText;
         readLine = Number(cloudPrefs.readLine) || readLine;
-        readFamily = cloudPrefs.readFamily === "sans" ? "sans" : (cloudPrefs.readFamily === "serif" ? "serif" : readFamily);
+        if(isReadFamily(cloudPrefs.readFamily)) readFamily = cloudPrefs.readFamily;
         if(["off","normal","slow"].includes(cloudPrefs.turnMotion)) turnMotion = cloudPrefs.turnMotion;
         prefsUpdatedTs = cloudPrefs.updatedTs;
         await S.setJSON("app:prefs", {sortMode, density, customBg, customText, readLine, readFamily, turnMotion, updatedTs: prefsUpdatedTs});
@@ -2789,6 +2991,8 @@
       // highlight saves the chapter's whole list and saving the stale one
       // erased what had just come in.
       if(openMarksChanged && activeFile && activeFile.id === openFileId) refreshOpenChapterMarks();
+      // bookmarks made on the other device, or taken out there
+      if(localChanged && activeFile && readerScreenVisible()) refreshBookmarkUI();
 
       // don't yank the page out from under someone mid-paragraph: offer the
       // refresh instead of forcing it
@@ -3863,10 +4067,13 @@
       // The clocks say what this device holds, so they are never copied
       // across with the rest of the record; each follows what is kept.
       const fields = Object.assign({}, f);
-      for(const k of ["contentTs", "inkTs", "hlTs", "inkChapters", "hlChapters"]) delete fields[k];
+      // bookmarks are merged one by one below, as in sync, never copied over
+      for(const k of ["contentTs", "inkTs", "hlTs", "inkChapters", "hlChapters", "bookmarks"]) delete fields[k];
       let rec = mine;
+      let bmTook = false;
       if(!mine){
         rec = Object.assign(fields, { contentTs: bodyTs, inkTs: {}, hlTs: {}, inkChapters: [], hlChapters: [] });
+        setBookmarks(rec, mergeBookmarks(f.bookmarks));
         if(pendingTombs.ids[f.id]) delete pendingTombs.ids[f.id];
         pendingTombs.revive[f.id] = true;
         const tomb = cloudTombs[f.id];
@@ -3879,15 +4086,19 @@
         mine.contentTs = bodyTs;
         updated++;
       }
+      if(mine){
+        const merged = mergeBookmarks(mine.bookmarks, f.bookmarks);
+        if(stableStr(merged) !== stableStr(mergeBookmarks(mine.bookmarks))){ setBookmarks(mine, merged); bmTook = true; }
+      }
       // Ink and highlights go chapter by chapter on their own clocks, as in
       // sync. They used to be written over whatever was here, newer or not,
       // while the clocks stayed put — so the newer marks were gone and sync
       // couldn't even tell anything had changed.
-      if(await takeBackupMarks(rec, f, marksByFile.get(f.id) || []) && mine && !(incomingNewer || takeBody)) updated++;
+      if((await takeBackupMarks(rec, f, marksByFile.get(f.id) || []) || bmTook) && mine && !(incomingNewer || takeBody)) updated++;
     }
     if(data.prefs){
       readLine = Number(data.prefs.readLine) || readLine;
-      readFamily = data.prefs.readFamily === "sans" ? "sans" : readFamily;
+      if(isReadFamily(data.prefs.readFamily)) readFamily = data.prefs.readFamily;
       customBg = data.prefs.customBg || customBg;
       customText = data.prefs.customText || customText;
       await persistPrefs();
@@ -4531,6 +4742,36 @@
     }
   }
 
+  // Bookmarks follow their chapter the way marks do: to where it went, or
+  // to the chapter that now holds the words they were put on. A moved one
+  // gets a fresh time so the move reaches the other devices.
+  function moveBookmarks(f, newChunks, map){
+    const all = mergeBookmarks(f.bookmarks);
+    if(!newChunks.length || !all.some(m=> !m.del)) return;
+    const plainNew = newChunks.map(c=> plainish(c.text));
+    let changed = false;
+    const out = all.map(m=>{
+      if(m.del) return m;
+      let to = map.get(m.ch);
+      if(to === undefined){
+        const words = m.t ? plainish(m.t) : "";
+        let at = -1;
+        if(words) plainNew.forEach((t, j)=>{ if(t.includes(words) && (at < 0 || Math.abs(j - m.ch) < Math.abs(at - m.ch))) at = j; });
+        to = at >= 0 ? at : m.ch;
+      }
+      to = Math.max(0, Math.min(to, newChunks.length - 1));
+      if(to === m.ch) return m;
+      changed = true;
+      // One past its own time, not the clock's: enough to replace the copy
+      // that still points at the old chapter, but not to outrank a removal
+      // another device made meanwhile (stamped "now", the move brought a
+      // bookmark deleted offline back to life), nor to lose to a copy made
+      // on a device whose clock runs ahead.
+      return Object.assign({}, m, { ch: to, ts: m.ts + 1 });
+    });
+    if(changed) setBookmarks(f, out);
+  }
+
   async function saveEditorFile(){
     // a second tap while the first save was still writing made a second copy
     if(editorSaving) return;
@@ -4572,6 +4813,7 @@
       const oldChunks = chapterChunks(editorOriginalText, editorOriginalTitle.trim() || f.title);
       const map = matchChapters(oldChunks, chapters);
       try{ await moveChapterMarks(f, oldChunks, chapters, map); }catch(e){ console.warn("moving marks failed", e); }
+      moveBookmarks(f, chapters, map);
       if(f.progress && typeof f.progress.chapterIdx === "number"){
         const to = map.get(f.progress.chapterIdx);
         let idx = to !== undefined ? to : f.progress.chapterIdx;
@@ -6015,7 +6257,7 @@
   function splitChapters(md, fallbackTitle, assetMap){
     return chapterChunks(md, fallbackTitle).map(c=>{
       let html = null;
-      return { title: c.title, get html(){ if(html === null) html = renderChapterHtml(c.text, assetMap); return html; } };
+      return { title: c.title, len: c.text.length, get html(){ if(html === null) html = renderChapterHtml(c.text, assetMap); return html; } };
     });
   }
 
@@ -6079,6 +6321,22 @@
     // opening a book is not a page turn, so it is not announced as one
     if(typeof targetChapter === "number") renderChapter(targetChapter, true, 0, false);
     else renderChapter(prog.chapterIdx || 0, true, frac, false);
+  }
+
+  // A chapter that is nothing but its book's (or part's) title — what
+  // "# 제목" followed straight by "## 1장" makes — was a page with one line
+  // at the top and nothing under it. It is laid out as a title page. The
+  // line under the title is drawn by CSS from an attribute, so the text a
+  // highlight counts its place in is the same as before.
+  function markCoverPage(){
+    const blocks = readerBlocks();
+    const cover = blocks.length === 1 && blocks[0].tagName === "H1";
+    readInner.classList.toggle("cover", cover);
+    delete readInner.dataset.sub;
+    if(!cover || chapterIdx !== 0 || activeChapters.length < 2) return;
+    const chars = activeChapters.reduce((n, c)=> n + (c.len || 0), 0);
+    const mins = Math.round(chars / 500);   // about how fast Korean study text is read
+    readInner.dataset.sub = (activeChapters.length - 1) + "개의 장" + (mins >= 1 ? " · 읽는 데 약 " + (mins >= 60 ? Math.floor(mins/60) + "시간" + (mins % 60 ? " " + (mins % 60) + "분" : "") : mins + "분") : "");
   }
 
   // Tables come out of the markdown renderer bare; give each one its own
@@ -6213,6 +6471,7 @@
     }
     readInner.innerHTML = activeChapters[chapterIdx].html;
     wrapWideTables(readInner);
+    markCoverPage();
     // gathered before anything waits: a picture that finishes loading during
     // the reads below would otherwise never be counted, and the correction
     // its height needs never made
@@ -6250,6 +6509,7 @@
     $("prevBtn").disabled = chapterIdx === 0;
     $("nextBtn").disabled = chapterIdx === activeChapters.length-1;
     Array.from(tocList.children).forEach((el,i)=> el.classList.toggle("active", i===chapterIdx));
+    refreshBookmarkUI();
     updateProgress();
     // A saved position still waiting on pictures isn't saved again yet:
     // measured now, before they have any height, it reads short — and a
@@ -6412,6 +6672,7 @@
     // layout on the very next line, every frame of every scroll.
     syncInkWindow();
     updateProgress();
+    queueBookmarkCheck();
     clearTimeout(readScroll._t);
     readScroll._t = setTimeout(saveProgress, 500);
   });
@@ -6451,6 +6712,197 @@
     });
   }
 
+  /* ---------------- bookmarks ----------------
+     A bookmark is put on the paragraph at the top of the screen, and the
+     button shows filled while one is in view — tapped then, it takes that
+     one out again. The 책갈피 tab beside the contents lists them all. */
+  const bookmarkBtn = $("bookmarkBtn");
+  const bmList = $("bmList");
+  let chapterBms = [];          // [{ m, el }] for the chapter on screen
+  // a block's opening words as they read: formulas carry their TeX source
+  // as hidden text, which is not what anyone would recognise in a list
+  function blockSnippet(el){
+    let t;
+    if(el.querySelector(".katex-mathml")){
+      const c = el.cloneNode(true);
+      c.querySelectorAll(".katex-mathml").forEach(n=> n.remove());
+      t = c.textContent;
+    } else t = el.textContent;
+    return clipText(t.replace(/\s+/g, " ").trim(), 60);
+  }
+  // The block it was put on, found again: where it was, or — after an
+  // edit moved things — the nearest block that opens with the same words.
+  function bookmarkBlock(m, blocks){
+    if(!blocks.length) return -1;
+    const at = Math.min(m.b, blocks.length - 1);
+    if(!m.t || blockSnippet(blocks[at]) === m.t) return at;
+    for(let d = 1; d < blocks.length; d++){
+      if(at - d >= 0 && blockSnippet(blocks[at - d]) === m.t) return at - d;
+      if(at + d < blocks.length && blockSnippet(blocks[at + d]) === m.t) return at + d;
+    }
+    return at;
+  }
+  // the line being read: a little below the top edge of the pane
+  const readingLine = ()=> readScroll.getBoundingClientRect().top + 24;
+  function currentAnchor(){
+    const blocks = readerBlocks();
+    if(!blocks.length) return null;
+    const line = readingLine();
+    let i = blocks.findIndex(el=> el.getBoundingClientRect().bottom > line);
+    if(i < 0) i = blocks.length - 1;
+    const r = blocks[i].getBoundingClientRect();
+    const o = (r.height > 0 && r.top < line) ? Math.min(1, (line - r.top) / r.height) : 0;
+    return { b: i, o: Math.round(o * 1000) / 1000, t: blockSnippet(blocks[i]) };
+  }
+  function bookmarksInView(){
+    if(!chapterBms.length) return [];
+    const top = readScroll.getBoundingClientRect().top, bottom = top + readScroll.clientHeight;
+    return chapterBms.filter(({ m, el })=>{
+      if(!el.isConnected) return false;
+      const r = el.getBoundingClientRect();
+      const y = r.top + (m.o || 0) * r.height;
+      return y >= top - 2 && y < bottom - 24;
+    });
+  }
+  function updateBookmarkBtn(){
+    const on = bookmarksInView().length > 0;
+    bookmarkBtn.classList.toggle("on", on);
+    bookmarkBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    bookmarkBtn.setAttribute("aria-label", on ? "책갈피 빼기" : "책갈피 꽂기");
+  }
+  // scrolling a chapter with no bookmarks in it costs nothing
+  let bmCheckQueued = false;
+  function queueBookmarkCheck(){
+    if(bmCheckQueued || !chapterBms.length) return;
+    bmCheckQueued = true;
+    requestAnimationFrame(()=>{ bmCheckQueued = false; updateBookmarkBtn(); });
+  }
+  function refreshBookmarkUI(){
+    readInner.querySelectorAll(":scope > .bm-mark").forEach(el=> el.classList.remove("bm-mark"));
+    chapterBms = [];
+    if(activeFile){
+      const blocks = readerBlocks();
+      for(const m of liveBookmarks(activeFile)){
+        if(m.ch !== chapterIdx) continue;
+        const i = bookmarkBlock(m, blocks);
+        if(i < 0) continue;
+        blocks[i].classList.add("bm-mark");
+        chapterBms.push({ m, el: blocks[i] });
+      }
+    }
+    updateBookmarkBtn();
+    renderBookmarkList();
+  }
+  function renderBookmarkList(){
+    const list = activeFile ? liveBookmarks(activeFile) : [];
+    $("bmCount").textContent = list.length ? String(list.length) : "";
+    bmList.innerHTML = "";
+    if(!list.length){
+      bmList.innerHTML = '<p class="bm-empty">아직 꽂은 책갈피가 없어요. 읽다가 위쪽의 책갈피 버튼을 누르면 지금 보는 곳에 꽂혀요.</p>';
+      return;
+    }
+    list.sort((a, b)=> a.ch - b.ch || a.b - b.b || a.o - b.o || a.ts - b.ts);
+    for(const m of list){
+      const row = document.createElement("div");
+      row.className = "bm-row";
+      const go = document.createElement("button");
+      go.className = "bm-go";
+      const where = document.createElement("span");
+      where.className = "bm-where";
+      const ch = document.createElement("span");
+      ch.className = "bm-ch";
+      const chapter = activeChapters[Math.min(m.ch, activeChapters.length - 1)];
+      ch.textContent = String(m.ch + 1).padStart(2, "0") + " · " + (chapter ? chapter.title : "");
+      const when = document.createElement("span");
+      when.className = "bm-when";
+      when.textContent = relTime(m.ts);
+      where.appendChild(ch); where.appendChild(when);
+      const text = document.createElement("span");
+      text.className = "bm-text";
+      text.textContent = m.t || "(그림·수식)";
+      go.appendChild(where); go.appendChild(text);
+      go.addEventListener("click", ()=>{ goToBookmark(m); if(!isTabletUp()) closeDrawer(); });
+      const del = document.createElement("button");
+      del.className = "icon-btn bm-del";
+      del.setAttribute("aria-label", "책갈피 빼기");
+      del.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+      del.addEventListener("click", ()=> removeBookmarks(activeFile, [m.id], true));
+      row.appendChild(go); row.appendChild(del);
+      bmList.appendChild(row);
+    }
+  }
+  // the clock moves as for any other change to the record, so a version
+  // without bookmarks still carries the newest list around whole
+  function saveBookmarks(f, list){
+    if(!f || !files.includes(f)) return;
+    setBookmarks(f, list);
+    f.updatedTs = Date.now();
+    if(f === activeFile) refreshBookmarkUI();
+    persistFiles(MARKS_SYNC_DELAY);
+  }
+  function removeBookmarks(f, ids, undoable){
+    if(!f) return;
+    const gone = liveBookmarks(f).filter(m=> ids.includes(m.id));
+    if(!gone.length) return;
+    const now = Date.now();
+    // later than the bookmark itself even if another device's clock ran ahead
+    const tombs = gone.map(m=> ({ id: m.id, ts: Math.max(now, m.ts + 1), del: true }));
+    saveBookmarks(f, mergeBookmarks(f.bookmarks, tombs));
+    if(!undoable) return;
+    toast(gone.length > 1 ? "책갈피 " + gone.length + "개를 뺐어요" : "책갈피를 뺐어요", "되돌리기", ()=>{
+      const t = Date.now();
+      saveBookmarks(f, mergeBookmarks(f.bookmarks, gone.map((m, k)=> Object.assign({}, m, { ts: Math.max(t, tombs[k].ts + 1) }))));
+    });
+  }
+  function toggleBookmark(){
+    if(!activeFile || !readerScreenVisible()) return;
+    const here = bookmarksInView();
+    if(here.length){ removeBookmarks(activeFile, here.map(x=> x.m.id), true); return; }
+    const a = currentAnchor();
+    if(!a) return;
+    const m = { id: genId(), ch: chapterIdx, b: a.b, o: a.o, t: a.t, ts: Date.now() };
+    saveBookmarks(activeFile, mergeBookmarks(activeFile.bookmarks, [m]));
+    toast("책갈피를 꽂았어요 · 목차의 책갈피 탭에 모여요");
+  }
+  function goToBookmark(m){
+    if(!activeFile) return;
+    const ch = Math.max(0, Math.min(m.ch, activeChapters.length - 1));
+    // renderChapter puts the text in before its first wait; what it still
+    // waits for is marks, which don't move the page
+    if(ch !== chapterIdx) renderChapter(ch, true, 0, true);
+    const blocks = readerBlocks();
+    const i = bookmarkBlock(m, blocks);
+    if(i < 0) return;
+    const el = blocks[i];
+    let expect = -1;
+    const place = ()=>{
+      const sr = readScroll.getBoundingClientRect(), r = el.getBoundingClientRect();
+      readScroll.scrollTo({ top: Math.max(0, readScroll.scrollTop + r.top - sr.top + (m.o || 0) * r.height - 24), behavior: "instant" });
+      expect = readScroll.scrollTop;
+    };
+    place();
+    // pictures above it that are still loading push it down: follow them,
+    // unless the reader has moved on in the meantime
+    readInner.querySelectorAll("img").forEach(im=>{
+      if(im.complete) return;
+      im.addEventListener("load", ()=>{ if(el.isConnected && Math.abs(readScroll.scrollTop - expect) < 2) place(); }, { once:true });
+    });
+    el.classList.remove("bm-flash"); void el.offsetWidth;
+    el.classList.add("bm-flash");
+    setTimeout(()=> el.classList.remove("bm-flash"), 1700);
+    updateBookmarkBtn();
+  }
+  function setDrawerTab(tab){
+    const bm = tab === "bm";
+    $("tocTab").classList.toggle("active", !bm); $("tocTab").setAttribute("aria-selected", bm ? "false" : "true");
+    $("bmTab").classList.toggle("active", bm); $("bmTab").setAttribute("aria-selected", bm ? "true" : "false");
+    tocList.classList.toggle("hidden", bm);
+    bmList.classList.toggle("hidden", !bm);
+  }
+  $("tocTab").addEventListener("click", ()=> setDrawerTab("toc"));
+  $("bmTab").addEventListener("click", ()=> setDrawerTab("bm"));
+  bookmarkBtn.addEventListener("click", toggleBookmark);
+
   function leaveReader(){
     // hide first: setPenMode consults the back guard, and with the reader
     // still showing it would arm a sentinel only for the next line to take
@@ -6487,6 +6939,11 @@
     // the current chapter instead of jumping chapters unexpectedly
     if(e.key==="ArrowRight"){ e.preventDefault(); goChapter(1); }
     else if(e.key==="ArrowLeft"){ e.preventDefault(); goChapter(-1); }
+    else if((e.key==="b" || e.key==="B") && !e.ctrlKey && !e.metaKey && !e.altKey && !penMode){
+      // held down, the key repeats: one press is one bookmark
+      e.preventDefault();
+      if(!e.repeat) toggleBookmark();
+    }
   });
 
   // A sideways drag that starts inside something which scrolls sideways —
@@ -6739,8 +7196,7 @@
     document.documentElement.style.setProperty("--turn-dur", TURN_DURATION[turnMotion] || TURN_DURATION.normal);
     document.querySelectorAll("#turnRow .seg-btn").forEach(b=> b.classList.toggle("active", b.dataset.turn === turnMotion));
     document.documentElement.style.setProperty("--read-line", String(readLine));
-    document.documentElement.style.setProperty("--read-font",
-      readFamily === "sans" ? "'Noto Sans KR', sans-serif" : "'Noto Serif KR', serif");
+    document.documentElement.style.setProperty("--read-font", isReadFamily(readFamily) ? READ_FAMILIES[readFamily] : READ_FAMILIES.serif);
     document.querySelectorAll("#lineRow .seg-btn").forEach(b=> b.classList.toggle("active", Number(b.dataset.line) === readLine));
     document.querySelectorAll("#familyRow .seg-btn").forEach(b=> b.classList.toggle("active", b.dataset.family === readFamily));
     // both reflow the text, which is exactly what stroke anchoring is for
@@ -8130,7 +8586,7 @@
   // query string on every deploy (alongside the cache names in sw.js) forces
   // a genuine network fetch every time, since the browser has never cached
   // that exact URL before.
-  const SW_VERSION = "72";
+  const SW_VERSION = "73";
   if("serviceWorker" in navigator){
     // Only offer when an *update* replaces an already-controlling worker.
     // sw.js calls clients.claim(), so controller becomes non-null right

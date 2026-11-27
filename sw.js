@@ -1,15 +1,19 @@
 // 서재 — app-shell service worker.
 // Precaches the shell (HTML/CSS-in-HTML/JS/icons/vendor lib) so the reader still
 // opens offline; book content itself lives in IndexedDB, not here.
-const SHELL_CACHE = "seojae-shell-v72";
-const RUNTIME_CACHE = "seojae-runtime-v72";
+const SHELL_CACHE = "seojae-shell-v73";
+const RUNTIME_CACHE = "seojae-runtime-v73";
 // The Firebase SDK is fetched from a versioned URL, so a copy never goes
 // stale — but it lived in the runtime cache, which every deploy deletes.
 // The first offline launch after an update then had no SDK, and sync stayed
 // dead for the rest of that session. It keeps its own cache now, one that
 // outlives deploys.
 const SDK_CACHE = "seojae-sdk";
-const CURRENT_CACHES = [SHELL_CACHE, RUNTIME_CACHE, SDK_CACHE];
+// Typefaces likewise: in the runtime cache they were thrown away by every
+// deploy, so the first launch after an update without a connection showed
+// the books in a stand-in font. Font files never change under one URL.
+const FONT_CACHE = "seojae-fonts";
+const CURRENT_CACHES = [SHELL_CACHE, RUNTIME_CACHE, SDK_CACHE, FONT_CACHE];
 
 const SHELL_URLS = [
   "./",
@@ -114,8 +118,10 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-function isGoogleFontRequest(url) {
-  return url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com";
+function isFontRequest(url) {
+  return url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com" ||
+    (url.hostname === "cdn.jsdelivr.net" && url.pathname.startsWith("/npm/pretendard@")) ||
+    (url.hostname === "hangeul.pstatic.net" && url.pathname.startsWith("/hangeul_static/webfont/"));
 }
 
 // Firebase SDK modules (loaded lazily for optional cloud sync) — cache them
@@ -130,6 +136,22 @@ function isFirebaseSdkRequest(url) {
 async function handleRuntimeCacheRequest(request, cacheName) {
   const cache = await caches.open(cacheName || RUNTIME_CACHE);
   const cached = await cache.match(request);
+  const network = fetch(request)
+    .then((res) => { if (res && res.ok) cache.put(request, res.clone()); return res; })
+    .catch(() => null);
+  return cached || (await network) || Response.error();
+}
+
+// Font files are cache-first and never refetched: one URL is one file for
+// good. The stylesheets that list them can change, so a cached one is used
+// at once and refreshed behind it. Both must be fetched in CORS mode (the
+// page's <link>s say crossorigin): a no-cors answer is opaque, can't be
+// told apart from a failure, and was never being stored at all.
+async function handleFontRequest(request, url) {
+  const cache = await caches.open(FONT_CACHE);
+  const cached = await cache.match(request);
+  const sheet = url.hostname === "fonts.googleapis.com" || url.pathname.endsWith(".css");
+  if (cached && !sheet) return cached;
   const network = fetch(request)
     .then((res) => { if (res && res.ok) cache.put(request, res.clone()); return res; })
     .catch(() => null);
@@ -208,8 +230,8 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(handleRuntimeCacheRequest(request, SDK_CACHE));
     return;
   }
-  if (isGoogleFontRequest(url)) {
-    event.respondWith(handleRuntimeCacheRequest(request));
+  if (isFontRequest(url)) {
+    event.respondWith(handleFontRequest(request, url));
     return;
   }
   if (url.origin === self.location.origin) {
