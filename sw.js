@@ -207,7 +207,7 @@ async function handleNavigation(request) {
 }
 
 // handleNavigation stores whatever it fetches as the app shell, so it must
-// only ever see the app itself. Any other page in scope (md-book-reader.html)
+// only ever see the app itself. Any other page in scope (the old, since removed md-book-reader.html)
 // used to overwrite the cached shell, and the next offline or slow launch
 // opened that page instead of the library.
 function isAppShellNavigation(url) {
