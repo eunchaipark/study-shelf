@@ -1,6 +1,6 @@
 // Zero-dependency PNG icon generator for the 서재 PWA.
-// Draws the app's "bookmark ribbon" mark (same shape as .ribbon-fill in index.html)
-// on a graphite background, encodes raw RGBA -> PNG manually (no canvas/deps).
+// Draws the app's three-books mark (same geometry as .lib-logo in index.html)
+// on a warm cream background, encodes raw RGBA -> PNG manually (no canvas/deps).
 import { deflateSync } from "node:zlib";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -10,12 +10,14 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ICONS_DIR = join(__dirname, "..", "icons");
 mkdirSync(ICONS_DIR, { recursive: true });
 
-/* ---------- palette (mirrors :root tokens in index.html) ---------- */
-const BG_DEEP = [168, 95, 48];   // --accent-500
-const BG_LIGHT = [201, 122, 69]; // --accent-400
-const INK_700 = [172, 108, 65];  // mid-tone edge highlight between bg shades
-const CREAM_LIGHT = [255, 250, 246]; // near-white cream (ribbon top)
-const CREAM_DARK = [241, 230, 216];  // warm cream (ribbon bottom)
+/* ---------- palette (mirrors :root tokens + .lib-logo fills) ---------- */
+const BG_LIGHT = [252, 249, 245]; // warm cream top
+const BG_DEEP = [236, 229, 220];  // slightly deeper cream bottom
+const EDGE = [210, 200, 188];     // soft edge highlight on rounded variants
+const BOOK_TERRACOTTA = [201, 122, 69]; // #C97A45
+const BOOK_SAGE = [125, 154, 126];      // #7D9A7E
+const BOOK_SLATE = [94, 122, 153];      // #5E7A99
+const SHELF = [63, 58, 52];             // --text-900 #3F3A34
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const lerpColor = (c1, c2, t) => [lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t)];
@@ -29,41 +31,40 @@ function insideRoundedRect(x, y, halfW, halfH, r) {
   return ex * ex + ey * ey <= r * r;
 }
 
-function pointInPolygon(x, y, poly) {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, yi] = poly[i], [xj, yj] = poly[j];
-    const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
-    if (intersect) inside = !inside;
-  }
-  return inside;
+// Axis-aligned rounded rect in SVG/logo space (top-left origin).
+function insideRoundRectTL(px, py, x, y, w, h, rx) {
+  const r = Math.min(rx, w / 2, h / 2);
+  return insideRoundedRect(px - (x + w / 2), py - (y + h / 2), w / 2, h / 2, r);
 }
 
-function arcPoints(cx, cy, r, startDeg, endDeg, segments) {
-  const pts = [];
-  for (let i = 0; i <= segments; i++) {
-    const t = startDeg + ((endDeg - startDeg) * i) / segments;
-    const rad = (t * Math.PI) / 180;
-    pts.push([cx + r * Math.cos(rad), cy + r * Math.sin(rad)]);
-  }
-  return pts;
+function rotatePoint(px, py, cx, cy, deg) {
+  const rad = (deg * Math.PI) / 180;
+  const cos = Math.cos(rad), sin = Math.sin(rad);
+  const dx = px - cx, dy = py - cy;
+  return [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos];
 }
 
-// Bookmark-ribbon polygon (matches .ribbon-fill's clip-path notch), centered at origin.
-// halfW/topY/botY in same units as the canvas (size S), cr = top corner radius.
-function ribbonPolygon(halfW, topY, botY, cr, notch) {
-  const poly = [];
-  poly.push(...arcPoints(-halfW + cr, topY + cr, cr, 180, 270, 6)); // top-left rounded corner
-  poly.push(...arcPoints(halfW - cr, topY + cr, cr, -90, 0, 6)); // top-right rounded corner
-  poly.push([halfW, botY]); // right edge down
-  poly.push([0, botY + notch]); // notch point (juts downward)
-  poly.push([-halfW, botY]); // left edge back up
-  return poly;
+/* ---------- logo (SVG viewBox 0 0 28 28 → canvas, origin at icon center) ----------
+   Matches:
+     <rect x="4" y="7" width="5" height="16" rx="1.2" fill="#C97A45"/>
+     <rect x="10.5" y="4" width="5" height="19" rx="1.2" fill="#7D9A7E"/>
+     <rect x="17.4" y="6.4" width="5" height="16.6" rx="1.2" fill="#5E7A99"
+           transform="rotate(12 19.9 14.7)"/>
+     <rect x="3" y="23" width="22" height="1.8" rx="0.9"/>
+*/
+function logoColorAt(sx, sy) {
+  // tilted right book first (drawn on top in the SVG)
+  const [ux, uy] = rotatePoint(sx, sy, 19.9, 14.7, -12);
+  if (insideRoundRectTL(ux, uy, 17.4, 6.4, 5, 16.6, 1.2)) return BOOK_SLATE;
+  if (insideRoundRectTL(sx, sy, 10.5, 4, 5, 19, 1.2)) return BOOK_SAGE;
+  if (insideRoundRectTL(sx, sy, 4, 7, 5, 16, 1.2)) return BOOK_TERRACOTTA;
+  if (insideRoundRectTL(sx, sy, 3, 23, 22, 1.8, 0.9)) return SHELF;
+  return null;
 }
 
 /* ---------- rasterizer (supersampled coverage AA) ---------- */
-function render(size, draw, { fullBleed = false, opaque = false } = {}) {
-  const SS = 4; // supersample factor
+function render(size, draw, { opaque = false } = {}) {
+  const SS = 4;
   const hs = size / 2;
   const buf = Buffer.alloc(size * size * 4);
   for (let py = 0; py < size; py++) {
@@ -88,31 +89,30 @@ function render(size, draw, { fullBleed = false, opaque = false } = {}) {
   return buf;
 }
 
-function makeDrawFn({ size, fullBleed, cornerFrac, ribbonWidthFrac, ribbonHeightFrac, ribbonYOffsetFrac }) {
+function makeDrawFn({ size, fullBleed, cornerFrac, logoScaleFrac, logoYOffsetFrac = 0 }) {
   const cr = fullBleed ? 0 : size * cornerFrac;
   const bgHalf = size / 2;
-  const rHalfW = size * ribbonWidthFrac * 0.5;
-  const rTop = -size * ribbonHeightFrac * 0.5 + size * ribbonYOffsetFrac;
-  const rBot = size * ribbonHeightFrac * 0.5 + size * ribbonYOffsetFrac;
-  const rCr = size * 0.035;
-  const notch = size * 0.085;
-  const poly = ribbonPolygon(rHalfW, rTop, rBot, rCr, notch);
+  // SVG units → canvas pixels; 28 is the logo viewBox side
+  const unit = (size * logoScaleFrac) / 28;
+  const yOff = size * logoYOffsetFrac;
 
   return function draw(x, y) {
     const bgOn = fullBleed ? true : insideRoundedRect(x, y, bgHalf, bgHalf, cr);
     if (!bgOn) return [0, 0, 0, 0];
-    const t = (y + bgHalf) / size; // 0 top -> 1 bottom
-    const bg = lerpColor(BG_LIGHT, BG_DEEP, Math.min(1, t * 1.4));
-    if (pointInPolygon(x, y, poly)) {
-      const rt = (y - rTop) / (rBot - rTop);
-      const fg = lerpColor(CREAM_LIGHT, CREAM_DARK, Math.max(0, Math.min(1, rt)));
-      return [fg[0], fg[1], fg[2], 255];
-    }
-    // subtle 1px inner edge highlight for the rounded (non full-bleed) variants
+
+    const t = (y + bgHalf) / size;
+    const bg = lerpColor(BG_LIGHT, BG_DEEP, Math.min(1, t * 1.15));
+
+    // canvas (center origin) → SVG logo space
+    const sx = x / unit + 14;
+    const sy = (y - yOff) / unit + 14;
+    const mark = logoColorAt(sx, sy);
+    if (mark) return [mark[0], mark[1], mark[2], 255];
+
     if (!fullBleed) {
       const edge = !insideRoundedRect(x, y, bgHalf - 1.1, bgHalf - 1.1, Math.max(0, cr - 1.1));
       if (edge) {
-        const line = lerpColor(bg, INK_700, 0.5);
+        const line = lerpColor(bg, EDGE, 0.55);
         return [line[0], line[1], line[2], 255];
       }
     }
@@ -171,21 +171,31 @@ function encodePNG(width, height, rgba, hasAlpha) {
 /* ---------- generate the set ---------- */
 function writeIcon(name, size, opts) {
   const draw = makeDrawFn({ size, ...opts });
-  const rgba = render(size, draw, { fullBleed: opts.fullBleed, opaque: opts.opaque });
+  const rgba = render(size, draw, { opaque: opts.opaque });
   const png = encodePNG(size, size, rgba, !opts.opaque);
   writeFileSync(join(ICONS_DIR, name), png);
   console.log("wrote", name, `${size}x${size}`, opts.opaque ? "(opaque)" : "(alpha)");
 }
 
 // standard "any" icons: rounded-square card, transparent corners
-writeIcon("icon-192.png", 192, { fullBleed: false, cornerFrac: 0.22, ribbonWidthFrac: 0.34, ribbonHeightFrac: 0.46, ribbonYOffsetFrac: -0.02, opaque: false });
-writeIcon("icon-512.png", 512, { fullBleed: false, cornerFrac: 0.22, ribbonWidthFrac: 0.34, ribbonHeightFrac: 0.46, ribbonYOffsetFrac: -0.02, opaque: false });
+writeIcon("icon-192.png", 192, {
+  fullBleed: false, cornerFrac: 0.22, logoScaleFrac: 0.62, logoYOffsetFrac: -0.01, opaque: false,
+});
+writeIcon("icon-512.png", 512, {
+  fullBleed: false, cornerFrac: 0.22, logoScaleFrac: 0.62, logoYOffsetFrac: -0.01, opaque: false,
+});
 
-// maskable icon: full-bleed background, glyph kept inside the ~80% safe-zone circle
-writeIcon("icon-maskable-512.png", 512, { fullBleed: true, cornerFrac: 0, ribbonWidthFrac: 0.26, ribbonHeightFrac: 0.36, ribbonYOffsetFrac: -0.01, opaque: false });
+// maskable: full-bleed background, glyph kept inside the ~80% safe-zone circle
+writeIcon("icon-maskable-512.png", 512, {
+  fullBleed: true, cornerFrac: 0, logoScaleFrac: 0.48, logoYOffsetFrac: -0.01, opaque: false,
+});
 
 // apple-touch-icon: iOS applies its own rounding, wants a full-bleed opaque square
-writeIcon("apple-touch-icon.png", 180, { fullBleed: true, cornerFrac: 0, ribbonWidthFrac: 0.3, ribbonHeightFrac: 0.42, ribbonYOffsetFrac: -0.01, opaque: true });
+writeIcon("apple-touch-icon.png", 180, {
+  fullBleed: true, cornerFrac: 0, logoScaleFrac: 0.58, logoYOffsetFrac: -0.01, opaque: true,
+});
 
-// favicon-sized icon for the browser tab
-writeIcon("icon-32.png", 32, { fullBleed: false, cornerFrac: 0.28, ribbonWidthFrac: 0.4, ribbonHeightFrac: 0.5, ribbonYOffsetFrac: -0.02, opaque: false });
+// favicon-sized icon for the browser tab (slightly larger mark so it reads at 32px)
+writeIcon("icon-32.png", 32, {
+  fullBleed: false, cornerFrac: 0.28, logoScaleFrac: 0.72, logoYOffsetFrac: -0.02, opaque: false,
+});

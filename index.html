@@ -165,50 +165,51 @@
   :focus-visible{outline:2px solid var(--accent-400); outline-offset:2px; border-radius:6px;}
 
   /* thin scrollbars for desktop */
-  .lib-main, .read-scroll, .toc-list, .rail-row{scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent;}
-  .lib-main::-webkit-scrollbar, .toc-list::-webkit-scrollbar, .rail-row::-webkit-scrollbar{width:7px; height:7px;}
-  .lib-main::-webkit-scrollbar-thumb, .toc-list::-webkit-scrollbar-thumb, .rail-row::-webkit-scrollbar-thumb{background:var(--line-strong); border-radius:99px;}
-  .lib-main::-webkit-scrollbar-track, .toc-list::-webkit-scrollbar-track, .rail-row::-webkit-scrollbar-track{background:transparent;}
+  .lib-main, .read-scroll, .toc-list{scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent;}
+  .lib-main::-webkit-scrollbar, .toc-list::-webkit-scrollbar{width:7px; height:7px;}
+  .lib-main::-webkit-scrollbar-thumb, .toc-list::-webkit-scrollbar-thumb{background:var(--line-strong); border-radius:99px;}
+  .lib-main::-webkit-scrollbar-track, .toc-list::-webkit-scrollbar-track{background:transparent;}
 
   #app{position:fixed; inset:0; display:flex; flex-direction:column;}
   .screen{position:absolute; inset:0; display:flex; flex-direction:column;}
   .hidden{display:none !important;}
 
-  /* ============ LIBRARY SCREEN ============ */
+  /* ============ LIBRARY SCREEN ============
+     The shelf as a shelf: each book a cover of its own, the ones being read
+     at the top, and the controls for the list beside the list. The search
+     sits in the top bar; folders, the 읽는 중 / 다 읽음 filters and the
+     settings menu are in the side panel (a slide-out panel on phones). */
   #libraryScreen{background:var(--bg-app);}
 
   .lib-topbar{
-    display:flex; align-items:center; gap:var(--sp-2);
-    padding:var(--sp-4) var(--sp-4); padding-top:calc(var(--sp-4) + env(safe-area-inset-top));
+    display:flex; align-items:center; flex-wrap:wrap; gap:10px 12px;
+    padding:12px 20px; padding-top:calc(12px + env(safe-area-inset-top));
     border-bottom:1px solid var(--line);
     flex:0 0 auto; background:var(--surface);
   }
-  .lib-brand{font-family:var(--ui-font); font-weight:800; font-size:14px; letter-spacing:.05em; color:var(--accent-500); text-transform:uppercase; line-height:1.15; white-space:nowrap; flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis;}
+  .lib-brand{
+    display:flex; align-items:center; gap:9px; height:40px; flex:0 0 auto; min-width:0;
+    font-size:17px; font-weight:750; letter-spacing:-.03em; color:var(--text-900); white-space:nowrap;
+  }
+  .lib-logo{width:28px; height:28px; flex:0 0 auto;}
+  .lib-logo-shelf{fill:var(--text-900);}
+  .lib-search{flex:1 1 280px; max-width:520px; margin-left:14px; display:flex; min-width:0;}
   .lib-spacer{flex:1;}
+  .lib-menu-btn{
+    display:none; width:40px; height:40px; border:none; border-radius:10px; background:transparent; color:var(--text-700);
+    align-items:center; justify-content:center; flex:0 0 auto;
+  }
+  .lib-menu-btn .icon{width:22px; height:22px;}
+  .lib-menu-btn:active{background:var(--bg-sunken);}
   .btn{
     display:inline-flex; align-items:center; gap:6px; border:none; border-radius:var(--r-sm);
     font-size:13px; font-weight:600; padding:10px 13px; white-space:nowrap; flex:0 0 auto;
     transition:background-color .15s var(--ease), border-color .15s var(--ease), transform .15s var(--ease), box-shadow .15s var(--ease);
   }
-  /* narrow phones (~360px and under is the most common Android width): the
-     secondary action collapses to icon-only rather than shrinking every
-     button's padding/font, so both buttons keep the same visual weight as
-     the rest of the UI instead of looking pinched */
+  .lib-topbar .btn{height:40px; padding:0 15px; border-radius:10px; font-size:14px; gap:7px;}
   @media (max-width:719px){
-    .lib-topbar{gap:8px;}
     .btn-ghost{padding:10px; gap:0;}
     .btn-ghost .btn-label{display:none;}
-  }
-  /* At the narrowest common width (360px) the row still cannot seat the
-     wordmark alongside three actions and the account button, and a
-     truncated "STUDY ..." reads worse than none — the app names itself on
-     its launcher icon and tab anyway. The ellipsis above stays as the
-     backstop for whatever a substituted font does in between. */
-  @media (max-width:520px){
-    .lib-brand{font-size:12px; letter-spacing:.03em;}
-  }
-  @media (max-width:344px){
-    .lib-brand{display:none;}
   }
   .btn-primary{background:var(--accent-400); color:#fffaf6; box-shadow:var(--shadow-sm);}
   .btn-primary:active{background:var(--accent-500); transform:translateY(1px); box-shadow:none;}
@@ -219,98 +220,70 @@
     .btn-ghost:hover{border-color:var(--text-400); background:var(--bg-sunken);}
   }
 
-  .lib-search-bar{
-    position:relative; display:flex; flex-direction:column; gap:8px;
-    padding:10px 16px; border-bottom:1px solid var(--line); background:var(--surface); flex:0 0 auto;
-  }
-  .search-row{display:flex;}
-  .controls-row{display:flex; align-items:center; gap:8px;}
-  .search-toggle-btn{
-    display:none; flex:0 0 auto; width:34px; height:34px; border-radius:var(--r-sm);
-    border:1px solid transparent; background:var(--bg-sunken); color:var(--text-500);
-    align-items:center; justify-content:center; transition:background-color .15s var(--ease), color .15s var(--ease);
-  }
-  .search-toggle-btn .icon{width:16px; height:16px;}
-  .search-toggle-btn.active{background:var(--accent-wash); color:var(--accent-500);}
-  /* always shown, unlike the search toggle it borrows its shape from */
-  .ui-theme-btn{display:flex !important;}
-  /* phones: the search bar sat above the controls row as its own full row
-     every time, permanently spending height on something used occasionally
-     — collapse it into a small button that drops the input down as an
-     overlay on demand instead. Sort/density controls stay always visible. */
-  @media (max-width:719px){
-    .search-toggle-btn{display:flex;}
-    .search-row{display:none;}
-    .search-row.open{
-      display:flex; position:absolute; left:16px; right:16px; top:100%;
-      margin-top:-8px; padding:10px 0 12px; background:var(--surface);
-      border-bottom:1px solid var(--line); box-shadow:var(--shadow-lg); z-index:20;
-    }
-  }
-  .search-field{position:relative; flex:1; display:flex; align-items:center;}
-  .search-field .icon{position:absolute; left:10px; width:16px; height:16px; color:var(--text-400); pointer-events:none;}
+  .search-field{position:relative; flex:1; display:flex; align-items:center; min-width:0;}
+  .search-field .icon{position:absolute; left:12px; width:17px; height:17px; color:var(--text-500); pointer-events:none;}
   .search-field input{
-    width:100%; background:var(--bg-sunken); border:1px solid transparent; color:var(--text-900);
-    border-radius:var(--r-sm); padding:9px 32px; font-size:13.5px;
+    width:100%; height:40px; background:var(--bg-sunken); border:1px solid transparent; color:var(--text-900);
+    border-radius:10px; padding:0 36px; font-size:14px;
     transition:border-color .15s var(--ease), background-color .15s var(--ease);
   }
-  .search-field input::placeholder{color:var(--text-400);}
+  .search-field input::placeholder{color:var(--text-500);}
   .search-field input:focus{outline:none; background:var(--surface); border-color:var(--accent-400); box-shadow:0 0 0 3px var(--accent-wash);}
   .search-clear{
-    position:absolute; right:6px; width:22px; height:22px; border-radius:50%; border:none; padding:0;
+    position:absolute; right:8px; width:24px; height:24px; border-radius:50%; border:none; padding:0;
     background:var(--bg-sunken-2); color:var(--text-500); display:flex; align-items:center; justify-content:center;
   }
-  .search-clear .icon{width:12px; height:12px;}
+  .search-clear .icon{position:static; width:12px; height:12px;}
   .search-clear.hidden{display:none;}
 
-  .sort-select{
-    flex:1; min-width:0; background:var(--bg-sunken); border:1px solid transparent; color:var(--text-700);
-    border-radius:var(--r-sm); padding:9px 30px 9px 12px; font-size:12.5px; font-weight:600;
-    appearance:none; -webkit-appearance:none;
-    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238B8177' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
-    background-repeat:no-repeat; background-position:right 8px center; background-size:14px;
-  }
-  .sort-select:focus{outline:none; border-color:var(--accent-400); box-shadow:0 0 0 3px var(--accent-wash);}
+  .lib-body{flex:1; display:flex; min-height:0; position:relative;}
 
-  .density-toggle{display:flex; gap:2px; background:var(--bg-sunken); border-radius:var(--r-sm); padding:2px; flex:0 0 auto;}
-  .density-btn{width:30px; height:30px; border-radius:6px; border:none; background:transparent; color:var(--text-500); display:flex; align-items:center; justify-content:center;}
-  .density-btn .icon{width:16px; height:16px;}
-  .density-btn.active{background:var(--surface); color:var(--accent-500); box-shadow:var(--shadow-sm);}
-
-  .file-grid.compact .file-card{padding:8px 10px; gap:10px;}
-  .file-grid.compact .file-card .doc-icon{width:30px; height:30px;}
-  .file-grid.compact .file-card .doc-icon .icon{width:15px; height:15px;}
-  .file-grid.compact .file-card .name{font-size:13.5px;}
-  .file-grid.compact .file-card .meta{margin-top:2px;}
-  .file-grid.compact .file-card .progress-bar{margin-top:6px; height:3px;}
-  /* below the desktop breakpoint (960px+) that turns "compact" into an
-     actual multi-column grid, the two density modes only differed by a
-     few px of padding — barely visible. Give compact a genuinely
-     different shape here too: a flat divided list instead of bordered
-     cards, so switching modes reads as a real change on phones/tablets. */
-  @media (max-width:959px){
-    .file-grid.compact{gap:0;}
-    .file-grid.compact .file-card{
-      border-radius:0; border:none; border-bottom:1px solid var(--line);
-      box-shadow:none; padding:10px 4px;
-    }
-    .file-grid.compact .file-card:last-child{border-bottom:none;}
-  }
-  @media (max-width:959px) and (hover:hover) and (pointer:fine){
-    .file-grid.compact .file-card:hover{transform:none; box-shadow:none;}
-  }
-
-  .lib-body{flex:1; display:flex; flex-direction:column; min-height:0; position:relative;}
-
+  /* ---- side panel: 서재 / 폴더 / settings ---- */
   .folder-rail{
-    flex:0 0 auto; display:flex; flex-direction:column; gap:10px;
-    padding:var(--sp-3) var(--sp-4); border-bottom:1px solid var(--line);
-    background:var(--surface);
+    flex:0 0 236px; display:flex; flex-direction:column; gap:20px; min-height:0; overflow-y:auto;
+    padding:20px 12px 14px; border-right:1px solid var(--line); background:var(--bg-app); box-sizing:border-box;
+    scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent;
   }
-  #railDynamic{display:flex; flex-direction:column; gap:10px; min-width:0;}
-  /* account control lives in the top bar as a small icon/avatar next to the
-     other header actions, not as a full row competing with folder chips for
-     space — full name/sync-state text only appears in the popup on tap. */
+  #railDynamic{display:flex; flex-direction:column; gap:20px; min-width:0;}
+  .rail-sec{display:flex; flex-direction:column; gap:2px;}
+  .rail-head{font-size:12px; font-weight:650; color:var(--text-500); padding:0 12px 6px;}
+  .rail-item, .tree-item{
+    display:flex; align-items:center; gap:10px; width:100%; min-height:40px; padding:0 12px;
+    border:1px solid transparent; border-radius:9px; background:transparent; box-sizing:border-box;
+    color:var(--text-700); font-size:14px; font-weight:550; text-align:left; cursor:pointer;
+    transition:background-color .15s var(--ease), color .15s var(--ease);
+  }
+  .rail-item > .icon, .tree-item > .icon{width:18px; height:18px; color:var(--text-500); flex:0 0 auto;}
+  .rail-name, .tree-name{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .rail-item .count, .tree-item .count{margin-left:auto; padding-left:4px; font-size:12.5px; font-weight:600; color:var(--text-500); font-variant-numeric:tabular-nums; flex:0 0 auto;}
+  .rail-item.active, .tree-item.active{background:var(--surface); color:var(--text-900); font-weight:650; box-shadow:var(--shadow-sm);}
+  .rail-item.active > .icon, .tree-item.active > .icon{color:var(--accent-500);}
+  .rail-item.add{color:var(--text-500);}
+  .rail-item.drag-over, .tree-item.drag-over{border-color:var(--accent-400); background:var(--accent-wash);}
+  @media (hover:hover) and (pointer:fine){ .rail-item:not(.active):hover, .tree-item:not(.active):hover{background:var(--bg-sunken);} }
+  .folder-tree{display:flex; flex-direction:column; gap:2px;}
+  .tree-item{padding-left:calc(12px + var(--depth, 0) * 16px); padding-right:4px; gap:8px;}
+  .tree-kebab-btn{
+    width:28px; height:28px; border-radius:7px; border:none; background:transparent; color:var(--text-400);
+    display:flex; align-items:center; justify-content:center; flex:0 0 auto;
+  }
+  .tree-kebab-btn .icon{width:15px; height:15px;}
+  .tree-kebab-btn:active{background:var(--bg-sunken-2); color:var(--text-700);}
+  @media (hover:hover) and (pointer:fine){ .tree-kebab-btn:hover{background:var(--bg-sunken-2); color:var(--text-700);} }
+  .tree-caret{width:16px; height:16px; margin:0 -4px 0 -6px; flex:0 0 auto; display:flex; align-items:center; justify-content:center; color:var(--text-400); transition:transform .15s var(--ease);}
+  .tree-caret.empty{visibility:hidden;}
+  .tree-caret.open{transform:rotate(90deg);}
+  .tree-caret .icon{width:13px; height:13px;}
+  .rail-foot{margin-top:auto; display:flex; flex-direction:column; gap:2px; padding-top:12px; border-top:1px solid var(--line);}
+  .rail-sync{display:flex; align-items:flex-start; gap:10px; padding:9px 12px; font-size:12.5px; line-height:1.4; color:var(--text-500);}
+  .rail-sync .icon{width:18px; height:18px; color:#4E9A63; flex:0 0 auto;}
+  .rail-sync.syncing .icon{color:var(--accent-400);}
+  .rail-sync.offline .icon{color:var(--text-400);}
+  .rail-sync.error, .rail-sync.error .icon{color:var(--danger);}
+  .rail-sync.hidden{display:none;}
+
+  /* account control lives in the top bar as a small avatar; the name and
+     sync state open from it in a menu */
   .lib-account{position:relative; flex:0 0 auto;}
   .account-signin-btn{
     display:flex; align-items:center; justify-content:center; width:36px; height:36px;
@@ -331,61 +304,149 @@
   .menu-account-id{font-size:11.5px; color:var(--text-500); padding:6px 10px 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   .menu-sync-line{font-size:11px; color:var(--text-400); padding:0 10px 8px; border-bottom:1px solid var(--line); margin-bottom:2px; line-height:1.4;}
   .menu-sync-line.error{color:var(--danger);}
-  .rail-row{display:flex; gap:8px; overflow-x:auto; overflow-y:hidden; white-space:nowrap; -webkit-overflow-scrolling:touch;}
-  .rail-crumbs{display:flex; align-items:center; gap:3px; overflow-x:auto; white-space:nowrap; -webkit-overflow-scrolling:touch;}
-  .crumb-item{background:none; border:none; padding:3px 3px; font-size:12px; font-weight:600; color:var(--text-500); border-radius:6px; flex:0 0 auto; transition:color .15s var(--ease);}
-  .crumb-item.active{color:var(--text-900);}
-  .crumb-sep{color:var(--text-400); font-size:11px; flex:0 0 auto;}
-  @media (hover:hover) and (pointer:fine){ .crumb-item:not(.active):hover{color:var(--text-700);} }
-  .crumb-kebab-btn{
-    width:22px; height:22px; border-radius:6px; border:none; background:transparent; color:var(--text-400);
-    display:flex; align-items:center; justify-content:center; flex:0 0 auto; margin-left:1px;
-  }
-  .crumb-kebab-btn .icon{width:14px; height:14px;}
-  .crumb-kebab-btn:active{background:var(--bg-sunken-2); color:var(--text-700);}
-  @media (hover:hover) and (pointer:fine){ .crumb-kebab-btn:hover{background:var(--bg-sunken-2); color:var(--text-700);} }
 
+  /* ---- the shelf ---- */
+  .lib-main{flex:1; min-width:0; overflow-y:auto; padding:26px 34px 100px;}
+  .lib-main > *{max-width:1120px; margin-left:auto; margin-right:auto;}
+  .lib-h{margin:0; font-size:19px; font-weight:750; letter-spacing:-.03em; color:var(--text-900); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .resume-sec{margin-bottom:34px;}
+  .resume-sec .lib-h{margin-bottom:14px;}
+  /* one row of them, however many fit; the rest wait their turn */
+  .resume-row{display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); grid-template-rows:auto; grid-auto-rows:0; column-gap:16px; row-gap:0; overflow:hidden; padding:2px; margin:-2px;}
+  .resume-card{
+    display:flex; align-items:center; gap:16px; min-width:0; padding:16px; text-align:left;
+    background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow-sm);
+    color:inherit; cursor:pointer; transition:border-color .15s var(--ease), transform .15s var(--ease), box-shadow .15s var(--ease);
+  }
+  @media (hover:hover) and (pointer:fine){ .resume-card:hover{border-color:var(--line-strong); box-shadow:var(--shadow-md); transform:translateY(-1px);} }
+  .resume-card .book-cover{width:60px; height:80px; flex:0 0 auto;}
+  .resume-info{flex:1; min-width:0; display:flex; flex-direction:column; gap:6px;}
+  .resume-title{font-size:15px; font-weight:650; line-height:1.35; color:var(--text-900); word-break:keep-all; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;}
+  .resume-where{font-size:12.5px; color:var(--text-500);}
+  .resume-bar{display:flex; align-items:center; gap:10px; margin-top:2px;}
+  .resume-bar .pct{font-size:12.5px; font-weight:700; color:var(--accent-500); font-variant-numeric:tabular-nums;}
+  .pbar{flex:1; display:block; height:5px; border-radius:99px; background:var(--bg-sunken); overflow:hidden;}
+  .pbar i{display:block; height:100%; border-radius:99px; background:var(--accent-400);}
+
+  .shelf-head{display:flex; align-items:center; flex-wrap:wrap; gap:8px 10px; margin-bottom:18px;}
+  .shelf-head .lib-h{flex:0 1 auto;}
+  .shelf-count{font-size:12.5px; font-weight:650; color:var(--text-500); background:var(--bg-sunken); border-radius:99px; padding:2px 9px; font-variant-numeric:tabular-nums; flex:0 0 auto;}
+  .shelf-count:empty{display:none;}
+  .shelf-up{
+    width:34px; height:34px; margin-left:-8px; border:none; border-radius:9px; background:transparent; color:var(--text-700);
+    display:flex; align-items:center; justify-content:center; flex:0 0 auto;
+  }
+  .shelf-up .icon{width:20px; height:20px;}
+  .shelf-up:active{background:var(--bg-sunken);}
+  .sort-select{
+    flex:0 0 auto; height:36px; min-width:0; border:1px solid var(--line-strong); border-radius:9px; color:var(--text-900);
+    padding:0 32px 0 12px; font-size:13.5px; font-weight:600; appearance:none; -webkit-appearance:none; cursor:pointer;
+    background-color:var(--surface);
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238B8177' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
+    background-repeat:no-repeat; background-position:right 10px center; background-size:14px;
+  }
+  .sort-select:focus{outline:none; border-color:var(--accent-400); box-shadow:0 0 0 3px var(--accent-wash);}
+  .density-toggle{display:flex; gap:2px; background:var(--bg-sunken); border-radius:10px; padding:3px; flex:0 0 auto;}
+  .density-btn{width:34px; height:30px; border-radius:7px; border:none; background:transparent; color:var(--text-500); display:flex; align-items:center; justify-content:center;}
+  .density-btn .icon{width:16px; height:16px;}
+  .density-btn.active{background:var(--surface); color:var(--accent-500); box-shadow:var(--shadow-sm);}
+
+  .subfolders{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:20px;}
   .folder-chip{
-    display:inline-flex; align-items:center; gap:7px;
-    background:var(--bg-sunken); border:1px solid transparent; color:var(--text-500);
-    border-radius:var(--r-sm); padding:8px 14px; font-size:13px; font-weight:600; flex:0 0 auto;
+    display:inline-flex; align-items:center; gap:8px; height:38px;
+    background:var(--surface); border:1px solid var(--line); color:var(--text-700);
+    border-radius:10px; padding:0 14px 0 12px; font-size:13.5px; font-weight:600; flex:0 0 auto;
     transition:background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease);
   }
-  .folder-chip .count{color:var(--text-400); font-weight:500; font-variant-numeric:tabular-nums;}
-  .folder-chip.active{background:var(--accent-400); border-color:var(--accent-400); color:#fffaf6;}
-  .folder-chip.active .count{color:rgba(255,250,246,.7);}
-  .folder-chip.new{color:var(--accent-500); background:transparent; border-style:dashed; border-color:var(--line-strong);}
+  .folder-chip .icon{width:17px; height:17px; color:var(--text-500);}
+  .folder-chip .count{color:var(--text-500); font-weight:500; font-variant-numeric:tabular-nums;}
+  @media (hover:hover) and (pointer:fine){ .folder-chip:hover{border-color:var(--line-strong); color:var(--text-900);} }
+
+  /* ---- covers ----
+     Each book gets one of eight tones (picked from its id, so it is the
+     same on every device and a rename doesn't repaint it), a spine, its
+     title, the big first letter of it, the kind of file it came from, and
+     how far it has been read as a band along the bottom. Sizes inside are
+     fractions of the cover's own width, so one drawing serves the big
+     cover and the small ones. */
+  .cv-0{--cv-bg:#F3E3D6; --cv-spine:#C97A45; --cv-ink:#7A4420;}
+  .cv-1{--cv-bg:#E2EADF; --cv-spine:#7D9A7E; --cv-ink:#3F5A41;}
+  .cv-2{--cv-bg:#DFE6EE; --cv-spine:#5E7A99; --cv-ink:#34495F;}
+  .cv-3{--cv-bg:#EADFEA; --cv-spine:#8A6A8E; --cv-ink:#57405B;}
+  .cv-4{--cv-bg:#F1E6C9; --cv-spine:#C29A3A; --cv-ink:#6E5414;}
+  .cv-5{--cv-bg:#D9EAE8; --cv-spine:#4E8C8A; --cv-ink:#2D5856;}
+  .cv-6{--cv-bg:#F0DCD6; --cv-spine:#B5614F; --cv-ink:#74382B;}
+  .cv-7{--cv-bg:#E3E3E6; --cv-spine:#4A4E5A; --cv-ink:#2F323B;}
+  :root[data-ui="dark"] .cv-0{--cv-bg:#3B2A1F; --cv-spine:#CE8750; --cv-ink:#F0C9A8;}
+  :root[data-ui="dark"] .cv-1{--cv-bg:#26302A; --cv-spine:#8FAE90; --cv-ink:#CFE0CF;}
+  :root[data-ui="dark"] .cv-2{--cv-bg:#232C37; --cv-spine:#7D98B8; --cv-ink:#C9D7E8;}
+  :root[data-ui="dark"] .cv-3{--cv-bg:#322636; --cv-spine:#A88AAD; --cv-ink:#E3CFE6;}
+  :root[data-ui="dark"] .cv-4{--cv-bg:#3A3220; --cv-spine:#D4AE55; --cv-ink:#EBD9A8;}
+  :root[data-ui="dark"] .cv-5{--cv-bg:#1F3231; --cv-spine:#6BAAA7; --cv-ink:#C4E3E1;}
+  :root[data-ui="dark"] .cv-6{--cv-bg:#3A2522; --cv-spine:#CC7B69; --cv-ink:#EFC6BB;}
+  :root[data-ui="dark"] .cv-7{--cv-bg:#2A2C33; --cv-spine:#8C92A3; --cv-ink:#D9DBE2;}
+  .book-cover{
+    position:relative; display:block; overflow:hidden; container-type:inline-size;
+    background:var(--cv-bg); border-radius:4px 10px 10px 4px;
+    box-shadow:0 1px 2px rgba(63,58,52,.10), 0 10px 22px -12px rgba(63,58,52,.35);
+  }
+  .book-cover::before{content:""; position:absolute; left:0; top:0; bottom:0; width:6%; background:var(--cv-spine);}
+  .book-cover::after{content:""; position:absolute; left:6%; top:0; bottom:0; width:1px; background:rgba(255,255,255,.5);}
+  :root[data-ui="dark"] .book-cover::after{background:rgba(255,255,255,.12);}
+  .cv-letter{
+    position:absolute; right:-4%; bottom:-10%; pointer-events:none;
+    font-size:96px; font-size:70cqw; font-weight:850; line-height:1; letter-spacing:-.06em;
+    color:var(--cv-spine); opacity:.16;
+  }
+  .cv-title{
+    position:absolute; left:15%; right:9%; top:12%;
+    font-size:14px; font-size:clamp(11px, 10.5cqw, 16px); font-weight:750; line-height:1.3; letter-spacing:-.03em;
+    color:var(--cv-ink); word-break:keep-all; overflow-wrap:anywhere;
+    display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden;
+  }
+  .cv-format{position:absolute; left:15%; bottom:10%; font-size:10px; font-size:clamp(8.5px, 7cqw, 11px); font-weight:750; letter-spacing:.08em; color:var(--cv-ink);}
+  .cv-progress{position:absolute; left:6%; right:0; bottom:0; height:4px; height:max(3px, 2.6cqw); background:rgba(63,58,52,.08);}
+  :root[data-ui="dark"] .cv-progress{background:rgba(0,0,0,.28);}
+  .cv-progress i{display:block; height:100%; background:var(--cv-spine);}
+  .cv-done{position:absolute; right:7%; top:5.5%; width:16%; aspect-ratio:1; border-radius:50%; background:var(--cv-spine); color:#fff; display:flex; align-items:center; justify-content:center;}
+  .cv-done svg{width:62%; height:62%;}
+  .book-cover.mini{border-radius:3px 7px 7px 3px; box-shadow:0 1px 2px rgba(63,58,52,.16);}
+  .book-cover.mini::before{width:9%;}
+  .book-cover.mini::after{display:none;}
+  .book-cover.mini .cv-letter{opacity:.22; right:-6%; bottom:-12%;}
+  .resume-card .cv-letter{font-size:44px; font-size:72cqw;}
+  .list-card .cv-letter{font-size:26px; font-size:72cqw;}
+
+  .cover-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:30px 24px;}
+  .file-card{position:relative; min-width:0;}
+  .cover-card{display:flex; flex-direction:column; gap:10px;}
+  .cover-card .book-cover{width:100%; aspect-ratio:3 / 4; transition:transform .18s var(--ease), box-shadow .18s var(--ease);}
   @media (hover:hover) and (pointer:fine){
-    .folder-chip:not(.active):hover{border-color:var(--line-strong); color:var(--text-900); background:var(--bg-sunken-2);}
+    .cover-card:hover .book-cover{transform:translateY(-3px); box-shadow:0 2px 4px rgba(63,58,52,.10), 0 16px 28px -12px rgba(63,58,52,.40);}
   }
-  .folder-chip.drag-over{border-color:var(--accent-400); background:var(--accent-wash); color:var(--accent-500);}
+  .cover-foot{display:flex; align-items:center; gap:4px; min-height:28px;}
+  .cover-foot .meta{flex:1; min-width:0; font-size:12.5px; font-weight:550; color:var(--text-500); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .file-card .more-btn{
+    position:relative; z-index:2; width:32px; height:30px; margin-right:-8px; border-radius:8px; background:transparent; border:none; color:var(--text-500);
+    display:flex; align-items:center; justify-content:center; flex:0 0 auto; transition:background-color .15s var(--ease), color .15s var(--ease);
+  }
+  .file-card .more-btn .icon{width:17px; height:17px;}
+  .file-card .more-btn:active{background:var(--bg-sunken);}
+  @media (hover:hover) and (pointer:fine){ .file-card .more-btn:hover{background:var(--bg-sunken); color:var(--text-900);} }
+  .file-card .hit{position:absolute; inset:0; z-index:1; background:transparent; border:none; padding:0; border-radius:10px; cursor:pointer;}
 
-  /* folder tree (tablet/desktop rail) — see renderFolderTree() */
-  .folder-tree{display:flex; flex-direction:column; gap:1px; margin-top:2px;}
-  .tree-item{
-    display:flex; align-items:center; gap:6px; width:100%; text-align:left; cursor:pointer;
-    padding:7px 8px; padding-left:calc(8px + var(--depth, 0) * 14px);
-    border-radius:var(--r-sm); border:1px solid transparent; background:transparent;
-    color:var(--text-700); font-size:13px; transition:background-color .15s var(--ease), border-color .15s var(--ease);
-  }
-  .tree-item .count{margin-left:auto; padding-left:4px; color:var(--text-400); font-size:11px; font-variant-numeric:tabular-nums; flex:0 0 auto;}
-  .tree-item.active{background:var(--accent-wash); color:var(--accent-500); font-weight:600;}
-  .tree-item.drag-over{border-color:var(--accent-400); background:var(--accent-wash);}
-  @media (hover:hover) and (pointer:fine){ .tree-item:not(.active):hover{background:var(--bg-sunken);} }
-  .tree-kebab-btn{
-    width:22px; height:22px; border-radius:6px; border:none; background:transparent; color:var(--text-400);
-    display:flex; align-items:center; justify-content:center; flex:0 0 auto; margin-left:2px;
-  }
-  .tree-kebab-btn .icon{width:14px; height:14px;}
-  .tree-kebab-btn:active{background:var(--bg-sunken-2); color:var(--text-700);}
-  @media (hover:hover) and (pointer:fine){ .tree-kebab-btn:hover{background:var(--bg-sunken-2); color:var(--text-700);} }
-  .tree-caret{width:16px; height:16px; flex:0 0 auto; display:flex; align-items:center; justify-content:center; color:var(--text-400); transition:transform .15s var(--ease);}
-  .tree-caret.empty{visibility:hidden;}
-  .tree-caret.open{transform:rotate(90deg);}
-  .tree-caret .icon{width:13px; height:13px;}
-  .tree-name{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-
-  .lib-main{flex:1; overflow-y:auto; padding:var(--sp-4) var(--sp-4) 100px;}
+  .file-rows{background:var(--surface); border:1px solid var(--line); border-radius:14px; overflow:hidden;}
+  .list-card{display:flex; align-items:center; gap:14px; padding:10px 12px 10px 16px; border-top:1px solid var(--line);}
+  .list-card:first-child{border-top:none;}
+  @media (hover:hover) and (pointer:fine){ .list-card:hover{background:var(--bg-sunken);} }
+  .list-card .book-cover{width:34px; height:46px; flex:0 0 auto;}
+  .list-card .info{flex:1; min-width:0; display:flex; flex-direction:column; gap:3px;}
+  .list-card .name{font-size:14.5px; font-weight:650; color:var(--text-900); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .list-card .meta{font-size:12.5px; color:var(--text-500); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .list-prog{flex:0 0 160px; display:flex; align-items:center; gap:10px;}
+  .list-prog .pbar i{background:var(--cv-spine);}
+  .list-prog .pct{flex:0 0 auto; min-width:34px; margin-left:auto; text-align:right; font-size:12.5px; font-weight:650; color:var(--text-500); font-variant-numeric:tabular-nums;}
+  .list-card .more-btn{margin-right:0;}
 
   .empty-state{
     display:flex; flex-direction:column; align-items:center; justify-content:center;
@@ -393,40 +454,63 @@
   }
   .empty-state .icon-lg{width:38px; height:38px; color:var(--line-strong); margin-bottom:8px;}
   .empty-state strong{color:var(--text-900); font-size:15px; font-weight:600; letter-spacing:-.01em;}
-  .empty-state span{font-size:13px; line-height:1.55; color:var(--text-500);}
+  .empty-state span{font-size:13px; line-height:1.55; color:var(--text-500); word-break:keep-all;}
   .empty-state--sub{padding:36px 20px; color:var(--text-400); font-size:13px; max-width:280px;}
   .empty-state .empty-state-sync{margin-top:6px; padding-top:12px; border-top:1px solid var(--line);}
   .empty-state .empty-state-sync b{color:var(--text-700);}
 
-  .file-grid{display:flex; flex-direction:column; gap:var(--sp-3);}
+  .lib-fab{display:none;}
 
-  .file-card{
-    display:flex; align-items:center; gap:var(--sp-3);
-    background:var(--surface); border:1px solid var(--line); border-radius:var(--r-md);
-    padding:var(--sp-3); position:relative; box-shadow:var(--shadow-sm);
-    transition:border-color .15s var(--ease), transform .15s var(--ease), box-shadow .15s var(--ease);
+  /* ---- phones: the panel slides out, adding books is one button ---- */
+  @media (max-width:719px){
+    .lib-topbar{gap:8px; padding:8px 12px 10px 16px; padding-top:calc(8px + env(safe-area-inset-top));}
+    .lib-search{order:10; flex:1 0 100%; max-width:none; margin-left:0;}
+    .search-field input{height:42px; font-size:15px;}
+    #newFileBtn, #uploadBtn{display:none;}
+    .lib-menu-btn{display:flex;}
+    .folder-rail{
+      position:fixed; top:0; bottom:0; left:0; z-index:51; width:min(300px, 84vw);
+      padding:calc(18px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom));
+      background:var(--surface); border-right:1px solid var(--line);
+      transform:translateX(-102%); visibility:hidden;
+      transition:transform .26s var(--ease), box-shadow .26s var(--ease), visibility 0s linear .26s;
+    }
+    .folder-rail.open{transform:none; visibility:visible; box-shadow:2px 0 30px rgba(63,58,52,.22); transition:transform .26s var(--ease), box-shadow .26s var(--ease);}
+    .folder-rail .rail-item.active, .folder-rail .tree-item.active{background:var(--bg-sunken); box-shadow:none;}
+    .rail-item, .tree-item{min-height:44px;}
+    .lib-main{padding:18px 16px 110px;}
+    .lib-h{font-size:17px;}
+    .resume-sec{margin-bottom:26px;}
+    .resume-sec .lib-h{margin-bottom:12px;}
+    .resume-row{display:flex; gap:12px; overflow-x:auto; scroll-snap-type:x mandatory; margin:0 -16px; padding:2px 16px 8px; scrollbar-width:none;}
+    .resume-row::-webkit-scrollbar{display:none;}
+    .resume-card{flex:0 0 min(296px, 82vw); scroll-snap-align:start; padding:14px; gap:14px;}
+    .resume-card .book-cover{width:52px; height:70px;}
+    .resume-title{font-size:14.5px;}
+    .shelf-head{margin-bottom:14px; gap:6px;}
+    .sort-select{border-color:transparent; background-color:transparent; padding:0 28px 0 8px; font-size:13px; background-position:right 6px center;}
+    .density-toggle{background:transparent; padding:0;}
+    .density-btn{width:38px; height:38px;}
+    .cover-grid{grid-template-columns:repeat(3, minmax(0, 1fr)); gap:20px 12px;}
+    .cover-card{gap:6px;}
+    .cover-foot .meta{font-size:11.5px;}
+    .cover-card .more-btn{width:28px; height:28px; margin-right:-6px;}
+    .list-card{gap:12px; padding:10px 6px 10px 12px;}
+    .list-prog{flex:0 0 auto;}
+    .list-prog .pbar{display:none;}
+    .lib-fab{
+      display:flex; position:absolute; right:16px; bottom:calc(22px + env(safe-area-inset-bottom)); z-index:30;
+      align-items:center; gap:8px; height:52px; padding:0 20px 0 16px; border:none; border-radius:99px;
+      background:var(--accent-400); color:#fffaf6; font-size:15px; font-weight:700;
+      box-shadow:0 8px 20px -6px rgba(122,68,32,.55);
+    }
+    .lib-fab .icon{width:20px; height:20px;}
+    .lib-fab:active{background:var(--accent-500); transform:translateY(1px);}
   }
-  @media (hover:hover) and (pointer:fine){
-    .file-card:hover{border-color:var(--line-strong); box-shadow:var(--shadow-md); transform:translateY(-1px);}
+  @media (max-width:359px){
+    .cover-grid{gap:16px 10px;}
+    .lib-brand{font-size:16px;}
   }
-  .file-card .doc-icon{
-    width:38px; height:38px; border-radius:var(--r-sm); background:var(--bg-sunken); color:var(--accent-500);
-    display:flex; align-items:center; justify-content:center; flex:0 0 auto; border:1px solid var(--line);
-  }
-  .file-card .info{flex:1; min-width:0;}
-  .file-card .name{font-size:14.5px; font-weight:600; color:var(--text-900); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:-.005em;}
-  .file-card .meta{font-size:12px; color:var(--text-500); margin-top:4px; display:flex; align-items:center; gap:7px; flex-wrap:wrap;}
-  .file-card .meta .tag{background:var(--bg-sunken); color:var(--text-500); padding:2.5px 9px; border-radius:999px; font-size:10.5px; font-weight:600; letter-spacing:.01em;}
-  .file-card .meta .dot{width:3px; height:3px; border-radius:50%; background:var(--text-400); flex:0 0 auto;}
-  .file-card .progress-bar{height:4px; border-radius:99px; background:var(--bg-sunken); margin-top:10px; overflow:hidden;}
-  .file-card .progress-bar i{display:block; height:100%; background:linear-gradient(90deg, var(--accent-500), var(--accent-300)); border-radius:99px;}
-  .file-card .more-btn{
-    width:32px; height:32px; border-radius:var(--r-sm); background:transparent; border:none; color:var(--text-500);
-    display:flex; align-items:center; justify-content:center; flex:0 0 auto; transition:background-color .15s var(--ease), color .15s var(--ease);
-  }
-  .file-card .more-btn:active{background:var(--bg-sunken);}
-  @media (hover:hover) and (pointer:fine){ .file-card .more-btn:hover{background:var(--bg-sunken); color:var(--text-900);} }
-  .file-card .hit{position:absolute; inset:0; right:44px; background:transparent; border:none;}
 
   .drag-overlay{
     position:absolute; inset:0; z-index:40; display:none; align-items:center; justify-content:center;
@@ -1063,25 +1147,6 @@
 
   /* tablet / desktop: two-column library */
   @media (min-width:720px){
-    .lib-body{flex-direction:row;}
-    .folder-rail{
-      flex-direction:column; width:240px; border-bottom:none; border-right:1px solid var(--line);
-      padding:20px 14px; gap:14px;
-    }
-    .rail-row{flex-direction:column; overflow-x:visible; white-space:normal;}
-    .rail-crumbs{flex-wrap:wrap; overflow-x:visible; white-space:normal;}
-    .folder-chip{justify-content:flex-start; border-radius:var(--r-sm);}
-    .lib-main{padding:26px 34px 100px;}
-    .lib-search-bar{flex-direction:row; align-items:center; padding:12px 20px;}
-    .search-row{flex:1;}
-    .controls-row{flex:0 0 auto;}
-    .sort-select{flex:0 0 auto;}
-
-    /* tablet/desktop library cards get a little more breathing room */
-    .file-card{padding:16px;}
-    .file-card .doc-icon{width:42px; height:42px; border-radius:var(--r-md);}
-    .file-card .name{font-size:15.5px;}
-
     /* reader: TOC becomes a persistent, collapsible side panel instead of a
        full-screen overlay drawer — width animates so opening/closing reads
        as a natural slide rather than a snap. drawer-inner keeps a fixed
@@ -1126,8 +1191,6 @@
   }
   @media (min-width:960px){
     .lib-main{padding:28px 40px 100px;}
-    .file-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:var(--sp-3);}
-    .file-grid.compact{grid-template-columns:repeat(auto-fill, minmax(240px, 1fr));}
   }
 
   /* ============ phone chrome ============
@@ -1138,7 +1201,6 @@
      block sits last on purpose: the sizes it overrides are declared further
      up, and a media query adds no specificity of its own. */
   @media (max-width:719px){
-    .lib-topbar{gap:6px; padding:11px var(--sp-3); padding-top:calc(11px + env(safe-area-inset-top));}
     .btn{font-size:12.5px; padding:9px 12px; gap:5px;}
     .btn .icon{width:16px; height:16px;}
     .btn-ghost{padding:8px;}
@@ -1163,9 +1225,8 @@
      on a phone held upright, a tablet or a computer. Phones turned sideways
      are all wider than 720px, hence the breakpoint. */
   @media (min-width:720px){
-    .lib-topbar{padding-left:calc(16px + env(safe-area-inset-left)); padding-right:calc(16px + env(safe-area-inset-right));}
-    .lib-search-bar{padding-left:calc(20px + env(safe-area-inset-left)); padding-right:calc(20px + env(safe-area-inset-right));}
-    .folder-rail{padding-left:calc(14px + env(safe-area-inset-left));}
+    .lib-topbar{padding-left:calc(20px + env(safe-area-inset-left)); padding-right:calc(20px + env(safe-area-inset-right));}
+    .folder-rail{padding-left:calc(12px + env(safe-area-inset-left));}
     .lib-main{padding-right:calc(34px + env(safe-area-inset-right));}
     .topbar{padding-left:calc(8px + env(safe-area-inset-left)); padding-right:calc(8px + env(safe-area-inset-right));}
     #editorScreen .topbar{padding-right:calc(10px + env(safe-area-inset-right));}
@@ -1183,10 +1244,9 @@
      slimmer bars back (top and bottom only — the sides keep the insets
      set just above). */
   @media (min-width:720px) and (max-height:500px){
-    .lib-topbar{padding-top:calc(9px + env(safe-area-inset-top)); padding-bottom:9px;}
-    .lib-topbar .btn{padding-top:8px; padding-bottom:8px;}
-    .lib-search-bar{padding-top:8px; padding-bottom:8px;}
-    .folder-rail{padding-top:12px; padding-bottom:12px; gap:10px;}
+    .lib-topbar{padding-top:calc(8px + env(safe-area-inset-top)); padding-bottom:8px;}
+    .lib-topbar .btn{height:36px;}
+    .folder-rail{padding-top:12px; padding-bottom:12px; gap:12px;}
     .lib-main{padding-top:16px;}
     .topbar{padding-top:calc(4px + env(safe-area-inset-top)); padding-bottom:4px;}
     .icon-btn{width:34px; height:34px;}
@@ -1203,58 +1263,72 @@
   <!-- ============ LIBRARY SCREEN ============ -->
   <section id="libraryScreen" class="screen">
     <div class="lib-topbar">
-      <div class="lib-brand">Study Shelf</div>
-      <div class="lib-spacer"></div>
-      <button class="btn btn-ghost" id="newFileBtn">
-        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9.5 14.5h5M12 12v5"/></svg>
-        <span class="btn-label">새 파일</span>
-      </button>
-      <button class="btn btn-primary" id="uploadBtn">
-        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4"/><path d="M7 8l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-        <span class="btn-label">파일 업로드</span>
-      </button>
-      <div class="lib-account" id="railAccount"></div>
-    </div>
-
-    <div class="lib-search-bar">
-      <div class="search-row">
+      <div class="lib-brand"><svg class="lib-logo" viewBox="0 0 28 28" aria-hidden="true"><rect x="4" y="7" width="5" height="16" rx="1.2" fill="#C97A45"/><rect x="10.5" y="4" width="5" height="19" rx="1.2" fill="#7D9A7E"/><rect x="17.4" y="6.4" width="5" height="16.6" rx="1.2" fill="#5E7A99" transform="rotate(12 19.9 14.7)"/><rect class="lib-logo-shelf" x="3" y="23" width="22" height="1.8" rx="0.9"/></svg><span>Study Shelf</span></div>
+      <div class="lib-search">
         <div class="search-field">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-          <input type="text" id="searchInput" placeholder="제목으로 검색" autocomplete="off">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="text" id="searchInput" placeholder="제목이나 본문에서 찾기" autocomplete="off" aria-label="책 찾기">
           <button class="search-clear hidden" id="searchClear" aria-label="검색어 지우기">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
           </button>
         </div>
       </div>
-      <div class="controls-row">
-        <button class="search-toggle-btn" id="searchToggleBtn" aria-label="검색">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-        </button>
-        <select class="sort-select" id="sortSelect" aria-label="정렬 기준">
-          <option value="recent">최근 순</option>
-          <option value="name">이름순</option>
-          <option value="added">추가된 순</option>
-          <option value="progress">진행률순</option>
-        </select>
-        <button class="search-toggle-btn ui-theme-btn" id="libMoreBtn" aria-label="더보기" title="백업/복원">
-          <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
-        </button>
-        <div class="density-toggle" role="group" aria-label="보기 방식">
-          <button class="density-btn" data-density="comfortable" aria-label="카드형으로 보기">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
-          </button>
-          <button class="density-btn" data-density="compact" aria-label="목록형으로 보기">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-          </button>
-        </div>
-      </div>
+      <div class="lib-spacer"></div>
+      <button class="btn btn-ghost" id="newFileBtn">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        <span class="btn-label">새 노트</span>
+      </button>
+      <button class="btn btn-primary" id="uploadBtn">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4"/><path d="M7 8l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+        <span class="btn-label">파일 올리기</span>
+      </button>
+      <button class="lib-menu-btn" id="libMenuBtn" aria-label="서재 목록과 폴더">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>
+      </button>
+      <div class="lib-account" id="railAccount"></div>
     </div>
 
     <div class="lib-body" id="libBody">
-      <div class="folder-rail" id="folderRail">
+      <nav class="folder-rail" id="folderRail" aria-label="서재와 폴더">
         <div id="railDynamic"></div>
-      </div>
+        <div class="rail-foot">
+          <div class="rail-sync hidden" id="railSync" role="status">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.6A3.8 3.8 0 0 1 17.5 18z"/><path d="m9.5 13 2 2 3.5-3.5"/></svg>
+            <span id="railSyncText"></span>
+          </div>
+          <button class="rail-item" id="libMoreBtn">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+            <span class="rail-name">설정 · 백업</span>
+          </button>
+        </div>
+      </nav>
       <div class="lib-main" id="libMain">
+        <section class="resume-sec hidden" id="resumeSec" aria-labelledby="resumeTitle">
+          <h2 class="lib-h" id="resumeTitle">이어 읽기</h2>
+          <div class="resume-row" id="resumeRow"></div>
+        </section>
+        <div class="shelf-head" id="shelfHead">
+          <button class="shelf-up hidden" id="shelfUpBtn" aria-label="위 폴더로">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>
+          </button>
+          <h2 class="lib-h" id="shelfTitle">모든 책</h2>
+          <span class="shelf-count" id="shelfCount"></span>
+          <div class="lib-spacer"></div>
+          <select class="sort-select" id="sortSelect" aria-label="정렬 기준">
+            <option value="recent">최근 읽은 순</option>
+            <option value="name">제목 순</option>
+            <option value="added">추가한 순</option>
+            <option value="progress">많이 읽은 순</option>
+          </select>
+          <div class="density-toggle" role="group" aria-label="보기 방식">
+            <button class="density-btn" data-density="comfortable" aria-label="표지로 보기">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="4" y="3" width="7" height="9" rx="1.2"/><rect x="13" y="3" width="7" height="9" rx="1.2"/><rect x="4" y="14" width="7" height="7" rx="1.2"/><rect x="13" y="14" width="7" height="7" rx="1.2"/></svg>
+            </button>
+            <button class="density-btn" data-density="compact" aria-label="목록으로 보기">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h1M4 12h1M4 18h1"/></svg>
+            </button>
+          </div>
+        </div>
         <div id="fileList"></div>
       </div>
 
@@ -1262,6 +1336,10 @@
         <div class="msg">파일을 여기에 놓으면 서재에 추가됩니다</div>
       </div>
     </div>
+    <button class="lib-fab" id="libFab" aria-haspopup="menu">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      책 추가
+    </button>
 
     <input type="file" id="fileInput" accept=".md,.markdown,text/markdown,text/plain,.docx,.pdf,.hwpx,.hwp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.png,.jpg,.jpeg,.gif,.webp,.svg,image/*" multiple>
     <input type="file" id="restoreInput" accept=".json,application/json">
@@ -1630,7 +1708,7 @@
   /* ---------------- library state ---------------- */
   let folders = [];   // [{id, name, parentId}]  parentId=null -> root-level folder
   let files = [];     // [{id, name, title, folderId, chapterCount, createdTs, updatedTs, progress:{chapterIdx,fontSize,theme}}]
-  let libView = "browse"; // 'browse' | 'all' | 'uncategorized'
+  let libView = "all";    // 'all' | 'reading' | 'done' | 'uncategorized' | 'browse' (inside a folder)
   let folderPath = [];    // folder id trail for the drill-down view; [] = library root
   let expandedFolders = new Set(); // tablet/desktop tree view: which folder ids are expanded
   let searchQuery = "";   // when non-empty, overrides libView with a flat title search
@@ -2297,6 +2375,7 @@
   function setSyncStatus(state, msg){
     syncState = state;
     syncErrorMsg = msg || null;
+    paintRailSync();
     const dotEl = document.querySelector(".account-sync-dot");
     if(dotEl){
       dotEl.className = "account-sync-dot" + (state ? " " + state : "");
@@ -2312,6 +2391,7 @@
   function renderAccount(){
     const el = $("railAccount");
     if(!el) return;
+    paintRailSync();
     // Confirmed by Firebase (fb loaded and reported a real user) vs. an
     // optimistic guess from last session (fb not loaded/decided yet, but we
     // remember who was signed in) — the optimistic case shows the same
@@ -3057,7 +3137,8 @@
     return settingsPop.classList.contains("show")
       || (drawer.classList.contains("show") && !isTabletUp())
       || !!document.querySelector(".menu-pop")
-      || !!$("modalLayer").firstChild;
+      || !!$("modalLayer").firstChild
+      || libDrawerOpen();
   }
   function syncOverlay(){ $("overlay").classList.toggle("show", overlayIsNeeded()); syncBackGuard(); }
   // menus and modals used to switch the backdrop on directly; going through
@@ -3126,7 +3207,13 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(()=>{ el.classList.remove("show"); setTimeout(()=>{ if(el.parentNode) el.remove(); }, 250); }, actionLabel ? 12000 : 5000);
   }
-  $("overlay").addEventListener("click", closeAllOverlays);
+  // a menu or a box opened from the slid-out panel closes first; the
+  // panel itself on the next tap outside it
+  $("overlay").addEventListener("click", ()=>{
+    const layered = $("modalLayer").firstChild || document.querySelector(".menu-pop");
+    closeAllOverlays();
+    if(!layered) closeLibDrawer();
+  });
 
 
   /* ---------------- folder tree helpers ---------------- */
@@ -3183,7 +3270,10 @@
     }
     // and don't leave the breadcrumb standing somewhere that no longer exists
     const stranded = folderPath.findIndex(id=> !byId.has(id));
-    if(stranded !== -1) folderPath = folderPath.slice(0, stranded);
+    if(stranded !== -1){
+      folderPath = folderPath.slice(0, stranded);
+      if(!folderPath.length && libView === "browse") libView = "all";
+    }
     expandedFolders.forEach(id=>{ if(!byId.has(id)) expandedFolders.delete(id); });
     return changed;
   }
@@ -3266,153 +3356,132 @@
     renderAll();
   }
 
-  /* ---------------- folder rail ---------------- */
+  /* ---------------- side panel: 서재 / 폴더 ----------------
+     One panel at every width: beside the shelf on a tablet or computer,
+     slid out from the left on a phone. */
+  const RAIL_ICONS = {
+    all: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 4h4v16H4z"/><path d="M10 4h4v16h-4z"/><path d="m16 5 3.4-.9 3.6 15-3.4.9z"/></svg>',
+    reading: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2 5.5C4.5 4.2 8 4 12 6c4-2 7.5-1.8 10-.5V19c-2.5-1.3-6-1.5-10 .5-4-2-7.5-1.8-10-.5z"/><path d="M12 6v13.5"/></svg>',
+    done: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 10"/></svg>',
+    folder: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>',
+    loose: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h5l1.5 2.5h5L16 13h5"/><path d="M5.5 5h13L21 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5V13z"/></svg>',
+    add: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  };
+  // how far a book has been read, and the two shelves that follow from it
+  const DONE_AT = 0.995;
+  const bookPct = (f)=> (f && f.progress && typeof f.progress.pct === "number") ? f.progress.pct : 0;
+  const isDone = (f)=> bookPct(f) >= DONE_AT;
+  const isReading = (f)=>{ const p = bookPct(f); return p > 0 && p < DONE_AT; };
+
+  function railItem(label, icon, count, active, onClick){
+    const b = document.createElement("button");
+    b.className = "rail-item" + (active ? " active" : "");
+    if(active) b.setAttribute("aria-current", "page");
+    b.innerHTML = icon + '<span class="rail-name">' + escapeHtml(label) + '</span>' +
+      (count == null ? '' : '<span class="count">' + count + '</span>');
+    b.addEventListener("click", onClick);
+    return b;
+  }
+  // a shelf picked from the panel: the whole of it, from the top
+  function showShelf(view, path){
+    resetSearch();
+    libView = view;
+    folderPath = path || [];
+    closeLibDrawer();
+    renderAll();
+    $("libMain").scrollTop = 0;
+  }
   function renderFolderRail(){
     invalidateFolderCounts();
     invalidateVisible();
     const rail = $("railDynamic");
     rail.innerHTML = "";
+    const searching = !!searchQuery.trim();
+    const on = (v)=> !searching && libView === v;
+    let reading = 0, done = 0;
+    files.forEach(f=>{ if(isDone(f)) done++; else if(isReading(f)) reading++; });
 
-    const pinned = document.createElement("div");
-    pinned.className = "rail-row";
-    const all = document.createElement("button");
-    all.className = "folder-chip" + (libView==="all" ? " active":"");
-    all.innerHTML = "전체 <span class=\"count\">"+files.length+"</span>";
-    all.addEventListener("click", ()=>{ resetSearch(); libView="all"; renderAll(); });
-    pinned.appendChild(all);
+    const shelf = document.createElement("div");
+    shelf.className = "rail-sec";
+    shelf.innerHTML = '<div class="rail-head">서재</div>';
+    shelf.appendChild(railItem("전체", RAIL_ICONS.all, files.length, on("all"), ()=> showShelf("all")));
+    shelf.appendChild(railItem("읽는 중", RAIL_ICONS.reading, reading, on("reading"), ()=> showShelf("reading")));
+    shelf.appendChild(railItem("다 읽음", RAIL_ICONS.done, done, on("done"), ()=> showShelf("done")));
+    rail.appendChild(shelf);
 
-    const uncatCount = files.filter(f=>!f.folderId).length;
-    const uncat = document.createElement("button");
-    uncat.className = "folder-chip" + (libView==="uncategorized" ? " active":"");
-    uncat.innerHTML = "미분류 <span class=\"count\">"+uncatCount+"</span>";
-    uncat.addEventListener("click", ()=>{ resetSearch(); libView="uncategorized"; renderAll(); });
-    uncat.addEventListener("dragover", (e)=>{ e.preventDefault(); uncat.classList.add("drag-over"); });
-    uncat.addEventListener("dragleave", ()=> uncat.classList.remove("drag-over"));
-    uncat.addEventListener("drop", (e)=>{ e.preventDefault(); uncat.classList.remove("drag-over"); handleTreeDrop(e, null); });
-    pinned.appendChild(uncat);
-
-    const add = document.createElement("button");
-    add.className = "folder-chip new";
-    // a bare "+" fits the phone's single scrolling row; the sidebar has room
-    add.textContent = isTabletUp() ? "+ 새 폴더" : "+";
-    add.setAttribute("aria-label", "새 폴더");
-    add.title = "새 폴더";
-    add.addEventListener("click", ()=> openNewFolderModal());
-    rail.appendChild(pinned);
-
-    if(searchQuery.trim()){
-      pinned.appendChild(add);
-      const note = document.createElement("div");
-      note.className = "rail-crumbs";
-      const label = document.createElement("button");
-      label.className = "crumb-item active";
-      // counts what is actually on screen, which is titles plus body hits
-      const found = visibleFilesCached().length + contentHits.length;
-      label.textContent = "검색 결과 " + found + (contentSearchBusy ? "건+ · 지우기 ✕" : "건 · 지우기 ✕");
-      label.addEventListener("click", ()=>{ resetSearch(); renderAll(); });
-      note.appendChild(label);
-      rail.appendChild(note);
-      return;
+    const sec = document.createElement("div");
+    sec.className = "rail-sec";
+    sec.innerHTML = '<div class="rail-head">폴더</div>';
+    if(folders.length){
+      sec.appendChild(renderFolderTree());
+      // with no folders every book is 미분류, and the entry would only be
+      // 전체 a second time
+      const loose = railItem("미분류", RAIL_ICONS.loose, files.filter(f=>!f.folderId).length,
+        on("uncategorized") || (on("browse") && !folderPath.length), ()=> showShelf("uncategorized"));
+      loose.addEventListener("dragover", (e)=>{ e.preventDefault(); loose.classList.add("drag-over"); });
+      loose.addEventListener("dragleave", ()=> loose.classList.remove("drag-over"));
+      loose.addEventListener("drop", (e)=>{ e.preventDefault(); loose.classList.remove("drag-over"); handleTreeDrop(e, null); });
+      sec.appendChild(loose);
     }
-
-    // Tablet/desktop: the rail is a tall sidebar, so show the whole folder
-    // hierarchy as an expandable tree (with drag-and-drop to reorganize).
-    // Phones: the rail is a horizontal chip strip, which a nested/indented
-    // tree doesn't suit — keep the existing one-level-at-a-time breadcrumb
-    // drill-down there instead.
-    if(isTabletUp()){
-      pinned.appendChild(add);
-      rail.appendChild(renderFolderTree());
-      return;
-    }
-
-    // At the root the shelf used to stack three rows — the pinned filters,
-    // a breadcrumb that read only "서재", and the folders — before the first
-    // book appeared. The breadcrumb carried nothing at the root and the
-    // folders fit on the pinned row, so the root is one scrolling row now.
-    // Inside a folder the crumb earns its place and the layout below stays.
-    // At the root, browsing shows exactly the files 미분류 shows (the ones
-    // in no folder), so a "서재" crumb to get back to browsing would be a
-    // way back to the same thing. One row, whichever filter is on.
-    const kids = childFolders(folderPath.length ? currentParentId() : null);
-    if(folderPath.length === 0){
-      kids.forEach(fo=> pinned.appendChild(folderChip(fo)));
-      pinned.appendChild(add);
-      return;
-    }
-
-    // Breadcrumb + subfolder chips stay visible no matter which pinned filter
-    // (전체/미분류) is active, so switching to a flat filter never strands you
-    // without a way back into the folder tree — clicking any of them jumps
-    // straight back into 'browse' mode at that location.
-    const crumbs = document.createElement("div");
-    crumbs.className = "rail-crumbs";
-    const home = document.createElement("button");
-    home.className = "crumb-item" + (libView==="browse" && folderPath.length===0 ? " active" : "");
-    home.textContent = "서재";
-    home.addEventListener("click", ()=>{ libView="browse"; folderPath=[]; renderAll(); });
-    crumbs.appendChild(home);
-    folderPath.forEach((fid, i)=>{
-      const sep = document.createElement("span");
-      sep.className = "crumb-sep";
-      sep.textContent = "›";
-      crumbs.appendChild(sep);
-      const seg = document.createElement("button");
-      seg.className = "crumb-item" + (libView==="browse" && i===folderPath.length-1 ? " active" : "");
-      const fo = folderById(fid);
-      seg.textContent = fo ? fo.name : "?";
-      seg.addEventListener("click", ()=>{ libView="browse"; folderPath = folderPath.slice(0, i+1); renderAll(); });
-      crumbs.appendChild(seg);
-      // phones have no tree to hang a per-folder menu off of — offer it on
-      // the current folder's own breadcrumb segment instead
-      if(i===folderPath.length-1 && fo){
-        const kebab = document.createElement("button");
-        kebab.className = "crumb-kebab-btn";
-        kebab.setAttribute("aria-label", "폴더 메뉴");
-        kebab.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>';
-        kebab.addEventListener("click", (e)=>{ e.stopPropagation(); openFolderMenu(e.currentTarget, fo); });
-        crumbs.appendChild(kebab);
-      }
-    });
-    rail.appendChild(crumbs);
-
-    const kidsRow = document.createElement("div");
-    kidsRow.className = "rail-row";
-    kids.forEach(fo=> kidsRow.appendChild(folderChip(fo)));
-    kidsRow.appendChild(add);
-    rail.appendChild(kidsRow);
+    const add = railItem("새 폴더", RAIL_ICONS.add, null, false, ()=> openNewFolderModal());
+    add.classList.add("add");
+    sec.appendChild(add);
+    rail.appendChild(sec);
+    paintRailSync();
   }
+  // a folder's own folders, shown above its books
   function folderChip(fo){
     const chip = document.createElement("button");
     chip.className = "folder-chip";
-    chip.innerHTML = escapeHtml(fo.name) + " <span class=\"count\">"+folderFileCount(fo.id)+"</span>";
-    chip.addEventListener("click", ()=>{ libView="browse"; folderPath = [...folderPath, fo.id]; renderAll(); });
+    chip.innerHTML = RAIL_ICONS.folder + escapeHtml(fo.name) + ' <span class="count">'+folderFileCount(fo.id)+'</span>';
+    chip.addEventListener("click", ()=>{ expandedFolders.add(fo.id); showShelf("browse", [...folderPath, fo.id]); });
     return chip;
   }
 
-  /* ---------------- folder tree (tablet/desktop) ---------------- */
+  // the sync state, spelled out under the folders when signed in
+  function paintRailSync(){
+    const el = $("railSync");
+    if(!el) return;
+    const confirmed = authResolved && fb && fb.currentUser;
+    const pending = !authResolved && cachedAuthUser;
+    if(!confirmed && !pending){ el.className = "rail-sync hidden"; return; }
+    el.className = "rail-sync " + (confirmed ? (syncState || "synced") : "syncing");
+    $("railSyncText").textContent = confirmed ? syncStatusLabel() : "연결 중…";
+  }
+  // "방금" goes stale on its own
+  setInterval(()=>{ if(!document.hidden) paintRailSync(); }, 60000);
+
+  // phones: the panel slides out over the shelf
+  function libDrawerOpen(){ const r = $("folderRail"); return !!r && r.classList.contains("open") && !isTabletUp(); }
+  function openLibDrawer(){
+    closeAllOverlays();
+    $("folderRail").classList.add("open");
+    showOverlay();
+    const first = $("folderRail").querySelector(".rail-item.active, .tree-item.active, .rail-item");
+    if(first) setTimeout(()=> first.focus({ preventScroll:true }), 30);
+  }
+  function closeLibDrawer(){
+    const r = $("folderRail");
+    if(!r || !r.classList.contains("open")) return;
+    r.classList.remove("open");
+    syncOverlay();
+  }
+
+  /* ---------------- folder tree ---------------- */
   function renderFolderTree(){
     const container = document.createElement("div");
     container.className = "folder-tree";
-
-    const rootRow = document.createElement("button");
-    rootRow.className = "tree-item" + (libView==="browse" && folderPath.length===0 ? " active" : "");
-    rootRow.innerHTML = '<span class="tree-caret empty"></span><span class="tree-name">서재</span>';
-    rootRow.addEventListener("click", ()=>{ libView="browse"; folderPath=[]; renderAll(); });
-    rootRow.addEventListener("dragover", (e)=>{ e.preventDefault(); rootRow.classList.add("drag-over"); });
-    rootRow.addEventListener("dragleave", ()=> rootRow.classList.remove("drag-over"));
-    rootRow.addEventListener("drop", (e)=>{ e.preventDefault(); rootRow.classList.remove("drag-over"); handleTreeDrop(e, null); });
-    container.appendChild(rootRow);
-
-    childFolders(null).forEach(fo => container.appendChild(renderFolderTreeNode(fo, 1)));
+    // the open/close arrows only take room when some folder holds another
+    const nested = folders.some(f=> f.parentId);
+    childFolders(null).forEach(fo => container.appendChild(renderFolderTreeNode(fo, 0, nested)));
     return container;
   }
 
-  function renderFolderTreeNode(fo, depth){
+  function renderFolderTreeNode(fo, depth, nested){
     const wrap = document.createElement("div");
     const kids = childFolders(fo.id);
     const expanded = expandedFolders.has(fo.id);
-    const isActive = libView==="browse" && currentParentId()===fo.id;
+    const isActive = !searchQuery.trim() && libView==="browse" && currentParentId()===fo.id;
 
     // a <div> here, not a <button> — it needs to contain its own kebab
     // button for rename/delete, and buttons can't nest inside buttons
@@ -3420,24 +3489,24 @@
     item.className = "tree-item" + (isActive ? " active" : "");
     item.setAttribute("role", "button");
     item.tabIndex = 0;
+    if(isActive) item.setAttribute("aria-current", "page");
     item.style.setProperty("--depth", depth);
     item.innerHTML =
-      (kids.length
+      (!nested ? '' : kids.length
         ? '<span class="tree-caret'+(expanded ? ' open' : '')+'"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></span>'
         : '<span class="tree-caret empty"></span>') +
+      RAIL_ICONS.folder +
       '<span class="tree-name">'+escapeHtml(fo.name)+'</span>'+
       '<span class="count">'+folderFileCount(fo.id)+'</span>'+
-      '<button class="tree-kebab-btn" aria-label="폴더 메뉴"><svg class="icon" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>';
+      '<button class="tree-kebab-btn" aria-label="'+escapeHtml(fo.name)+' 폴더 메뉴"><svg class="icon" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>';
     function navigateOrToggle(e){
       if(kids.length && e.target.closest(".tree-caret")){
         expandedFolders.has(fo.id) ? expandedFolders.delete(fo.id) : expandedFolders.add(fo.id);
         renderFolderRail();
         return;
       }
-      libView="browse";
-      folderPath = folderAncestorPath(fo.id);
       if(kids.length) expandedFolders.add(fo.id);
-      renderAll();
+      showShelf("browse", folderAncestorPath(fo.id));
     }
     item.addEventListener("click", (e)=>{
       if(e.target.closest(".tree-kebab-btn")) return;
@@ -3471,7 +3540,7 @@
 
     wrap.appendChild(item);
     if(kids.length && expanded){
-      kids.forEach(k => wrap.appendChild(renderFolderTreeNode(k, depth+1)));
+      kids.forEach(k => wrap.appendChild(renderFolderTreeNode(k, depth+1, nested)));
     }
     return wrap;
   }
@@ -3483,6 +3552,8 @@
       return sortFiles(files.filter(f=> String(f.title||"").toLowerCase().includes(q)));
     }
     if(libView==="all") return sortFiles(files);
+    if(libView==="reading") return sortFiles(files.filter(isReading));
+    if(libView==="done") return sortFiles(files.filter(isDone));
     if(libView==="uncategorized") return sortFiles(files.filter(f=>!f.folderId));
     const pid = currentParentId();
     return sortFiles(files.filter(f=>(f.folderId||null) === pid));
@@ -3498,12 +3569,142 @@
     return visibleCache;
   }
 
+  /* ---------------- covers ---------------- */
+  // one of eight tones, from the id: the same on every device, and a
+  // rename doesn't repaint the book
+  function coverTone(f){
+    const s = String(f.id || f.title || "");
+    let h = 0;
+    for(let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return h % 8;
+  }
+  // the big letter: the first one of the title proper, past numbering
+  // such as "4." or "1장." in front of it
+  function coverLetter(title){
+    const t = String(title || "").replace(/^\s*(?:\d+(?:\s*[장부편권])?\s*[.,:)·\]\-–—]*\s*)+/, "");
+    const m = t.match(/[\p{L}\p{N}]/u);
+    return m ? m[0].toUpperCase() : "";
+  }
+  const FORMAT_LABEL = { md:"MD", markdown:"MD", txt:"TXT", pdf:"PDF", docx:"DOCX", hwp:"HWP", hwpx:"HWP" };
+  function coverFormat(f){
+    const m = /\.([a-z0-9]{1,5})$/i.exec(String(f.name || ""));
+    const ext = m ? m[1].toLowerCase() : "md";
+    return FORMAT_LABEL[ext] || ext.toUpperCase();
+  }
+  const CHECK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+  const MORE_ICON = '<svg class="icon" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>';
+  // the big cover carries the title; the small one (list rows, 이어 읽기)
+  // only its colour and letter, the title being written beside it
+  function coverHtml(f, big){
+    const p = bookPct(f);
+    return '<span class="book-cover' + (big ? '' : ' mini') + '" aria-hidden="true">' +
+      '<span class="cv-letter">' + escapeHtml(coverLetter(f.title)) + '</span>' +
+      (big ? '<span class="cv-title name">' + escapeHtml(f.title) + '</span><span class="cv-format">' + escapeHtml(coverFormat(f)) + '</span>' : '') +
+      (big && p > 0 ? '<span class="cv-progress"><i style="width:' + Math.min(100, Math.round(p * 100)) + '%"></i></span>' : '') +
+      (big && p >= DONE_AT ? '<span class="cv-done">' + CHECK_ICON + '</span>' : '') +
+    '</span>';
+  }
+  function progressWords(f){
+    const p = bookPct(f);
+    return p >= DONE_AT ? "다 읽음" : p > 0 ? Math.round(p * 100) + "%" : "새 책";
+  }
+  function bookCard(f, compact){
+    const card = document.createElement("div");
+    card.className = "file-card " + (compact ? "list-card" : "cover-card") + " cv-" + coverTone(f);
+    const p = bookPct(f);
+    const chapters = (f.chapterCount || 0) + "장";
+    const words = progressWords(f);
+    const more = '<button class="more-btn" aria-label="' + escapeHtml(f.title) + ' 메뉴">' + MORE_ICON + '</button>';
+    const hit = '<button class="hit" aria-label="' + escapeHtml(f.title) + ' 열기"></button>';
+    if(compact){
+      // where it is filed, unless that is the folder on screen
+      const fPath = f.folderId && libView !== "browse" ? folderPathLabel(f.folderId) : "";
+      const dateStr = CARD_DATE.format(new Date(f.updatedTs || 0));
+      card.innerHTML = coverHtml(f, false) +
+        '<div class="info"><div class="name">' + escapeHtml(f.title) + '</div>' +
+        '<div class="meta">' + escapeHtml((fPath ? fPath + " · " : "") + chapters + " · " + dateStr) + '</div></div>' +
+        '<div class="list-prog">' +
+          (p > 0 ? '<span class="pbar"><i style="width:' + Math.min(100, Math.round(p * 100)) + '%"></i></span>' : '') +
+          '<span class="pct">' + words + '</span>' +
+        '</div>' + more + hit;
+    } else {
+      card.innerHTML = coverHtml(f, true) +
+        '<div class="cover-foot"><span class="meta">' + (p > 0 && p < DONE_AT ? words + " 읽음" : words) + " · " + chapters + '</span>' + more + '</div>' +
+        hit;
+    }
+    card.querySelector(".hit").addEventListener("click", ()=> openBook(f.id));
+    card.querySelector(".more-btn").addEventListener("click", (e)=>{ e.stopPropagation(); openFileMenu(e.currentTarget, f); });
+    // drag-to-reorganize onto the folder tree — tablet/desktop only (the
+    // panel beside the shelf, its only drop target, is that wide only)
+    if(isTabletUp()){
+      card.draggable = true;
+      card.addEventListener("dragstart", (e)=>{
+        e.dataTransfer.setData("application/x-ss-file", f.id);
+        e.dataTransfer.effectAllowed = "move";
+      });
+    }
+    return card;
+  }
+
+  /* ---------------- 이어 읽기 ----------------
+     The books being read, most recent first, at the top of 전체: one row
+     of them on a wide screen, a row to swipe through on a phone. */
+  function renderResume(){
+    const sec = $("resumeSec"), row = $("resumeRow");
+    const list = (libView === "all" && !searchQuery.trim())
+      ? files.filter(isReading).sort((a, b)=> (b.updatedTs || 0) - (a.updatedTs || 0)).slice(0, 6)
+      : [];
+    sec.classList.toggle("hidden", !list.length);
+    row.innerHTML = "";
+    list.forEach(f=>{
+      const pct = Math.round(bookPct(f) * 100);
+      const total = f.chapterCount || 0;
+      const at = Math.min(((f.progress && f.progress.chapterIdx) || 0) + 1, Math.max(1, total));
+      const b = document.createElement("button");
+      b.className = "resume-card cv-" + coverTone(f);
+      b.innerHTML = coverHtml(f, false) +
+        '<span class="resume-info">' +
+          '<span class="resume-title">' + escapeHtml(f.title) + '</span>' +
+          '<span class="resume-where">' + at + ' / ' + total + '장 · ' + CARD_DATE.format(new Date(f.updatedTs || 0)) + '</span>' +
+          '<span class="resume-bar"><span class="pbar"><i style="width:' + pct + '%"></i></span><span class="pct">' + pct + '%</span></span>' +
+        '</span>';
+      b.addEventListener("click", ()=> openBook(f.id));
+      row.appendChild(b);
+    });
+  }
+
+  // what the list below is, how many, and the way back out of a folder
+  function renderShelfHead(count, more){
+    const searching = !!searchQuery.trim();
+    let title;
+    if(searching) title = "검색 결과";
+    else if(libView === "all") title = "모든 책";
+    else if(libView === "reading") title = "읽는 중";
+    else if(libView === "done") title = "다 읽음";
+    else if(libView === "uncategorized") title = "미분류";
+    else { const fo = folderById(currentParentId()); title = fo ? fo.name : "미분류"; }
+    $("shelfHead").classList.toggle("hidden", files.length === 0);
+    $("shelfTitle").textContent = title;
+    $("shelfCount").textContent = files.length ? count + (more ? "+" : "") : "";
+    $("shelfUpBtn").classList.toggle("hidden", searching || libView !== "browse" || !folderPath.length);
+  }
+
   function renderFileList(){
     const list = $("fileList");
     const vis = visibleFilesCached();
+    const searching = !!searchQuery.trim();
+    renderResume();
+    renderShelfHead(searching ? vis.length + contentHits.length : vis.length, searching && contentSearchBusy);
     list.innerHTML = "";
+    const kids = (!searching && libView === "browse") ? childFolders(currentParentId()) : [];
+    if(kids.length){
+      const row = document.createElement("div");
+      row.className = "subfolders";
+      kids.forEach(fo=> row.appendChild(folderChip(fo)));
+      list.appendChild(row);
+    }
     if(vis.length===0){
-      if(searchQuery.trim()){
+      if(searching){
         if(contentHits.length || contentSearchBusy){
           const note = document.createElement("div");
           note.className = "search-section-label";
@@ -3522,22 +3723,30 @@
         renderContentHits(list);
         return;
       }
-      const hasKids = libView==="browse" && childFolders(currentParentId()).length>0;
-      if(hasKids){
-        const atRoot = folderPath.length===0;
+      if(kids.length){
         const hint = document.createElement("div");
         hint.className = "empty-state empty-state--sub";
-        hint.innerHTML = '<span>'+(atRoot ? "위 폴더를 눌러 안에 있는 파일을 확인해보세요." : "이 폴더에는 하위 폴더만 있고 파일은 없어요. 위에서 폴더를 눌러 들어가보세요.")+'</span>';
+        hint.innerHTML = '<span>이 폴더에는 폴더만 있어요. 위에서 골라 들어가 보세요.</span>';
         list.appendChild(hint);
         return;
       }
       const empty = document.createElement("div");
       empty.className = "empty-state";
       const noFilesAtAll = files.length===0;
+      let head, body = "";
+      if(noFilesAtAll){
+        head = "아직 올린 파일이 없어요";
+        body = (isTabletUp() ? '오른쪽 위 "파일 올리기"를 누르거나 파일을 화면에 끌어다 놓으면' : '오른쪽 아래 "책 추가"를 누르면') +
+          ' 서재에 추가돼요. 마크다운, 워드(docx), PDF, 한글(hwpx·hwp)을 올릴 수 있어요.';
+      }
+      else if(libView === "reading"){ head = "읽고 있는 책이 없어요"; body = "책을 펼치면 여기에 모여요."; }
+      else if(libView === "done"){ head = "다 읽은 책이 아직 없어요"; body = "마지막 장 끝까지 읽은 책이 여기에 모여요."; }
+      else if(libView === "browse" && folderPath.length){ head = "이 폴더는 비어 있어요"; body = "책의 ⋯ 메뉴에서 이 폴더로 옮기거나, 여기서 새로 올려 보세요."; }
+      else head = "여기엔 파일이 없어요";
       empty.innerHTML =
         '<svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/></svg>'+
-        '<strong>'+(noFilesAtAll ? "아직 올린 파일이 없어요" : (libView==="browse" ? "이 폴더는 비어 있어요" : "여기엔 파일이 없어요"))+'</strong>'+
-        '<span>오른쪽 위 "파일 업로드" 버튼을 누르거나 파일을 화면에 끌어다 놓으면 서재에 추가돼요. 마크다운, 워드(docx), PDF, 한글(hwpx·hwp)을 올릴 수 있어요.</span>'+
+        '<strong>'+head+'</strong>'+
+        (body ? '<span>'+escapeHtml(body)+'</span>' : '')+
         // A new device starts empty, and an iPhone/iPad home-screen app
         // starts empty even on the same device: it keeps its own storage,
         // apart from Safari's. Signing in is what brings the books over.
@@ -3547,41 +3756,10 @@
       list.appendChild(empty);
       return;
     }
+    const compact = density==="compact";
     const grid = document.createElement("div");
-    grid.className = "file-grid" + (density==="compact" ? " compact" : "");
-    vis.forEach(f=>{
-      const prog = f.progress || {};
-      const pct = typeof prog.pct === "number" ? Math.round(prog.pct*100) : 0;
-      const card = document.createElement("div");
-      card.className = "file-card";
-      const dateStr = CARD_DATE.format(new Date(f.updatedTs || 0));
-      const fPath = f.folderId ? folderPathLabel(f.folderId) : null;
-      card.innerHTML =
-        '<div class="doc-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/></svg></div>'+
-        '<div class="info">'+
-          '<div class="name">'+escapeHtml(f.title)+'</div>'+
-          '<div class="meta">'+
-            (fPath ? '<span class="tag">'+escapeHtml(fPath)+'</span>' : '')+
-            '<span>'+f.chapterCount+'개 챕터</span><span class="dot"></span><span>'+dateStr+'</span>'+
-            (pct>0 ? '<span class="dot"></span><span>'+pct+'% 읽음</span>' : '')+
-          '</div>'+
-          '<div class="progress-bar"><i style="width:'+pct+'%"></i></div>'+
-        '</div>'+
-        '<button class="more-btn" aria-label="더보기"><svg class="icon" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>'+
-        '<button class="hit" aria-label="열기"></button>';
-      card.querySelector(".hit").addEventListener("click", ()=> openBook(f.id));
-      card.querySelector(".more-btn").addEventListener("click", (e)=>{ e.stopPropagation(); openFileMenu(e.currentTarget, f); });
-      // drag-to-reorganize onto the folder tree — tablet/desktop only (the
-      // tree itself, its only drop target, is also scoped to that width)
-      if(isTabletUp()){
-        card.draggable = true;
-        card.addEventListener("dragstart", (e)=>{
-          e.dataTransfer.setData("application/x-ss-file", f.id);
-          e.dataTransfer.effectAllowed = "move";
-        });
-      }
-      grid.appendChild(card);
-    });
+    grid.className = compact ? "file-rows" : "cover-grid";
+    vis.forEach(f=> grid.appendChild(bookCard(f, compact)));
     list.appendChild(grid);
     renderContentHits(list);
   }
@@ -3835,13 +4013,11 @@
     searchQuery = "";
     searchInput.value = "";
     searchClearBtn.classList.add("hidden");
-    searchToggleBtn.classList.toggle("active", searchRow.classList.contains("open"));
     scheduleContentSearch();
   }
   searchInput.addEventListener("input", ()=>{
     searchQuery = searchInput.value;
     searchClearBtn.classList.toggle("hidden", !searchQuery);
-    markSearchActive(searchRow.classList.contains("open"));
     scheduleContentSearch();
     renderAll();
   });
@@ -3849,26 +4025,6 @@
     resetSearch();
     renderAll();
     searchInput.focus();
-  });
-
-  // phones only (see .search-toggle-btn CSS): search collapses into this
-  // button, dropping the input down as an overlay instead of always
-  // spending a full row on it
-  const searchRow = document.querySelector(".search-row");
-  const searchToggleBtn = $("searchToggleBtn");
-  function markSearchActive(rowOpen){
-    searchToggleBtn.classList.toggle("active", rowOpen || !!searchQuery.trim());
-  }
-  searchToggleBtn.addEventListener("click", ()=>{
-    const isOpen = searchRow.classList.toggle("open");
-    markSearchActive(isOpen);
-    if(isOpen) searchInput.focus();
-  });
-  document.addEventListener("click", (e)=>{
-    if(!searchRow.classList.contains("open")) return;
-    if(e.target.closest(".lib-search-bar")) return;
-    searchRow.classList.remove("open");
-    markSearchActive(false);
   });
 
   const sortSelect = $("sortSelect");
@@ -3910,7 +4066,10 @@
   }
 
   function updateDensityButtons(){
-    document.querySelectorAll(".density-btn").forEach(b=> b.classList.toggle("active", b.dataset.density===density));
+    document.querySelectorAll(".density-btn").forEach(b=>{
+      b.classList.toggle("active", b.dataset.density===density);
+      b.setAttribute("aria-pressed", b.dataset.density===density ? "true" : "false");
+    });
   }
   document.querySelectorAll(".density-btn").forEach(b=>{
     b.addEventListener("click", ()=>{
@@ -4435,7 +4594,7 @@
       if(folderPath.some(id=> descIds.has(id))){
         const idx = folderPath.findIndex(id=> descIds.has(id));
         folderPath = folderPath.slice(0, idx);
-        libView = "browse";
+        libView = folderPath.length ? "browse" : "all";
       }
       expandedFolders.delete(folder.id);
       const now = Date.now();
@@ -4924,6 +5083,32 @@
   /* ---------------- upload flow ---------------- */
   const uploadInput = $("fileInput");
   $("uploadBtn").addEventListener("click", ()=> uploadInput.click());
+  // phones: one button for both ways of adding a book
+  $("libFab").addEventListener("click", (e)=>{
+    const anchor = e.currentTarget;
+    e.stopPropagation();
+    closeAllOverlays();
+    showOverlay();
+    const menu = document.createElement("div");
+    menu.className = "menu-pop";
+    menu.setAttribute("role", "menu");
+    menu.innerHTML =
+      '<button class="menu-item" id="fabUpload" role="menuitem"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4"/><path d="M7 8l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>파일 올리기</button>'+
+      '<button class="menu-item" id="fabNew" role="menuitem"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>새 노트 쓰기</button>';
+    document.body.appendChild(menu);
+    placeMenu(menu, anchor);
+    $("fabUpload").addEventListener("click", ()=>{ closeAllOverlays(); uploadInput.click(); });
+    $("fabNew").addEventListener("click", ()=>{ closeAllOverlays(); openEditor(null); });
+  });
+  $("libMenuBtn").addEventListener("click", (e)=>{ e.stopPropagation(); openLibDrawer(); });
+  $("shelfUpBtn").addEventListener("click", ()=>{
+    if(folderPath.length > 1) showShelf("browse", folderPath.slice(0, -1));
+    else showShelf("all");
+  });
+  // turned or resized past the phone width, the panel is beside the shelf again
+  window.addEventListener("resize", ()=>{
+    if(isTabletUp() && $("folderRail").classList.contains("open")){ $("folderRail").classList.remove("open"); syncOverlay(); }
+  });
   uploadInput.addEventListener("change", (e)=>{
     handleFileBatch(Array.from(e.target.files));
     uploadInput.value = "";
@@ -8446,6 +8631,7 @@
     const out = [];
     if(imgZoomEl) out.push(closeImageZoom);
     if($("modalLayer").firstChild || document.querySelector(".menu-pop")) out.push(closeAllOverlays);
+    if(libDrawerOpen()) out.push(closeLibDrawer);
     if(settingsPop.classList.contains("show")) out.push(closeSettings);
     if(penMode) out.push(()=> setPenMode(false));
     if(drawer.classList.contains("show") && !isTabletUp()) out.push(closeDrawer);
