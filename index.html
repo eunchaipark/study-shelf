@@ -311,16 +311,28 @@
   .lib-h{margin:0; font-size:19px; font-weight:750; letter-spacing:-.03em; color:var(--text-900); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .resume-sec{margin-bottom:34px;}
   .resume-sec .lib-h{margin-bottom:14px;}
-  /* one row, side by side. A later card must not sit under an earlier one:
-     that painted the next book's title on this card, while the click still
-     opened whichever book owned that spot. */
-  .resume-row{display:flex; flex-wrap:nowrap; gap:16px; overflow:hidden; padding:2px; margin:-2px;}
+  /* one row, side by side. Extra cards scroll sideways instead of wrapping
+     underneath, which used to paint the next title on this card. */
+  .resume-row{
+    display:flex; flex-wrap:nowrap; gap:16px; overflow-x:auto; overflow-y:hidden;
+    padding:2px; margin:-2px; scrollbar-width:none; scroll-snap-type:x proximity;
+  }
+  .resume-row::-webkit-scrollbar{display:none;}
+  @media (hover:hover) and (pointer:fine){
+    .resume-row{cursor:grab;}
+    .resume-row.dragging{cursor:grabbing; user-select:none;}
+  }
   .resume-card{
     display:flex; align-items:center; gap:16px; flex:1 0 280px; min-width:0; padding:16px; text-align:left;
+    scroll-snap-align:start;
     background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow-sm);
     color:inherit; cursor:pointer; transition:border-color .15s var(--ease), transform .15s var(--ease), box-shadow .15s var(--ease);
   }
-  @media (hover:hover) and (pointer:fine){ .resume-card:hover{border-color:var(--line-strong); box-shadow:var(--shadow-md); transform:translateY(-1px);} }
+  @media (hover:hover) and (pointer:fine){
+    .resume-card:hover{border-color:var(--line-strong); box-shadow:var(--shadow-md); transform:translateY(-1px);}
+    .resume-row .resume-card{cursor:grab;}
+    .resume-row.dragging .resume-card{cursor:grabbing;}
+  }
   .resume-card .book-cover{width:60px; height:80px; flex:0 0 auto;}
   .resume-info{flex:1; min-width:0; display:flex; flex-direction:column; gap:6px;}
   .resume-title{font-size:15px; font-weight:650; line-height:1.35; color:var(--text-900); word-break:keep-all; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;}
@@ -1256,6 +1268,25 @@
     .read-inner{padding-top:22px;}
     .chapternav{padding-top:6px; padding-bottom:calc(6px + env(safe-area-inset-bottom));}
     .navbtn{padding-top:7px; padding-bottom:7px;}
+  }
+
+  /* Installed desktop app: Windows draws minimize / maximize / close on top
+     of the page. titlebar-area-* is the strip they leave free. The bar stays
+     full width so its background still sits under those buttons. */
+  @media (display-mode: window-controls-overlay){
+    .lib-topbar, .topbar{
+      padding-left:calc(20px + env(titlebar-area-x, 0px));
+      padding-right:calc(12px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+      -webkit-app-region:drag;
+      app-region:drag;
+    }
+    .topbar{padding-left:calc(8px + env(titlebar-area-x, 0px));}
+    .lib-topbar :is(button, input, select, a, .lib-search, .lib-account),
+    .topbar :is(button, input, select, a, .title){
+      -webkit-app-region:no-drag;
+      app-region:no-drag;
+    }
+    .img-zoom-close{right:calc(8px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));}
   }
 </style>
 </head>
@@ -3650,7 +3681,49 @@
 
   /* ---------------- 이어 읽기 ----------------
      The books being read, most recent first, at the top of 전체: one row
-     of them on a wide screen, a row to swipe through on a phone. */
+     of them on a wide screen, a row to swipe through on a phone. A mouse
+     drags the same row; a touch already scrolls it, and treating that as a
+     drag would eat the tap that opens the book. */
+  (function bindResumeDrag(){
+    const row = $("resumeRow");
+    let pid = null, dragging = false, startX = 0, startLeft = 0;
+    row.addEventListener("pointerdown", (e)=>{
+      if(e.pointerType !== "mouse" || e.button !== 0) return;
+      if(row.scrollWidth <= row.clientWidth + 1) return;
+      pid = e.pointerId;
+      dragging = false;
+      startX = e.clientX;
+      startLeft = row.scrollLeft;
+    });
+    row.addEventListener("pointermove", (e)=>{
+      if(e.pointerId !== pid) return;
+      const dx = e.clientX - startX;
+      if(!dragging){
+        if(Math.abs(dx) < 6) return;
+        dragging = true;
+        row.classList.add("dragging");
+        try{ row.setPointerCapture(e.pointerId); }catch(err){}
+      }
+      row.scrollLeft = startLeft - dx;
+      e.preventDefault();
+    });
+    function end(e){
+      if(e.pointerId !== pid) return;
+      const was = dragging;
+      pid = null;
+      dragging = false;
+      row.classList.remove("dragging");
+      if(!was) return;
+      const stopClick = (ev)=>{
+        ev.preventDefault();
+        ev.stopPropagation();
+        row.removeEventListener("click", stopClick, true);
+      };
+      row.addEventListener("click", stopClick, true);
+    }
+    row.addEventListener("pointerup", end);
+    row.addEventListener("pointercancel", end);
+  })();
   function renderResume(){
     const sec = $("resumeSec"), row = $("resumeRow");
     const list = (libView === "all" && !searchQuery.trim())
