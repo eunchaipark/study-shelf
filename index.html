@@ -311,10 +311,12 @@
   .lib-h{margin:0; font-size:19px; font-weight:750; letter-spacing:-.03em; color:var(--text-900); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .resume-sec{margin-bottom:34px;}
   .resume-sec .lib-h{margin-bottom:14px;}
-  /* one row of them, however many fit; the rest wait their turn */
-  .resume-row{display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); grid-template-rows:auto; grid-auto-rows:0; column-gap:16px; row-gap:0; overflow:hidden; padding:2px; margin:-2px;}
+  /* one row, side by side. A later card must not sit under an earlier one:
+     that painted the next book's title on this card, while the click still
+     opened whichever book owned that spot. */
+  .resume-row{display:flex; flex-wrap:nowrap; gap:16px; overflow:hidden; padding:2px; margin:-2px;}
   .resume-card{
-    display:flex; align-items:center; gap:16px; min-width:0; padding:16px; text-align:left;
+    display:flex; align-items:center; gap:16px; flex:1 0 280px; min-width:0; padding:16px; text-align:left;
     background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow-sm);
     color:inherit; cursor:pointer; transition:border-color .15s var(--ease), transform .15s var(--ease), box-shadow .15s var(--ease);
   }
