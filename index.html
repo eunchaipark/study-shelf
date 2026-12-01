@@ -3724,12 +3724,20 @@
     row.addEventListener("pointerup", end);
     row.addEventListener("pointercancel", end);
   })();
+  // Rebuilding the row on every shelf paint threw away a drag in progress
+  // and the place it had been scrolled to. The same books, with the same
+  // progress, keep the nodes they already have.
+  let resumeSig = "";
   function renderResume(){
     const sec = $("resumeSec"), row = $("resumeRow");
     const list = (libView === "all" && !searchQuery.trim())
       ? files.filter(isReading).sort((a, b)=> (b.updatedTs || 0) - (a.updatedTs || 0)).slice(0, 6)
       : [];
     sec.classList.toggle("hidden", !list.length);
+    const sig = list.map(f=> f.id + "\t" + (f.title||"") + "\t" + (f.updatedTs||0) + "\t" + bookPct(f) + "\t" + (f.chapterCount||0) + "\t" + ((f.progress && f.progress.chapterIdx) || 0)).join("\n");
+    if(sig === resumeSig) return;
+    resumeSig = sig;
+    const keep = row.scrollLeft;
     row.innerHTML = "";
     list.forEach(f=>{
       const pct = Math.round(bookPct(f) * 100);
@@ -3746,6 +3754,7 @@
       b.addEventListener("click", ()=> openBook(f.id));
       row.appendChild(b);
     });
+    if(keep) row.scrollLeft = keep;
   }
 
   // what the list below is, how many, and the way back out of a folder
