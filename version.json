@@ -1,0 +1,8 @@
+{
+  "web": "79",
+  "android": {
+    "versionCode": 2,
+    "versionName": "2",
+    "url": "downloads/study-shelf.apk"
+  }
+}

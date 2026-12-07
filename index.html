@@ -307,7 +307,21 @@
 
   /* ---- the shelf ---- */
   .lib-main{flex:1; min-width:0; overflow-y:auto; padding:26px 34px 100px;}
+  .app-update{
+    display:flex; align-items:flex-start; justify-content:space-between; gap:12px 16px;
+    margin:0 0 18px; padding:12px 14px; border:1px solid var(--line); border-radius:12px;
+    background:var(--accent-wash); color:var(--text-700);
+  }
+  .app-update p{margin:0; flex:1 1 180px; min-width:0; font-size:13.5px; line-height:1.5; font-weight:650;}
+  .app-update-actions{display:flex; flex-wrap:wrap; gap:6px; flex:0 0 auto;}
+  .app-update .btn{height:36px; padding:0 12px; text-decoration:none;}
+  @media (max-width:719px){
+    .app-update{flex-direction:column;}
+    .app-update-actions{width:100%;}
+    .app-update .btn{flex:1; justify-content:center;}
+  }
   .lib-main > *{max-width:1120px; margin-left:auto; margin-right:auto;}
+  .lib-main > .app-update{margin-bottom:18px;}
   .lib-h{margin:0; font-size:19px; font-weight:750; letter-spacing:-.03em; color:var(--text-900); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .resume-sec{margin-bottom:34px;}
   .resume-sec .lib-h{margin-bottom:14px;}
@@ -496,11 +510,14 @@
     .lib-h{font-size:17px;}
     .resume-sec{margin-bottom:26px;}
     .resume-sec .lib-h{margin-bottom:12px;}
-    .resume-row{display:flex; gap:12px; overflow-x:auto; scroll-snap-type:x mandatory; margin:0 -16px; padding:2px 16px 8px; scrollbar-width:none;}
+    /* The row reaches the screen edges so the next card can slide in, but
+       the snap position stays with the heading. Without scroll-padding the
+       mandatory snap scrolled the inset away and the card sat on the bezel. */
+    .resume-row{display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x mandatory; margin:0 -16px; padding:2px 20px 8px 16px; scroll-padding-inline:16px; scrollbar-width:none;}
     .resume-row::-webkit-scrollbar{display:none;}
-    .resume-card{flex:0 0 min(296px, 82vw); scroll-snap-align:start; padding:14px; gap:14px;}
-    .resume-card .book-cover{width:52px; height:70px;}
-    .resume-title{font-size:14.5px;}
+    .resume-card{flex:0 0 min(232px, 68vw); scroll-snap-align:start; padding:12px; gap:12px;}
+    .resume-card .book-cover{width:44px; height:60px;}
+    .resume-title{font-size:14px;}
     .shelf-head{margin-bottom:14px; gap:6px;}
     .sort-select{border-color:transparent; background-color:transparent; padding:0 28px 0 8px; font-size:13px; background-position:right 6px center;}
     .density-toggle{background:transparent; padding:0;}
@@ -567,7 +584,7 @@
     box-shadow:var(--shadow-lg);
   }
   .menu-item{
-    display:flex; align-items:center; gap:10px; width:100%; text-align:left;
+    display:flex; align-items:center; gap:10px; width:100%; text-align:left; text-decoration:none;
     background:transparent; border:none; color:var(--text-700); padding:10px 12px; border-radius:var(--r-sm); font-size:13.5px;
     transition:background-color .12s var(--ease);
   }
@@ -1084,7 +1101,6 @@
     .ink-act{padding:0 7px;}
     .ink-act.done span{display:none;}
   }
-  .ink-row{display:flex; align-items:center; gap:9px; margin-bottom:18px; flex-wrap:wrap;}
   .ink-swatch{width:30px; height:30px; border-radius:50%; border:2px solid transparent; background:var(--sw); position:relative; flex:0 0 auto; padding:0;}
   .ink-swatch.active{box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--text-700);}
   .ink-swatch.ink-eraser{background:var(--bg-sunken); color:var(--text-500); display:flex; align-items:center; justify-content:center; border-color:var(--line-strong);}
@@ -1102,13 +1118,8 @@
   .seg-btn.serif{font-family:var(--read-font-serif);}
   .seg-btn.maru{font-family:var(--read-font-serif);}
   .seg-btn.sans{font-family:var(--sans-font);}
-  .ink-size-row{display:flex; gap:8px; margin-bottom:18px;}
   .ink-size-btn{flex:1; height:34px; border-radius:var(--r-sm); border:1px solid var(--line-strong); background:var(--surface); color:var(--text-500); font-size:14px; display:flex; align-items:center; justify-content:center; transition:all .15s var(--ease);}
   .ink-size-btn .dot{border-radius:50%; background:currentColor;}
-  .ink-actions-row{display:flex; gap:8px;}
-  .ink-actions-row .btn{flex:1; justify-content:center; padding:9px 10px; font-size:12.5px;}
-  .ink-actions-row .btn .icon{width:15px; height:15px;}
-  .ink-actions-row .btn:disabled{opacity:.4; pointer-events:none;}
   .ink-size-btn.active{border-color:var(--accent-400); color:var(--accent-500); background:var(--accent-wash);}
 
 
@@ -1196,7 +1207,6 @@
        the page, while an inset line simply has nothing to draw at 0px */
     .drawer, .drawer.show{border-right:none; box-shadow:inset -1px 0 0 var(--line);}
     .pop{width:288px; padding:22px;}
-    .ink-row{gap:12px;}
     .ink-fly .ink-swatch{width:36px; height:36px;}
     .ink-fly .ink-swatch.ink-highlighter{width:44px; height:26px;}
     .ink-fly .ink-size-btn{height:38px; width:46px;}
@@ -1205,6 +1215,13 @@
   }
   @media (min-width:960px){
     .lib-main{padding:28px 40px 100px;}
+  }
+  /* A tablet column is too narrow for a card that grows to fill it, and a
+     phone turned sideways is wide enough to miss the phone sizes above. */
+  @media (min-width:720px) and (max-width:1024px){
+    .resume-card{flex:0 0 248px; padding:13px; gap:12px;}
+    .resume-card .book-cover{width:46px; height:62px;}
+    .resume-row{scroll-padding-inline:2px;}
   }
 
   /* ============ phone chrome ============
@@ -1336,6 +1353,14 @@
         </div>
       </nav>
       <div class="lib-main" id="libMain">
+        <div class="app-update hidden" id="appUpdate" role="status">
+          <p id="appUpdateText"></p>
+          <div class="app-update-actions">
+            <button type="button" class="btn btn-primary" id="appUpdateApply">업데이트</button>
+            <a class="btn btn-ghost hidden" id="appUpdateApk" href="./downloads/study-shelf.apk" download="study-shelf.apk">설치 파일</a>
+            <button type="button" class="btn btn-ghost" id="appUpdateLater">나중에</button>
+          </div>
+        </div>
         <section class="resume-sec hidden" id="resumeSec" aria-labelledby="resumeTitle">
           <h2 class="lib-h" id="resumeTitle">이어 읽기</h2>
           <div class="resume-row" id="resumeRow"></div>
@@ -3424,15 +3449,28 @@
     renderAll();
     $("libMain").scrollTop = 0;
   }
+  // Typing a search repaints the shelf on every key. The folder list itself
+  // only changes when the books, the folders, or which row is selected
+  // changes, so those keystrokes keep the list that is already on screen.
+  let railSig = "";
   function renderFolderRail(){
     invalidateFolderCounts();
     invalidateVisible();
     const rail = $("railDynamic");
-    rail.innerHTML = "";
     const searching = !!searchQuery.trim();
+    let reading = 0, done = 0, looseCount = 0;
+    for(const f of files){
+      if(isDone(f)) done++;
+      else if(isReading(f)) reading++;
+      if(!f.folderId) looseCount++;
+    }
+    const sig = (searching ? "1" : "0") + "\n" + libView + "\n" + folderPath.join("/") + "\n" +
+      files.length + "\t" + reading + "\t" + done + "\t" + looseCount + "\n" +
+      folders.map(fo => fo.id + "\t" + (fo.name || "") + "\t" + (fo.parentId || "") + "\t" + (expandedFolders.has(fo.id) ? "1" : "0")).join("\n");
+    if(sig === railSig){ paintRailSync(); return; }
+    railSig = sig;
+    rail.innerHTML = "";
     const on = (v)=> !searching && libView === v;
-    let reading = 0, done = 0;
-    files.forEach(f=>{ if(isDone(f)) done++; else if(isReading(f)) reading++; });
 
     const shelf = document.createElement("div");
     shelf.className = "rail-sec";
@@ -3449,7 +3487,7 @@
       sec.appendChild(renderFolderTree());
       // with no folders every book is 미분류, and the entry would only be
       // 전체 a second time
-      const loose = railItem("미분류", RAIL_ICONS.loose, files.filter(f=>!f.folderId).length,
+      const loose = railItem("미분류", RAIL_ICONS.loose, looseCount,
         on("uncategorized") || (on("browse") && !folderPath.length), ()=> showShelf("uncategorized"));
       loose.addEventListener("dragover", (e)=>{ e.preventDefault(); loose.classList.add("drag-over"); });
       loose.addEventListener("dragleave", ()=> loose.classList.remove("drag-over"));
@@ -4454,8 +4492,11 @@
     menu.className = "menu-pop";
     menu.innerHTML =
       (appInstalled() ? '' :
-        '<button class="menu-item" id="installAppBtn"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7"/><path d="m9 11 3 3 3-3"/><path d="M10 18.5h4"/></svg>앱으로 설치</button>'+
-        '<div class="menu-divider"></div>')+
+        '<button class="menu-item" id="installAppBtn"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7"/><path d="m9 11 3 3 3-3"/><path d="M10 18.5h4"/></svg>앱으로 설치</button>')+
+      '<button class="menu-item" id="checkUpdateBtn"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>업데이트 확인</button>'+
+      (showApkDownload() ?
+        '<a class="menu-item" id="downloadApkBtn" href="./downloads/study-shelf.apk" download="study-shelf.apk"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M5 19h14"/></svg>' + (inAndroidApp() ? '설치 파일로 업데이트' : '설치 파일 받기') + '</a>' : '')+
+      '<div class="menu-divider"></div>'+
       '<button class="menu-item" id="uiThemeMenuBtn"></button>'+
       '<div class="menu-divider"></div>'+
       '<button class="menu-item" id="backupBtn"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>전체 백업 저장</button>'+
@@ -4477,6 +4518,8 @@
       paintThemeItem();
     });
     if($("installAppBtn")) $("installAppBtn").addEventListener("click", ()=>{ closeAllOverlays(); installApp(); });
+    $("checkUpdateBtn").addEventListener("click", ()=>{ closeAllOverlays(); checkForUpdate(); });
+    if($("downloadApkBtn")) $("downloadApkBtn").addEventListener("click", ()=>{ setTimeout(closeAllOverlays, 0); });
     $("hlIndexBtn").addEventListener("click", ()=>{ closeAllOverlays(); openHighlightIndex(); });
     $("backupBtn").addEventListener("click", ()=>{ closeAllOverlays(); exportBackup(); });
     $("restoreBtn").addEventListener("click", ()=>{ closeAllOverlays(); $("restoreInput").click(); });
@@ -7303,7 +7346,7 @@
   let wasTabletUp = isTabletUp();
   window.addEventListener("resize", ()=>{
     const now = isTabletUp();
-    if(now !== wasTabletUp){ wasTabletUp = now; syncOverlay(); }
+    if(now !== wasTabletUp){ wasTabletUp = now; syncOverlay(); renderFileList(); }
   });
   // Whether a book opens with the contents panel showing. It used to open
   // at every tablet width, and on an iPad held upright it took 300 of about
@@ -8870,11 +8913,154 @@
       // (a Mac's Dock web app, made from Safari, keeps its own storage too)
       '<p class="modal-hint">' + (ios || macSafari
         ?"설치하면 아이콘으로 바로 열리고, 인터넷이 없어도 읽을 수 있어요. 다만 설치한 앱은 " + (iosOther ? "브라우저" : "Safari") + "와 저장 공간을 따로 써서 처음엔 서재가 비어 있어요. 앱에서 오른쪽 위 <b>G</b>로 한 번 더 로그인하면 책이 내려와요. 로그인하지 않고 " + (iosOther ? "브라우저" : "Safari") + "에만 넣은 책은 옮겨지지 않아요."
-        : "설치하면 아이콘으로 바로 열리고, 인터넷이 없어도 읽을 수 있어요. 로그인과 동기화도 그대로예요. 새 버전은 저절로 받아져요.") + '</p>'+
-      '<div class="modal-actions"><button class="btn btn-primary" id="closeInstallHelp">알겠어요</button></div>';
+        : "설치하면 아이콘으로 바로 열리고, 인터넷이 없어도 읽을 수 있어요. 로그인과 동기화도 그대로예요. 새 버전이 있으면 설정에서 <b>업데이트 확인</b>을 누르세요. 앱을 지우지 않고 최신본으로 바뀝니다." +
+          (android ? " 휴대폰은 <b>설치 파일 받기</b>로 한 번 깔아 두면, 다음 파일은 그 앱 위에 업데이트돼요." : "")) + '</p>'+
+      '<div class="modal-actions">'+
+        (android ? '<a class="btn btn-ghost" id="installApkBtn" href="./downloads/study-shelf.apk" download="study-shelf.apk">설치 파일 받기</a>' : '')+
+        '<button class="btn btn-primary" id="closeInstallHelp">알겠어요</button></div>';
     $("modalLayer").appendChild(modal);
     $("closeInstallHelp").addEventListener("click", closeAllOverlays);
   }
+
+  /* ---------------- version check ------------------------------------------
+     The installed app, on a phone or on this computer, is this page. A new
+     deploy is a new web version: the shelf says so, and 업데이트 reloads
+     into it without uninstalling. The Android package is a separate file.
+     A newer file installs on top of the same app (same signature, higher
+     version) and leaves the books where they are. version.json "web",
+     SW_VERSION and the cache names in sw.js move together. */
+  const APP_VERSION = "79";
+  const SW_VERSION = "79";
+  const ANDROID_PACKAGE = "io.github.eunchaipark.studyshelf";
+  // The package installed before the address carried a version number.
+  const ANDROID_BASELINE_CODE = 2;
+  let remoteVersion = null;
+  let workerUpdateReady = false;
+  let lastUpdateCheck = 0;
+
+  function rememberAndroidShell(){
+    const ref = document.referrer || "";
+    const fromRef = ref.startsWith("android-app://") ? ref.slice("android-app://".length).split(/[/#]/)[0] : "";
+    if(fromRef){
+      try{ localStorage.setItem("shell.android.pkg", fromRef); }catch(e){}
+    }
+    let code = "";
+    try{ code = new URLSearchParams(location.search).get("shell") || ""; }catch(e){}
+    if(!/^\d+$/.test(code)) return;
+    try{ localStorage.setItem("shell.android.code", code); }catch(e){}
+    try{
+      const u = new URL(location.href);
+      u.searchParams.delete("shell");
+      history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+    }catch(e){}
+  }
+  function androidDevice(){
+    return /Android/i.test(navigator.userAgent || "");
+  }
+  function showApkDownload(){
+    if(!androidDevice()) return false;
+    if(!inAndroidApp()) return true;
+    return apkIsBehind();
+  }
+  function inAndroidApp(){
+    let pkg = "";
+    try{ pkg = localStorage.getItem("shell.android.pkg") || ""; }catch(e){}
+    return pkg === ANDROID_PACKAGE || (document.referrer || "").indexOf("android-app://" + ANDROID_PACKAGE) === 0;
+  }
+  function installedAndroidCode(){
+    try{
+      const s = localStorage.getItem("shell.android.code");
+      if(/^\d+$/.test(s || "")) return Number(s);
+    }catch(e){}
+    return inAndroidApp() ? ANDROID_BASELINE_CODE : 0;
+  }
+  function webIsBehind(){
+    if(workerUpdateReady) return true;
+    return !!(remoteVersion && Number(remoteVersion.web) > Number(APP_VERSION));
+  }
+  function apkIsBehind(){
+    if(!inAndroidApp() || !remoteVersion || !remoteVersion.android) return false;
+    const code = Number(remoteVersion.android.versionCode);
+    return Number.isFinite(code) && code > installedAndroidCode();
+  }
+  function apkHref(){
+    const u = remoteVersion && remoteVersion.android && remoteVersion.android.url;
+    if(typeof u === "string" && /^downloads\/[\w.-]+\.apk$/.test(u)) return "./" + u;
+    return "./downloads/study-shelf.apk";
+  }
+  function offerToken(){
+    const web = remoteVersion && remoteVersion.web || "";
+    const apk = remoteVersion && remoteVersion.android ? remoteVersion.android.versionCode : "";
+    return web + ":" + apk + ":" + (workerUpdateReady ? "1" : "0");
+  }
+  function paintUpdateBanner(force){
+    const el = $("appUpdate");
+    if(!el) return;
+    const web = webIsBehind();
+    const apk = apkIsBehind();
+    if(!web && !apk){ el.classList.add("hidden"); return; }
+    let dismissed = false;
+    try{ dismissed = localStorage.getItem("update.dismissed") === offerToken(); }catch(e){}
+    if(!force && dismissed){ el.classList.add("hidden"); return; }
+    $("appUpdateText").textContent = web && apk
+      ? "새 버전이 있어요. 업데이트는 앱을 지우지 않고 최신 화면으로 바꾸고, 설치 파일은 그 앱 위에 다시 깔 수 있어요."
+      : web
+        ? "새 버전이 있어요. 앱을 지우지 않고 최신본으로 바꿀 수 있어요."
+        : "새 설치 파일이 있어요. 앱을 지우지 말고 파일을 열면 지금 앱 위에 업데이트돼요.";
+    $("appUpdateApply").classList.toggle("hidden", !web);
+    const apkLink = $("appUpdateApk");
+    apkLink.href = apkHref();
+    apkLink.classList.toggle("hidden", !apk);
+    el.classList.remove("hidden");
+    if(force) el.scrollIntoView({block:"nearest"});
+  }
+  function dismissUpdate(){
+    try{ localStorage.setItem("update.dismissed", offerToken()); }catch(e){}
+    const el = $("appUpdate");
+    if(el) el.classList.add("hidden");
+  }
+  async function applyWebUpdate(){
+    try{ await saveProgress(); }catch(e){}
+    try{
+      const reg = await navigator.serviceWorker.getRegistration();
+      if(reg) await reg.update();
+    }catch(e){}
+    location.reload();
+  }
+  async function fetchRemoteVersion(){
+    const res = await fetch("./version.json", { cache: "no-store" });
+    if(!res.ok) throw new Error(String(res.status));
+    const data = await res.json();
+    if(!data || typeof data.web !== "string") throw new Error("bad version");
+    return data;
+  }
+  async function checkForUpdate(opts){
+    const quiet = !!(opts && opts.quiet);
+    if(quiet && Date.now() - lastUpdateCheck < 30 * 60 * 1000) return;
+    if(quiet && navigator.onLine === false) return;
+    try{
+      remoteVersion = await fetchRemoteVersion();
+    }catch(e){
+      if(quiet) lastUpdateCheck = Date.now();
+      if(!quiet) toast("인터넷에 연결되면 최신 버전인지 확인할 수 있어요.");
+      return;
+    }
+    lastUpdateCheck = Date.now();
+    if(!webIsBehind() && !apkIsBehind()){
+      const el = $("appUpdate");
+      if(el) el.classList.add("hidden");
+      if(!quiet) toast("이미 최신 버전이에요. 앱을 지웠다 다시 깔 필요는 없어요.");
+      return;
+    }
+    paintUpdateBanner(!quiet);
+  }
+  rememberAndroidShell();
+  $("appUpdateApply").addEventListener("click", applyWebUpdate);
+  $("appUpdateLater").addEventListener("click", dismissUpdate);
+  setTimeout(()=> checkForUpdate({quiet:true}), 1500);
+  document.addEventListener("visibilitychange", ()=>{
+    if(document.visibilityState === "visible") checkForUpdate({quiet:true});
+  });
 
   /* ---------------- PWA: service worker registration ---------------- */
   // GitHub Pages serves sw.js with Cache-Control: max-age=600, so a plain
@@ -8883,7 +9069,6 @@
   // query string on every deploy (alongside the cache names in sw.js) forces
   // a genuine network fetch every time, since the browser has never cached
   // that exact URL before.
-  const SW_VERSION = "74";
   if("serviceWorker" in navigator){
     // Only offer when an *update* replaces an already-controlling worker.
     // sw.js calls clients.claim(), so controller becomes non-null right
@@ -8899,14 +9084,11 @@
           installing.addEventListener("statechange", ()=>{
             if(installing.state !== "activated" || !hadControllerBeforeRegister || offered) return;
             offered = true;
-            // This used to reload on the spot. Installing takes a few seconds
-            // on a phone, so it landed a few seconds after launch — by which
-            // time you are usually inside a book — and since the app always
-            // starts at the shelf, an update read as being thrown out of
-            // whatever you were doing. The new worker has already claimed
-            // the page, so the next launch picks it up regardless; there is
-            // nothing to gain by taking the page away now.
-            toast("새 버전이 준비됐어요", "새로고침", ()=> location.reload());
+            // Applying it on the spot used to land mid-chapter, and the app
+            // always comes back to the shelf. The shelf keeps the offer up
+            // until it is applied.
+            workerUpdateReady = true;
+            paintUpdateBanner(false);
           });
         });
       }).catch(()=>{});
