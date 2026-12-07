@@ -1249,20 +1249,34 @@
     .lib-topbar{flex-wrap:nowrap;}
     .lib-search{flex-basis:140px;}
   }
-  /* The shelf column can fold away. The same folder button that opens it on
-     a phone sits at the left of the bar here and closes it again. min-width
-     0 lets the basis actually reach 0; without it the column refuses to
-     shrink below its labels. */
+  /* The shelf column can fold away. On a wide screen the folder button leaves
+     the top bar — it read as part of the title — and sits small at the
+     bottom-left, where it stays put when the column closes. min-width 0
+     lets the basis actually reach 0; without it the column refuses to
+     shrink below its labels. The extra bottom padding keeps 설정 clear of
+     the button. */
   @media (min-width:720px){
-    .lib-menu-btn{display:flex; order:-1;}
-    #libraryScreen:not(.rail-collapsed) .lib-menu-btn{background:var(--bg-sunken); color:var(--accent-500);}
+    .lib-menu-btn{
+      display:flex; position:fixed; z-index:30;
+      left:calc(14px + env(safe-area-inset-left));
+      bottom:calc(14px + env(safe-area-inset-bottom));
+      width:32px; height:32px; border-radius:8px;
+      background:var(--surface); color:var(--text-500);
+      border:1px solid var(--line); box-shadow:var(--shadow-sm);
+    }
+    .lib-menu-btn .icon{width:16px; height:16px;}
+    #libraryScreen:not(.rail-collapsed) .lib-menu-btn{color:var(--accent-500);}
     .folder-rail{
       min-width:0;
+      padding-bottom:calc(56px + env(safe-area-inset-bottom));
       transition:flex-basis .32s var(--ease), padding .32s var(--ease), border-color .32s var(--ease);
     }
     #libraryScreen.rail-collapsed .folder-rail{
       flex-basis:0; padding-left:0; padding-right:0; border-right-width:0; overflow:hidden;
     }
+  }
+  @media (min-width:720px) and (hover:hover) and (pointer:fine){
+    .lib-menu-btn:hover{background:var(--bg-sunken); color:var(--text-900);}
   }
   /* A finger on a tablet. The phone sizes above already cover the narrow
      layout; these cover the wide one when the pointer is a finger. */
@@ -1272,6 +1286,9 @@
     .density-btn{width:38px; height:38px;}
     .tree-kebab-btn{width:36px; height:36px;}
     .file-card .more-btn{width:36px; height:36px;}
+    .lib-menu-btn{width:40px; height:40px;}
+    .lib-menu-btn .icon{width:18px; height:18px;}
+    .folder-rail{padding-bottom:calc(68px + env(safe-area-inset-bottom));}
   }
 
   /* ============ phone chrome ============
@@ -9065,8 +9082,8 @@
      A newer file installs on top of the same app (same signature, higher
      version) and leaves the books where they are. version.json "web",
      SW_VERSION and the cache names in sw.js move together. */
-  const APP_VERSION = "81";
-  const SW_VERSION = "81";
+  const APP_VERSION = "82";
+  const SW_VERSION = "82";
   const ANDROID_PACKAGE = "io.github.eunchaipark.studyshelf";
   // The package installed before the address carried a version number.
   const ANDROID_BASELINE_CODE = 2;
