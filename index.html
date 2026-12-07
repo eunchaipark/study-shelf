@@ -1832,7 +1832,7 @@
 
   /* ---------------- library state ---------------- */
   let folders = [];   // [{id, name, parentId}]  parentId=null -> root-level folder
-  let files = [];     // [{id, name, title, folderId, chapterCount, createdTs, updatedTs, progress:{chapterIdx,fontSize,theme}}]
+  let files = [];     // [{id, name, title, folderId, chapterCount, createdTs, updatedTs, progress:{chapterIdx,fontSize,fontByScreen,theme}}]
   let libView = "all";    // 'all' | 'reading' | 'done' | 'uncategorized' | 'browse' (inside a folder)
   let folderPath = [];    // folder id trail for the drill-down view; [] = library root
   let expandedFolders = new Set(); // tablet/desktop tree view: which folder ids are expanded
@@ -1841,8 +1841,9 @@
   let density = "comfortable"; // 'comfortable' | 'compact'
   let customBg = "#faf9f6";   // reader "직접" theme colors — global, shared across books
   let customText = "#1d1e21";
-  let readLine = 1.85;        // line height and typeface are a reading habit,
-  let readFamily = "sans";    // not something to re-pick per book
+  let readLine = 1.85;        // the spacing last chosen
+  let readLineByScreen = {};  // phone / tablet / desk each keep their own once set
+  let readFamily = "sans";    // typeface is a reading habit, shared across books and screens
   // what each typeface choice sets the text in. A version that doesn't know
   // a choice falls back to its own default and leaves the synced setting alone.
   const READ_FAMILIES = {
@@ -1926,6 +1927,7 @@
     customBg = prefs.customBg || "#faf9f6";
     customText = prefs.customText || "#1d1e21";
     readLine = Number(prefs.readLine) || 1.85;
+    readLineByScreen = lineMap(prefs.readLineByScreen);
     readFamily = famOf(prefs) || "sans";
     // never chosen: take the system's word for it
     turnMotion = ["off","normal","slow"].includes(prefs.turnMotion) ? prefs.turnMotion
@@ -1936,7 +1938,7 @@
   async function persistPrefs(){
     prefsUpdatedTs = Date.now();
     prefsMarked = true;
-    await S.setJSON("app:prefs", {sortMode, density, customBg, customText, readLine, readFamily, famV: FAM_V, turnMotion, updatedTs: prefsUpdatedTs});
+    await S.setJSON("app:prefs", {sortMode, density, customBg, customText, readLine, readLineByScreen, readFamily, famV: FAM_V, turnMotion, updatedTs: prefsUpdatedTs});
     scheduleSync();
   }
 
@@ -1947,7 +1949,7 @@
      all scoped under users/{uid}/:
        library/main     -> { folders, files, updatedAt }
        library/deleted  -> { ids: {fileId: {ts}}, folders: {folderId: {ts}} }
-       prefs/main       -> { sortMode, density, customBg, customText, readLine, readFamily, famV, turnMotion, updatedTs }
+       prefs/main       -> { sortMode, density, customBg, customText, readLine, readLineByScreen, readFamily, famV, turnMotion, updatedTs }
        content/{fileId} -> chunked string: the markdown body
        assets/{fileId}  -> chunked string: JSON map of filename -> data URL
        ink/{fileId}_{chapterIdx} -> chunked string: JSON stroke list
@@ -2853,7 +2855,22 @@
         // on that orphan was silently dropped.
         let rec;
         if(l && c){
-          if((c.updatedTs||0) > (l.updatedTs||0)) Object.assign(l, c);
+          const lProg = l.progress;
+          const cloudFonts = fontMap(c.progress);
+          const cloudNewer = (c.updatedTs||0) > (l.updatedTs||0);
+          if(cloudNewer) Object.assign(l, c);
+          // A newer reading position must not wipe the other screen's type
+          // size. Each side keeps the sizes the other never set. The union
+          // has to move past the cloud's clock, or the comparison below sees
+          // the cloud's own copy and never sends the size it was missing.
+          const fonts = mergeFontMaps(lProg, c.progress, cloudNewer);
+          if(Object.keys(fonts).length){
+            const base = (l.progress && typeof l.progress === "object") ? l.progress : {};
+            l.progress = Object.assign({}, base, { fontByScreen: fonts });
+          }
+          if(stableStr(fontMap(l.progress)) !== stableStr(cloudFonts) && (l.updatedTs||0) <= (c.updatedTs||0)){
+            l.updatedTs = (c.updatedTs||0) + 1;
+          }
           // which chapters hold marks *here* is this device's to say; the
           // pulls below add to it as marks arrive
           if(lInkCh === undefined) delete l.inkChapters; else l.inkChapters = lInkCh;
@@ -3180,17 +3197,24 @@
         customBg = cloudPrefs.customBg || customBg;
         customText = cloudPrefs.customText || customText;
         readLine = Number(cloudPrefs.readLine) || readLine;
+        const mergedLines = mergeKeyed(readLineByScreen, lineMap(cloudPrefs.readLineByScreen), true);
+        const linesChanged = stableStr(mergedLines) !== stableStr(lineMap(cloudPrefs.readLineByScreen));
+        readLineByScreen = mergedLines;
         const fam = famOf(cloudPrefs);
         if(fam) readFamily = fam;
         if(["off","normal","slow"].includes(cloudPrefs.turnMotion)) turnMotion = cloudPrefs.turnMotion;
-        prefsUpdatedTs = cloudPrefs.updatedTs;
+        // a spacing this screen had and the cloud never set still has to go
+        // up, or the next newer save from the other screen drops it
+        prefsUpdatedTs = linesChanged ? (cloudPrefs.updatedTs||0) + 1 : cloudPrefs.updatedTs;
         prefsMarked = true;
-        await S.setJSON("app:prefs", {sortMode, density, customBg, customText, readLine, readFamily, famV: FAM_V, turnMotion, updatedTs: prefsUpdatedTs});
+        const prefsDoc = {sortMode, density, customBg, customText, readLine, readLineByScreen, readFamily, famV: FAM_V, turnMotion, updatedTs: prefsUpdatedTs};
+        await S.setJSON("app:prefs", prefsDoc);
+        if(linesChanged) await setDoc(prefsRef, prefsDoc);
         sortSelect.value = sortMode;
         updateDensityButtons();
         applyReadStyle();
       } else if(!cloudPrefs || (cloudPrefs.updatedTs||0) < prefsUpdatedTs){
-        await setDoc(prefsRef, {sortMode, density, customBg, customText, readLine, readFamily, famV: FAM_V, turnMotion, updatedTs: prefsUpdatedTs});
+        await setDoc(prefsRef, {sortMode, density, customBg, customText, readLine, readLineByScreen, readFamily, famV: FAM_V, turnMotion, updatedTs: prefsUpdatedTs});
       }
 
       // the reader holds a direct reference to its file; if the merge
@@ -4380,7 +4404,7 @@
     return {
       app: "study-shelf", version: 1, exportedAt: Date.now(),
       folders, files,
-      prefs: { sortMode, density, customBg, customText, readLine, readFamily, famV: FAM_V },
+      prefs: { sortMode, density, customBg, customText, readLine, readLineByScreen, readFamily, famV: FAM_V },
       content, assets, ink, hl,
     };
   }
@@ -4495,7 +4519,15 @@
         added++;
       }
       else if(incomingNewer || takeBody){
+        const prevProg = mine.progress;
         if(incomingNewer) Object.assign(mine, fields);
+        if(incomingNewer){
+          const fonts = mergeFontMaps(prevProg, f.progress, true);
+          if(Object.keys(fonts).length){
+            const base = (mine.progress && typeof mine.progress === "object") ? mine.progress : {};
+            mine.progress = Object.assign({}, base, { fontByScreen: fonts });
+          }
+        }
         mine.contentTs = bodyTs;
         updated++;
       }
@@ -4511,6 +4543,7 @@
     }
     if(data.prefs){
       readLine = Number(data.prefs.readLine) || readLine;
+      readLineByScreen = mergeKeyed(readLineByScreen, lineMap(data.prefs.readLineByScreen), true);
       const fam = famOf(data.prefs);
       if(fam) readFamily = fam;
       customBg = data.prefs.customBg || customBg;
@@ -6749,6 +6782,75 @@
     setTimeout(done, 520);
   }
 
+  // Type size and line spacing follow the screen, not the book alone.
+  // A phone at 10px and a tablet at 18px are different choices. Reading
+  // position and the theme still travel with the book.
+  const SCREEN_CLASSES = ["phone", "tablet", "desk"];
+  const FONT_DEFAULT = 18;
+  const LINE_CHOICES = [1.55, 1.85, 2.2];
+  function screenClass(){
+    const w = window.innerWidth;
+    if(w < 720) return "phone";
+    if(w < 1280) return "tablet";
+    return "desk";
+  }
+  function validFont(n){
+    n = Number(n);
+    if(!Number.isFinite(n)) return null;
+    n = Math.round(n);
+    if(n < READ_SIZE_MIN || n > READ_SIZE_MAX) return null;
+    return n;
+  }
+  function fontMap(p){
+    const out = {};
+    const src = p && p.fontByScreen;
+    if(!src || typeof src !== "object") return out;
+    for(const k of SCREEN_CLASSES){
+      const n = validFont(src[k]);
+      if(n != null) out[k] = n;
+    }
+    return out;
+  }
+  function mergeFontMaps(localP, cloudP, cloudNewer){
+    return mergeKeyed(fontMap(localP), fontMap(cloudP), cloudNewer);
+  }
+  function mergeKeyed(localMap, cloudMap, cloudNewer){
+    return cloudNewer ? Object.assign({}, localMap, cloudMap) : Object.assign({}, cloudMap, localMap);
+  }
+  function lineMap(src){
+    const out = {};
+    if(!src || typeof src !== "object") return out;
+    for(const k of SCREEN_CLASSES){
+      const n = Number(src[k]);
+      if(LINE_CHOICES.includes(n)) out[k] = n;
+    }
+    return out;
+  }
+  // The size saved before screens were split belongs to the screen the book
+  // is opened on. The others start at the default, so a phone's 10px does
+  // not become the tablet's size.
+  function claimFontForScreen(p){
+    if(!p || Object.keys(fontMap(p)).length) return;
+    const shared = validFont(p.fontSize);
+    if(shared == null) return;
+    p.fontByScreen = { [screenClass()]: shared };
+  }
+  function fontFor(p, cls){
+    cls = cls || screenClass();
+    const map = fontMap(p);
+    if(map[cls] != null) return map[cls];
+    if(Object.keys(map).length) return FONT_DEFAULT;
+    return validFont(p && p.fontSize) || FONT_DEFAULT;
+  }
+  function lineFor(cls){
+    cls = cls || screenClass();
+    if(readLineByScreen[cls] != null) return readLineByScreen[cls];
+    if(Object.keys(readLineByScreen).length) return 1.85;
+    const shared = Number(readLine);
+    return LINE_CHOICES.includes(shared) ? shared : 1.85;
+  }
+  let fontScreen = screenClass();
+
   async function openBook(id, targetChapter){
     const f = files.find(x=>x.id===id);
     if(!f) return;
@@ -6757,7 +6859,10 @@
     const assetMap = await S.getJSON("assets:"+id, null);
     activeFile = f;
     activeChapters = splitChapters(text, f.title, assetMap);
-    fontSize = (f.progress && f.progress.fontSize) || 18;
+    if(!f.progress) f.progress = {};
+    claimFontForScreen(f.progress);
+    fontScreen = screenClass();
+    fontSize = fontFor(f.progress);
     theme = (f.progress && f.progress.theme) || (resolvedUi() === "dark" ? "night" : "light");
     applyFont(); applyTheme(); applyReadStyle();
 
@@ -7165,10 +7270,13 @@
     const pct = updateProgress();
     const max = readScroll.scrollHeight - readScroll.clientHeight;
     const frac = max > 0 ? Math.min(1, Math.max(0, readScroll.scrollTop / max)) : 0;
-    const sig = activeFile.id + ":" + chapterIdx + ":" + frac.toFixed(4) + ":" + fontSize + ":" + theme;
+    const sig = activeFile.id + ":" + chapterIdx + ":" + frac.toFixed(4) + ":" + screenClass() + ":" + fontSize + ":" + theme;
     if(sig === lastProgressSig) return;
     lastProgressSig = sig;
-    activeFile.progress = {chapterIdx, pct, frac, fontSize, theme};
+    const prev = activeFile.progress || {};
+    const fonts = fontMap(prev);
+    fonts[screenClass()] = fontSize;
+    activeFile.progress = Object.assign({}, prev, {chapterIdx, pct, frac, fontSize, theme, fontByScreen: fonts});
     activeFile.updatedTs = Date.now();
     await persistFiles(PROGRESS_SYNC_DELAY);
   }
@@ -7687,15 +7795,27 @@
     document.documentElement.dataset.turn = turnMotion || "normal";
     document.documentElement.style.setProperty("--turn-dur", TURN_DURATION[turnMotion] || TURN_DURATION.normal);
     document.querySelectorAll("#turnRow .seg-btn").forEach(b=> b.classList.toggle("active", b.dataset.turn === turnMotion));
-    document.documentElement.style.setProperty("--read-line", String(readLine));
+    const line = lineFor();
+    document.documentElement.style.setProperty("--read-line", String(line));
     document.documentElement.style.setProperty("--read-font", isReadFamily(readFamily) ? READ_FAMILIES[readFamily] : READ_FAMILIES.sans);
-    document.querySelectorAll("#lineRow .seg-btn").forEach(b=> b.classList.toggle("active", Number(b.dataset.line) === readLine));
+    document.querySelectorAll("#lineRow .seg-btn").forEach(b=> b.classList.toggle("active", Number(b.dataset.line) === line));
     document.querySelectorAll("#familyRow .seg-btn").forEach(b=> b.classList.toggle("active", b.dataset.family === readFamily));
     // both reflow the text, which is exactly what stroke anchoring is for
     resizeInkCanvas();
   }
   document.querySelectorAll("#lineRow .seg-btn").forEach(b=>{
-    b.addEventListener("click", ()=>{ readLine = Number(b.dataset.line); applyReadStyle(); persistPrefs(); saveProgress(); });
+    b.addEventListener("click", ()=>{
+      const choice = Number(b.dataset.line);
+      if(!Object.keys(readLineByScreen).length){
+        const shared = LINE_CHOICES.includes(Number(readLine)) ? Number(readLine) : 1.85;
+        for(const k of SCREEN_CLASSES) readLineByScreen[k] = shared;
+      }
+      readLineByScreen[screenClass()] = choice;
+      readLine = choice;
+      applyReadStyle();
+      persistPrefs();
+      saveProgress();
+    });
   });
   document.querySelectorAll("#familyRow .seg-btn").forEach(b=>{
     b.addEventListener("click", ()=>{ readFamily = b.dataset.family; applyReadStyle(); persistPrefs(); saveProgress(); });
@@ -8874,6 +8994,16 @@
     clearTimeout(resizeSettleTimer);
     resizeSettleTimer = setTimeout(()=>{
       if(!readerScreenVisible()) return;
+      // a phone turned sideways, or a window dragged across 720 or 1280,
+      // is a different screen: its own type size and line spacing, then the
+      // reflow below keeps the place in the chapter
+      const nextScreen = screenClass();
+      if(nextScreen !== fontScreen){
+        fontScreen = nextScreen;
+        if(activeFile) fontSize = fontFor(activeFile.progress, nextScreen);
+        applyFont();
+        applyReadStyle();
+      }
       // the ink surface first: until it is laid out for the new width it
       // can still be holding the page at the old height
       resizeInkCanvas();
@@ -9082,8 +9212,8 @@
      A newer file installs on top of the same app (same signature, higher
      version) and leaves the books where they are. version.json "web",
      SW_VERSION and the cache names in sw.js move together. */
-  const APP_VERSION = "82";
-  const SW_VERSION = "82";
+  const APP_VERSION = "83";
+  const SW_VERSION = "83";
   const ANDROID_PACKAGE = "io.github.eunchaipark.studyshelf";
   // The package installed before the address carried a version number.
   const ANDROID_BASELINE_CODE = 2;
