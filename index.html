@@ -264,7 +264,7 @@
   .folder-tree{display:flex; flex-direction:column; gap:2px;}
   .tree-item{padding-left:calc(12px + var(--depth, 0) * 16px); padding-right:4px; gap:8px;}
   .tree-kebab-btn{
-    width:28px; height:28px; border-radius:7px; border:none; background:transparent; color:var(--text-400);
+    width:32px; height:32px; border-radius:7px; border:none; background:transparent; color:var(--text-400);
     display:flex; align-items:center; justify-content:center; flex:0 0 auto;
   }
   .tree-kebab-btn .icon{width:15px; height:15px;}
@@ -522,10 +522,12 @@
     .sort-select{border-color:transparent; background-color:transparent; padding:0 28px 0 8px; font-size:13px; background-position:right 6px center;}
     .density-toggle{background:transparent; padding:0;}
     .density-btn{width:38px; height:38px;}
-    .cover-grid{grid-template-columns:repeat(3, minmax(0, 1fr)); gap:20px 12px;}
+    .cover-grid{grid-template-columns:repeat(3, minmax(0, 1fr)); gap:20px 16px;}
     .cover-card{gap:6px;}
     .cover-foot .meta{font-size:11.5px;}
-    .cover-card .more-btn{width:28px; height:28px; margin-right:-6px;}
+    .cover-card .more-btn{width:32px; height:32px; margin-right:0;}
+    .tree-kebab-btn{width:36px; height:36px;}
+    .lib-account{margin-left:4px;}
     .list-card{gap:12px; padding:10px 6px 10px 12px;}
     .list-prog{flex:0 0 auto;}
     .list-prog .pbar{display:none;}
@@ -727,6 +729,20 @@
   }
   .read-inner.turn-next{animation:chap-in-next var(--turn-dur) cubic-bezier(.25,.55,.2,1) both; will-change:transform, opacity;}
   .read-inner.turn-prev{animation:chap-in-prev var(--turn-dur) cubic-bezier(.25,.55,.2,1) both; will-change:transform, opacity;}
+  /* Opening a book lifts the page up off the shelf. Closing settles it back.
+     The page-turn setting also covers this: "끄기" leaves the swap instant. */
+  #readerScreen.screen-enter{z-index:2; animation:book-enter .4s cubic-bezier(.22,.61,.36,1) both;}
+  #readerScreen.screen-leave{z-index:2; pointer-events:none; animation:book-leave .3s cubic-bezier(.4,0,.2,1) both;}
+  @keyframes book-enter{
+    from{opacity:0; transform:translate3d(0,16px,0);}
+    to{opacity:1; transform:none;}
+  }
+  @keyframes book-leave{
+    from{opacity:1; transform:none;}
+    to{opacity:0; transform:translate3d(0,10px,0);}
+  }
+  :root[data-turn="off"] #readerScreen.screen-enter,
+  :root[data-turn="off"] #readerScreen.screen-leave{animation:none;}
   /* How a page turn should feel is a matter of taste, so it is a setting
      rather than a number picked for everyone. The default follows the
      system's reduced-motion preference; choosing explicitly overrides it. */
@@ -1216,12 +1232,46 @@
   @media (min-width:960px){
     .lib-main{padding:28px 40px 100px;}
   }
-  /* A tablet column is too narrow for a card that grows to fill it, and a
-     phone turned sideways is wide enough to miss the phone sizes above. */
-  @media (min-width:720px) and (max-width:1024px){
-    .resume-card{flex:0 0 248px; padding:13px; gap:12px;}
-    .resume-card .book-cover{width:46px; height:62px;}
+  /* A fixed card width lands on a hairline of the next card at some tablet
+     widths. Size two cards to the column and keep a clear glimpse of the
+     one after them, up through an iPad held sideways. */
+  @media (min-width:720px) and (max-width:1279px){
+    .resume-card{
+      flex:0 0 calc((100% - 16px - 72px) / 2);
+      max-width:320px; padding:14px; gap:12px;
+    }
+    .resume-card .book-cover{width:48px; height:64px;}
     .resume-row{scroll-padding-inline:2px;}
+  }
+  /* The search field's flex basis is wider than a narrow tablet, so the
+     account button dropped onto a second row. Keep the bar on one line. */
+  @media (min-width:720px) and (max-width:860px){
+    .lib-topbar{flex-wrap:nowrap;}
+    .lib-search{flex-basis:140px;}
+  }
+  /* The shelf column can fold away. The same folder button that opens it on
+     a phone sits at the left of the bar here and closes it again. min-width
+     0 lets the basis actually reach 0; without it the column refuses to
+     shrink below its labels. */
+  @media (min-width:720px){
+    .lib-menu-btn{display:flex; order:-1;}
+    #libraryScreen:not(.rail-collapsed) .lib-menu-btn{background:var(--bg-sunken); color:var(--accent-500);}
+    .folder-rail{
+      min-width:0;
+      transition:flex-basis .32s var(--ease), padding .32s var(--ease), border-color .32s var(--ease);
+    }
+    #libraryScreen.rail-collapsed .folder-rail{
+      flex-basis:0; padding-left:0; padding-right:0; border-right-width:0; overflow:hidden;
+    }
+  }
+  /* A finger on a tablet. The phone sizes above already cover the narrow
+     layout; these cover the wide one when the pointer is a finger. */
+  @media (min-width:720px) and (pointer:coarse){
+    .rail-item, .tree-item{min-height:44px;}
+    .density-toggle{gap:4px;}
+    .density-btn{width:38px; height:38px;}
+    .tree-kebab-btn{width:36px; height:36px;}
+    .file-card .more-btn{width:36px; height:36px;}
   }
 
   /* ============ phone chrome ============
@@ -1235,7 +1285,7 @@
     .btn{font-size:12.5px; padding:9px 12px; gap:5px;}
     .btn .icon{width:16px; height:16px;}
     .btn-ghost{padding:8px;}
-    .account-signin-btn, .account-avatar-wrap, .account-avatar{width:32px; height:32px;}
+    .account-signin-btn, .account-avatar-wrap, .account-avatar{width:36px; height:36px;}
     .account-signin-btn .icon{width:15px; height:15px;}
     .account-sync-dot, .account-error-dot{width:9px; height:9px; border-width:1.5px;}
 
@@ -3193,7 +3243,9 @@
 
   function overlayIsNeeded(){
     return settingsPop.classList.contains("show")
-      || (drawer.classList.contains("show") && !isTabletUp())
+      // the contents drawer keeps its open class after a book is closed, so a
+      // later check on a phone would otherwise leave the backdrop over the shelf
+      || (drawer.classList.contains("show") && !isTabletUp() && readerScreenVisible())
       || !!document.querySelector(".menu-pop")
       || !!$("modalLayer").firstChild
       || libDrawerOpen();
@@ -3522,12 +3574,46 @@
   // "방금" goes stale on its own
   setInterval(()=>{ if(!document.hidden) paintRailSync(); }, 60000);
 
-  // phones: the panel slides out over the shelf
+  // phones: the panel slides out over the shelf. tablet and desktop: the same
+  // button folds the column away, and the choice sticks on this device
+  const SHELF_RAIL_KEY = "shelf.rail";
   function libDrawerOpen(){ const r = $("folderRail"); return !!r && r.classList.contains("open") && !isTabletUp(); }
+  function shelfRailCollapsed(){ return $("libraryScreen").classList.contains("rail-collapsed"); }
+  function syncRailToggle(){
+    const btn = $("libMenuBtn");
+    const rail = $("folderRail");
+    if(!btn || !rail) return;
+    if(isTabletUp()){
+      const closed = shelfRailCollapsed();
+      rail.inert = closed;
+      btn.setAttribute("aria-expanded", closed ? "false" : "true");
+      btn.setAttribute("aria-label", closed ? "서재 열기" : "서재 닫기");
+      btn.title = closed ? "서재 열기" : "서재 닫기";
+    } else {
+      const open = libDrawerOpen();
+      rail.inert = !open;
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      btn.setAttribute("aria-label", "서재 목록과 폴더");
+      btn.title = "서재 목록과 폴더";
+    }
+  }
+  function setShelfRailCollapsed(collapsed){
+    $("libraryScreen").classList.toggle("rail-collapsed", !!collapsed);
+    try{ localStorage.setItem(SHELF_RAIL_KEY, collapsed ? "closed" : "open"); }catch(e){}
+    syncRailToggle();
+  }
+  function toggleShelfRail(){
+    if(!isTabletUp()){
+      if(libDrawerOpen()) closeLibDrawer(); else openLibDrawer();
+      return;
+    }
+    setShelfRailCollapsed(!shelfRailCollapsed());
+  }
   function openLibDrawer(){
     closeAllOverlays();
     $("folderRail").classList.add("open");
     showOverlay();
+    syncRailToggle();
     const first = $("folderRail").querySelector(".rail-item.active, .tree-item.active, .rail-item");
     if(first) setTimeout(()=> first.focus({ preventScroll:true }), 30);
   }
@@ -3536,7 +3622,10 @@
     if(!r || !r.classList.contains("open")) return;
     r.classList.remove("open");
     syncOverlay();
+    syncRailToggle();
   }
+  try{ if(localStorage.getItem(SHELF_RAIL_KEY) === "closed") $("libraryScreen").classList.add("rail-collapsed"); }catch(e){}
+  syncRailToggle();
 
   /* ---------------- folder tree ---------------- */
   function renderFolderTree(){
@@ -5227,7 +5316,7 @@
     $("fabUpload").addEventListener("click", ()=>{ closeAllOverlays(); uploadInput.click(); });
     $("fabNew").addEventListener("click", ()=>{ closeAllOverlays(); openEditor(null); });
   });
-  $("libMenuBtn").addEventListener("click", (e)=>{ e.stopPropagation(); openLibDrawer(); });
+  $("libMenuBtn").addEventListener("click", (e)=>{ e.stopPropagation(); toggleShelfRail(); });
   $("shelfUpBtn").addEventListener("click", ()=>{
     if(folderPath.length > 1) showShelf("browse", folderPath.slice(0, -1));
     else showShelf("all");
@@ -5235,6 +5324,7 @@
   // turned or resized past the phone width, the panel is beside the shelf again
   window.addEventListener("resize", ()=>{
     if(isTabletUp() && $("folderRail").classList.contains("open")){ $("folderRail").classList.remove("open"); syncOverlay(); }
+    syncRailToggle();
   });
   uploadInput.addEventListener("change", (e)=>{
     handleFileBatch(Array.from(e.target.files));
@@ -6621,6 +6711,27 @@
   let fontSize = 18;
   let theme = "light";
 
+  // Bumped whenever a shelf/reader transition starts, so a leave that is
+  // still fading cannot hide a book the user has already opened again.
+  let screenMotionToken = 0;
+  function pageMotion(){ return document.documentElement.dataset.turn !== "off"; }
+  function playScreenMotion(cls){
+    readerScreen.classList.remove("screen-enter", "screen-leave");
+    void readerScreen.offsetWidth;
+    readerScreen.classList.add(cls);
+  }
+  function afterScreenMotion(token, fn){
+    const done = (e)=>{
+      if(e && e.target !== readerScreen) return;
+      readerScreen.removeEventListener("animationend", done);
+      if(token !== screenMotionToken) return;
+      screenMotionToken++;
+      fn();
+    };
+    readerScreen.addEventListener("animationend", done);
+    setTimeout(done, 520);
+  }
+
   async function openBook(id, targetChapter){
     const f = files.find(x=>x.id===id);
     if(!f) return;
@@ -6637,8 +6748,9 @@
     drawerTitle.textContent = f.title;
     buildTOC();
 
-    libraryScreen.classList.add("hidden");
-    readerScreen.classList.remove("hidden");
+    const fromShelf = readerScreen.classList.contains("hidden");
+    const motionToken = ++screenMotionToken;
+    readerScreen.classList.remove("hidden", "screen-enter", "screen-leave");
     setReaderChrome(true);
     setPenMode(false);
     syncBackGuard();
@@ -6660,6 +6772,15 @@
     // opening a book is not a page turn, so it is not announced as one
     if(typeof targetChapter === "number") renderChapter(targetChapter, true, 0, false);
     else renderChapter(prog.chapterIdx || 0, true, frac, false);
+    // the shelf stays underneath for the rise, then drops out of the tree
+    if(fromShelf && pageMotion()){
+      playScreenMotion("screen-enter");
+      afterScreenMotion(motionToken, ()=>{
+        if(!readerScreen.classList.contains("hidden")) libraryScreen.classList.add("hidden");
+      });
+    } else {
+      libraryScreen.classList.add("hidden");
+    }
   }
 
   // A chapter that is nothing but its book's (or part's) title — what
@@ -7243,19 +7364,34 @@
   bookmarkBtn.addEventListener("click", toggleBookmark);
 
   function leaveReader(){
-    // hide first: setPenMode consults the back guard, and with the reader
-    // still showing it would arm a sentinel only for the next line to take
-    // it straight back off again
     // the position is read off the pane while it is still laid out — hidden,
-    // it measures as empty and would record the book as unread
+    // it measures as empty and would record the book as unread.
+    // with motion off the reader is hidden before setPenMode, which consults
+    // the back guard: leaving it showing would arm a sentinel and the next
+    // line would take that sentinel straight back off
     clearTimeout(readScroll._t);
     const saved = saveProgress();
-    readerScreen.classList.add("hidden");
-    libraryScreen.classList.remove("hidden");
+    const motionToken = ++screenMotionToken;
+    if(!pageMotion()){
+      readerScreen.classList.add("hidden");
+      readerScreen.classList.remove("screen-enter", "screen-leave");
+      libraryScreen.classList.remove("hidden");
+      setPenMode(false);
+      renderAll();
+      syncOverlay();
+      saved.then(()=> scheduleSync(1500));
+      return;
+    }
     setPenMode(false);
+    libraryScreen.classList.remove("hidden");
     renderAll();
-    syncBackGuard();
-    saved.then(()=> scheduleSync(1500));
+    playScreenMotion("screen-leave");
+    afterScreenMotion(motionToken, ()=>{
+      readerScreen.classList.add("hidden");
+      readerScreen.classList.remove("screen-enter", "screen-leave");
+      syncOverlay();
+      saved.then(()=> scheduleSync(1500));
+    });
   }
   $("backBtn").addEventListener("click", leaveReader);
   $("prevBtn").addEventListener("click", ()=> goChapter(-1));
@@ -8929,8 +9065,8 @@
      A newer file installs on top of the same app (same signature, higher
      version) and leaves the books where they are. version.json "web",
      SW_VERSION and the cache names in sw.js move together. */
-  const APP_VERSION = "79";
-  const SW_VERSION = "79";
+  const APP_VERSION = "81";
+  const SW_VERSION = "81";
   const ANDROID_PACKAGE = "io.github.eunchaipark.studyshelf";
   // The package installed before the address carried a version number.
   const ANDROID_BASELINE_CODE = 2;
