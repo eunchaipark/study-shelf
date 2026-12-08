@@ -6898,6 +6898,10 @@
     if(fromShelf && pageMotion()){
       playScreenMotion("screen-enter");
       afterScreenMotion(motionToken, ()=>{
+        // The rise only has to sit above the shelf while it is moving. Left
+        // on, that layer stays under the dimming scrim, and on a phone the
+        // type-size controls come up blurred and untappable.
+        readerScreen.classList.remove("screen-enter");
         if(!readerScreen.classList.contains("hidden")) libraryScreen.classList.add("hidden");
       });
     } else {
@@ -9212,8 +9216,8 @@
      A newer file installs on top of the same app (same signature, higher
      version) and leaves the books where they are. version.json "web",
      SW_VERSION and the cache names in sw.js move together. */
-  const APP_VERSION = "83";
-  const SW_VERSION = "83";
+  const APP_VERSION = "84";
+  const SW_VERSION = "84";
   const ANDROID_PACKAGE = "io.github.eunchaipark.studyshelf";
   // The package installed before the address carried a version number.
   const ANDROID_BASELINE_CODE = 2;
