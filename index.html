@@ -625,6 +625,15 @@
     background:color-mix(in srgb, var(--hl) 55%, transparent);
     color:inherit; border-radius:2px; padding:0 1px; cursor:pointer;
   }
+  /* a term the reader explained: no wash, just a dot at its upper right */
+  mark.term{
+    background:transparent; color:inherit; border-radius:2px; cursor:pointer;
+  }
+  mark.term::after{
+    content:""; display:inline-block; width:5px; height:5px; margin-left:1px;
+    border-radius:50%; background:var(--read-accent, var(--accent-500));
+    vertical-align:0.55em; box-shadow:0 0 0 1px var(--read-bg, var(--bg-app));
+  }
   @supports not (background: color-mix(in srgb, red 50%, transparent)){
     mark.hl{background:var(--hl); opacity:.75;}
   }
@@ -642,6 +651,41 @@
   }
   .hl-act.danger{color:#F2A69C;}
   .hl-act:active{background:rgba(255,255,255,.14);}
+  .term-bubble{
+    position:fixed; z-index:66; width:min(280px, calc(100vw - 24px));
+    background:var(--surface); color:var(--text-900); border:1px solid var(--line);
+    border-radius:16px; padding:12px 14px 10px; box-shadow:var(--shadow-lg);
+  }
+  .term-bubble::before{
+    content:""; position:absolute; left:var(--tail, 50%); width:12px; height:12px;
+    background:var(--surface); transform:translateX(-50%) rotate(45deg);
+  }
+  .term-bubble.above::before{bottom:-6px; border-right:1px solid var(--line); border-bottom:1px solid var(--line);}
+  .term-bubble.below::before{top:-6px; border-left:1px solid var(--line); border-top:1px solid var(--line);}
+  .term-k{
+    font-size:11px; font-weight:700; color:var(--accent-500); margin:0 0 6px;
+    word-break:keep-all; overflow-wrap:anywhere;
+  }
+  .term-body{
+    margin:0; font-size:13.5px; line-height:1.55; color:var(--text-900);
+    white-space:pre-wrap; word-break:keep-all; overflow-wrap:anywhere;
+    max-height:min(40vh, 240px); overflow-y:auto;
+  }
+  .term-input{
+    display:block; width:100%; box-sizing:border-box; resize:none; margin:0;
+    min-height:72px; max-height:30vh; padding:8px 10px; border-radius:10px;
+    border:1px solid var(--line-strong); background:var(--bg-app); color:var(--text-900);
+    font:inherit; font-size:16px; line-height:1.5;
+  }
+  .term-input:focus{outline:none; border-color:var(--accent-400); box-shadow:0 0 0 3px var(--accent-wash);}
+  .term-acts{display:flex; justify-content:flex-end; gap:4px; margin-top:8px;}
+  .term-acts button{
+    background:transparent; border:none; color:var(--text-500); font-family:inherit;
+    font-size:12.5px; font-weight:700; padding:6px 8px; border-radius:8px;
+  }
+  .term-acts button.primary{color:var(--accent-500);}
+  .term-acts button.danger{color:var(--danger);}
+  .term-acts button:active{background:var(--bg-sunken);}
 
   .hl-index{width:min(460px, 92vw);}
   .hl-index-body{max-height:min(60vh, 460px); overflow-y:auto; margin-bottom:16px;}
@@ -1250,11 +1294,12 @@
     .lib-search{flex-basis:140px;}
   }
   /* The shelf column can fold away. On a wide screen the folder button leaves
-     the top bar — it read as part of the title — and sits small at the
-     bottom-left, where it stays put when the column closes. min-width 0
+     the top bar — it read as part of the title — and sits on the same line
+     as 설정 · 백업, at that label's right. When the column closes it stays
+     put at the bottom-left so the shelf can be opened again. min-width 0
      lets the basis actually reach 0; without it the column refuses to
-     shrink below its labels. The extra bottom padding keeps 설정 clear of
-     the button. */
+     shrink below its labels. The bottom padding lines the two up, and the
+     settings row gives up its right end so they do not overlap. */
   @media (min-width:720px){
     .lib-menu-btn{
       display:flex; position:fixed; z-index:30;
@@ -1265,12 +1310,15 @@
       border:1px solid var(--line); box-shadow:var(--shadow-sm);
     }
     .lib-menu-btn .icon{width:16px; height:16px;}
-    #libraryScreen:not(.rail-collapsed) .lib-menu-btn{color:var(--accent-500);}
+    #libraryScreen:not(.rail-collapsed) .lib-menu-btn{
+      color:var(--accent-500); left:192px;
+    }
     .folder-rail{
       min-width:0;
-      padding-bottom:calc(56px + env(safe-area-inset-bottom));
+      padding-bottom:calc(10px + env(safe-area-inset-bottom));
       transition:flex-basis .32s var(--ease), padding .32s var(--ease), border-color .32s var(--ease);
     }
+    #libraryScreen:not(.rail-collapsed) #libMoreBtn{width:calc(100% - 40px);}
     #libraryScreen.rail-collapsed .folder-rail{
       flex-basis:0; padding-left:0; padding-right:0; border-right-width:0; overflow:hidden;
     }
@@ -1288,7 +1336,9 @@
     .file-card .more-btn{width:36px; height:36px;}
     .lib-menu-btn{width:40px; height:40px;}
     .lib-menu-btn .icon{width:18px; height:18px;}
-    .folder-rail{padding-bottom:calc(68px + env(safe-area-inset-bottom));}
+    #libraryScreen:not(.rail-collapsed) .lib-menu-btn{left:184px;}
+    .folder-rail{padding-bottom:calc(12px + env(safe-area-inset-bottom));}
+    #libraryScreen:not(.rail-collapsed) #libMoreBtn{width:calc(100% - 48px);}
   }
 
   /* ============ phone chrome ============
@@ -4573,7 +4623,10 @@
         let chapterTitle = "챕터 " + (Number(idx) + 1);
         if(!chunks) chunks = chapterChunks(await contentFor(f), f.title);
         if(chunks[idx]) chapterTitle = chunks[idx].title;
-        for(const h of list) out.push({ file: f, chapterIdx: Number(idx), chapterTitle, hl: h });
+        for(const h of list){
+          if(h && h.note && !h.color) continue;
+          out.push({ file: f, chapterIdx: Number(idx), chapterTitle, hl: h });
+        }
       }
     }
     out.sort((a,b)=> (b.hl.ts||0) - (a.hl.ts||0));
@@ -7536,6 +7589,7 @@
     if(e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
     if(e.key==="Escape"){
       if(imgZoomEl){ closeImageZoom(); return; }
+      if(hlBarEl){ closeHlBar(); return; }
       closeDrawer(); closeSettings(); setPenMode(false);
       return;
     }
@@ -7989,8 +8043,15 @@
   function paintHighlights(){
     const blocks = readerBlocks();
     for(const h of highlights){
+      if(h.note && !h.color) continue;
       const at = locateHighlight(h, blocks);
       if(at) wrapOffsets(at.block, at.start, at.end, "hl", { hl: h.id, color: h.color });
+    }
+    // after the colour, so a term inside a highlight still gets its dot
+    for(const h of highlights){
+      if(!h.note) continue;
+      const at = locateHighlight(h, blocks);
+      if(at) wrapOffsets(at.block, at.start, at.end, "term", { term: h.id });
     }
   }
   // Where a highlight's words are now. It is stored as a block and
@@ -8027,6 +8088,23 @@
   function closeHlBar(){
     if(hlBarEl){ hlBarEl.remove(); hlBarEl = null; }
   }
+  function placeFloater(el, rect){
+    const w = el.offsetWidth, h = el.offsetHeight;
+    let left = rect.left + rect.width / 2 - w / 2;
+    left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+    let top = rect.top - h - 12;
+    let above = true;
+    if(top < 8){
+      top = Math.min(rect.bottom + 12, window.innerHeight - h - 8);
+      above = false;
+    }
+    el.style.left = left + "px";
+    el.style.top = top + "px";
+    const tail = rect.left + rect.width / 2 - left;
+    el.style.setProperty("--tail", Math.max(18, Math.min(tail, w - 18)) + "px");
+    el.classList.toggle("above", above);
+    el.classList.toggle("below", !above);
+  }
   function showHlBar(rect, opts){
     closeHlBar();
     const bar = document.createElement("div");
@@ -8036,17 +8114,12 @@
       html += HL_COLORS.map(c=>
         '<button class="hl-swatch" data-color="'+c.key+'" style="--sw:'+c.css+'" aria-label="'+c.label+' 형광펜"></button>').join("");
       html += '<button class="hl-act" data-act="copy">복사</button>';
+      html += '<button class="hl-act" data-act="term">설명</button>';
     }
     if(opts.remove) html += '<button class="hl-act danger" data-act="remove">지우기</button>';
     bar.innerHTML = html;
     document.body.appendChild(bar);
-    const w = bar.offsetWidth, h = bar.offsetHeight;
-    let left = rect.left + rect.width / 2 - w / 2;
-    left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
-    let top = rect.top - h - 10;
-    if(top < 8) top = Math.min(rect.bottom + 10, window.innerHeight - h - 8);
-    bar.style.left = left + "px";
-    bar.style.top = top + "px";
+    placeFloater(bar, rect);
     hlBarEl = bar;
     bar.addEventListener("pointerdown", (e)=> e.preventDefault());   // keep the selection alive
     bar.querySelectorAll("[data-color]").forEach(b=>{
@@ -8061,8 +8134,115 @@
         navigator.clipboard.writeText(text).then(()=> toast("복사했어요"), ()=> toast("복사하지 못했어요"));
       }
     });
+    const termBtn = bar.querySelector('[data-act="term"]');
+    if(termBtn) termBtn.addEventListener("click", ()=>{
+      const spans = selectionSpans();
+      if(!spans.length){ closeHlBar(); return; }
+      openTermEditor(rect, spans);
+    });
     const rmBtn = bar.querySelector('[data-act="remove"]');
     if(rmBtn) rmBtn.addEventListener("click", ()=> removeHighlight(opts.remove));
+  }
+
+  // A definition rides with the highlights of its chapter, so it syncs the
+  // same way. It has no colour of its own: the dot is the only mark.
+  function findTerm(spans){
+    if(spans.length !== 1) return null;
+    const sp = spans[0];
+    return highlights.find(h=> h.note && h.block === sp.block && h.text === sp.text) || null;
+  }
+  function openTermEditor(rect, spans, existing){
+    const found = existing || findTerm(spans);
+    const termText = (found && found.text) || spans.map(s=> s.text).join(" ").replace(/\s+/g, " ").trim();
+    closeHlBar();
+    const bubble = document.createElement("div");
+    bubble.className = "term-bubble";
+    bubble.dataset.pinned = "1";
+    const k = document.createElement("div");
+    k.className = "term-k";
+    k.textContent = termText;
+    const input = document.createElement("textarea");
+    input.className = "term-input";
+    input.rows = 3;
+    input.maxLength = 400;
+    input.placeholder = "이 용어가 무슨 뜻인지";
+    input.value = found && found.note ? found.note : "";
+    const acts = document.createElement("div");
+    acts.className = "term-acts";
+    acts.innerHTML = '<button type="button" data-act="cancel">취소</button>' +
+      (found ? '<button type="button" class="danger" data-act="delete">지우기</button>' : '') +
+      '<button type="button" class="primary" data-act="save">저장</button>';
+    bubble.appendChild(k);
+    bubble.appendChild(input);
+    bubble.appendChild(acts);
+    document.body.appendChild(bubble);
+    placeFloater(bubble, rect);
+    hlBarEl = bubble;
+    bubble.addEventListener("pointerdown", (e)=>{
+      if(e.target.closest("textarea, button")) return;
+      e.preventDefault();
+    });
+    acts.querySelector('[data-act="cancel"]').addEventListener("click", closeHlBar);
+    const del = acts.querySelector('[data-act="delete"]');
+    if(del) del.addEventListener("click", ()=> removeHighlight(found.id));
+    acts.querySelector('[data-act="save"]').addEventListener("click", ()=> saveTerm(spans, found, input.value));
+    input.focus();
+  }
+  function showTermNote(mark){
+    const h = highlights.find(x=> x.id === mark.dataset.term);
+    if(!h) return;
+    const rect = mark.getBoundingClientRect();
+    closeHlBar();
+    const bubble = document.createElement("div");
+    bubble.className = "term-bubble";
+    bubble.dataset.pinned = "1";
+    const k = document.createElement("div");
+    k.className = "term-k";
+    k.textContent = h.text || "";
+    const body = document.createElement("p");
+    body.className = "term-body";
+    body.textContent = h.note || "";
+    const acts = document.createElement("div");
+    acts.className = "term-acts";
+    acts.innerHTML = '<button type="button" data-act="edit">고치기</button><button type="button" class="danger" data-act="delete">지우기</button>';
+    bubble.appendChild(k);
+    bubble.appendChild(body);
+    bubble.appendChild(acts);
+    document.body.appendChild(bubble);
+    placeFloater(bubble, rect);
+    hlBarEl = bubble;
+    bubble.addEventListener("pointerdown", (e)=>{
+      if(e.target.closest("button")) return;
+      e.preventDefault();
+    });
+    acts.querySelector('[data-act="edit"]').addEventListener("click", ()=>{
+      openTermEditor(rect, [{ block: h.block, start: h.start, end: h.end, text: h.text }], h);
+    });
+    acts.querySelector('[data-act="delete"]').addEventListener("click", ()=> removeHighlight(h.id));
+  }
+  async function saveTerm(spans, existing, raw){
+    const note = String(raw || "").trim();
+    if(!note){ toast("설명을 입력해 주세요"); return; }
+    closeHlBar();
+    let showId = existing ? existing.id : null;
+    if(existing){
+      existing.note = note;
+      existing.ts = Date.now();
+    } else {
+      const stamp = Date.now();
+      spans.forEach((sp, i)=>{
+        const id = genId() + i;
+        if(!showId) showId = id;
+        highlights.push({ id, block: sp.block, start: sp.start, end: sp.end, text: sp.text, note, ts: stamp });
+      });
+      highlights.sort((a,b)=> a.block - b.block || a.start - b.start);
+    }
+    const sel = window.getSelection();
+    if(sel) sel.removeAllRanges();
+    await saveHighlights();
+    await renderChapter(chapterIdx, false);
+    const mark = readInner.querySelector('mark.term[data-term="'+showId+'"]');
+    if(mark) showTermNote(mark);
   }
 
   async function addHighlight(color){
@@ -8091,6 +8271,7 @@
     if(!readerScreenVisible() || penMode) return;
     clearTimeout(hlSelTimer);
     hlSelTimer = setTimeout(()=>{
+      if(hlBarEl && hlBarEl.dataset.pinned) return;
       const sel = window.getSelection();
       if(!sel || sel.isCollapsed || !sel.rangeCount || !readInner.contains(sel.getRangeAt(0).commonAncestorContainer)){
         if(hlBarEl && !hlBarEl.dataset.pinned) closeHlBar();
@@ -8104,6 +8285,13 @@
   // tapping an existing highlight offers to take it off again
   readInner.addEventListener("click", (e)=>{
     if(penMode || !readerScreenVisible()) return;
+    const term = e.target && e.target.closest && e.target.closest("mark.term");
+    if(term){
+      e.preventDefault();
+      e.stopPropagation();
+      showTermNote(term);
+      return;
+    }
     const mark = e.target && e.target.closest && e.target.closest("mark.hl");
     if(!mark) return;
     e.stopPropagation();
@@ -8114,7 +8302,7 @@
   document.addEventListener("pointerdown", (e)=>{
     if(!hlBarEl || !hlBarEl.dataset.pinned) return;
     if(hlBarEl.contains(e.target)) return;
-    if(e.target && e.target.closest && e.target.closest("mark.hl")) return;
+    if(e.target && e.target.closest && e.target.closest("mark.hl, mark.term")) return;
     closeHlBar();
   });
 
@@ -9216,8 +9404,8 @@
      A newer file installs on top of the same app (same signature, higher
      version) and leaves the books where they are. version.json "web",
      SW_VERSION and the cache names in sw.js move together. */
-  const APP_VERSION = "84";
-  const SW_VERSION = "84";
+  const APP_VERSION = "85";
+  const SW_VERSION = "85";
   const ANDROID_PACKAGE = "io.github.eunchaipark.studyshelf";
   // The package installed before the address carried a version number.
   const ANDROID_BASELINE_CODE = 2;
