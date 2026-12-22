@@ -2,21 +2,18 @@
    to come after everything they adjust. */
 /* ============ tablet / desktop ============ */
 @media (min-width:720px){
-  /* the sidebar folds away; its toggle then waits at the top-left of the
-     bar, the same spot it sits in when the sidebar is open */
-  .folder-rail{transition:flex-basis var(--dur-slow) var(--ease), width var(--dur-slow) var(--ease), padding var(--dur-slow) var(--ease), border-color var(--dur-slow) var(--ease);}
-  .library.rail-collapsed .folder-rail{flex-basis:0; width:0; padding-left:0; padding-right:0; border-right-width:0;}
+  .folder-rail{transition:flex-basis var(--dur-slow) var(--ease), width var(--dur-slow) var(--ease);}
+  .rail-face{transition:opacity var(--dur) var(--ease), visibility var(--dur);}
+  .lib-brand{transition:opacity var(--dur) var(--ease);}
 
-  /* reader: the contents become a side panel beside the page rather than
-     a drawer over it. Its width animates, so opening and closing read as
-     a slide; the inside keeps a fixed width so nothing reflows mid-way. */
-  .drawer{
-    position:relative; top:auto; left:auto; height:auto; width:0;
-    transform:none; flex:0 0 auto; box-shadow:none; background:var(--read-panel, var(--bg-app));
-    transition:width var(--dur-slow) var(--ease);
-  }
-  .drawer.show{width:300px; box-shadow:none;}
-  .drawer-inner{width:300px;}
+  /* reader: the contents stand beside the page rather than over it. They
+     slide in from the edge as on a phone; the page makes room at once and
+     glides over (contents-panel.js), so its text is laid out again only
+     once. The edge line is drawn inside the panel. In step with the page
+     here, so it sits under the dimming layer when a popover is open. */
+  .drawer{width:300px; z-index:1; background:var(--bg-app); transition:transform var(--dur-slow) var(--ease);}
+  .drawer, .drawer.show{box-shadow:inset -1px 0 0 var(--border);}
+  .drawer.show ~ .reader-main{margin-left:300px;}
   /* mouse-draggable divider on the panel's own right edge — laptops have
      no swipe gesture, so dragging this line is the equivalent of the
      touch drag on phones/tablets. */
@@ -26,101 +23,94 @@
     transition:background-color var(--dur-fast) var(--ease);
   }
   .drawer-resize-handle:hover, .drawer-resize-handle.dragging{ background:var(--accent-soft); }
-  .read-inner{max-width:min(720px, calc(100% - 64px));}
+  .read-inner, .read-end{max-width:min(720px, calc(100% - 64px));}
   #readInner{padding-top:48px;}
-  /* in the flow beside the page here, so it sits under the dimming layer
-     like the rest of the screen when a popover is open */
-  .drawer{z-index:1;}
-  /* the edge line is drawn inside the panel rather than as a border: a
-     border kept the closed panel 1px wide, a hairline down the left of
-     the page, while an inset line simply has nothing to draw at 0px */
-  .drawer, .drawer.show{border-right:none; box-shadow:inset -1px 0 0 var(--border);}
 }
-@media (min-width:960px){
-  .lib-main{padding:32px 48px 112px;}
-  .lib-topbar{padding-left:48px;}
-  .lib-topbar .rail-toggle{margin-left:-40px;}
-}
-/* A fixed card width lands on a hairline of the next card at some tablet
-   widths. Size two cards to the column and keep a clear glimpse of the
-   one after them, up through an iPad held sideways. */
-@media (min-width:720px) and (max-width:1279px){
-  .resume-card{flex:0 0 calc((100% - 16px - 72px) / 2); max-width:340px;}
-  .resume-row{scroll-padding-inline:2px;}
-}
-@media (min-width:720px) and (max-width:900px){
+@media (min-width:960px){ .library{--side:48px;} }
+@media (min-width:720px) and (max-width:959px){
+  .library{--above:24px;}
   .lib-search{flex-basis:160px;}
-  #newFileBtn .btn-label{display:none;}
-  #newFileBtn{width:32px; padding:0;}
+  .resume-sec{margin-bottom:24px;}
+}
+/* a finger gets 40px of everything on the shelf */
+@media (pointer:coarse){
+  .search-field input{height:40px;}
+  .search-clear{right:0; width:40px; height:40px; background:transparent;}
+  .search-clear .icon{width:16px; height:16px;}
+  .cover-card .more-btn{width:40px; height:40px; right:-12px; bottom:-10px;}
+  .sel-check{width:24px; height:24px;}
+  .sel-check svg{width:14px; height:14px;}
+  .density-toggle > .seg-btn{width:40px;}
+  .account-signin-btn{height:40px;}
+  .account-avatar-wrap{width:40px; height:40px;}
+  .rail-head .icon-btn, .tree-kebab-btn{width:40px; height:40px;}
+  .rail-head{min-height:40px;}
 }
 @media (min-width:720px) and (pointer:coarse){
   .rail-item, .tree-item{min-height:40px;}
-  .lib-topbar .btn{height:36px;}
-  .search-field input{height:36px;}
-  .file-card .more-btn{width:36px; height:36px;}
+  .tree-kebab-btn{margin:-4px -8px -4px 0;}
 }
 
 /* ============ phones ============ */
 @media (max-width:719px){
-  .lib-topbar{padding:env(safe-area-inset-top) 12px 0 4px; gap:4px;}
-  .lib-topbar .rail-toggle{margin-left:0;}
+  .lib-topbar{padding:env(safe-area-inset-top) 8px 0 16px; gap:4px;}
   .lib-search{flex:1 1 auto; max-width:none;}
   /* 16px: smaller and iOS zooms the page in on focus */
-  .search-field input{height:40px; font-size:16px;}
-  #newFileBtn, #uploadBtn{display:none;}
-  /* the sidebar slides out over the shelf */
-  .folder-rail{
-    position:fixed; top:0; bottom:0; left:0; z-index:51; width:min(288px, 84vw); flex-basis:auto;
-    padding:env(safe-area-inset-top) 8px 0; background:var(--bg-surface); border-right:none;
-    transform:translateX(-102%); visibility:hidden;
-    transition:transform var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease), visibility 0s linear var(--dur-slow);
+  .search-field input{font-size:16px;}
+  .library{--side:16px; --above:12px;}
+  .lib-main{padding-bottom:24px;}
+  /* the places, along the bottom, with adding a book in the middle */
+  .phone-bar{
+    flex:0 0 auto; height:calc(var(--phone-bar) + env(safe-area-inset-bottom)); padding:0 4px env(safe-area-inset-bottom);
+    border-top:1px solid var(--border); background:var(--bg-surface);
   }
-  .folder-rail > *{min-width:0;}
-  .folder-rail.open{transform:none; visibility:visible; box-shadow:var(--shadow-lg); transition:transform var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease);}
-  .rail-top{margin-left:-4px;}
-  .lib-brand{font-size:16px;}
-  .rail-item, .tree-item{min-height:44px; font-size:14px; padding-left:12px;}
-  .tree-item{padding-left:calc(12px + var(--depth, 0) * 16px);}
-  .rail-head{padding-left:12px;}
-  .lib-main{padding:16px 16px 112px;}
-  .resume-sec{margin-bottom:24px;}
-  /* The row reaches the screen edges so the next card can slide in, but
-     the snap position stays with the heading. */
-  .resume-row{gap:12px; scroll-snap-type:x mandatory; margin:0 -16px; padding:2px 16px 8px; scroll-padding-inline:16px;}
-  .resume-card{flex:0 0 min(260px, 74vw); padding:12px;}
-  .shelf-head{gap:4px; margin-bottom:12px;}
-  .shelf-tools{gap:4px;}
-  .shelf-tools .btn-label, .sort-chev{display:none;}
-  .sort-icon{display:block;}
-  #selectBtn, .sort-btn{width:40px; padding:0;}
-  .cover-grid{grid-template-columns:repeat(3, minmax(0, 1fr)); gap:24px 12px;}
-  .cover-card{gap:6px;}
-  .cv-title{font-size:13px; left:12px; right:8px; top:12px;}
-  .cv-format{left:12px; bottom:8px;}
-  .cover-foot .meta{font-size:12px;}
+  .bar-set{display:grid; grid-auto-flow:column; grid-auto-columns:1fr; height:100%;}
+  .phone-bar .place{border-radius:0;}
+  .phone-bar .place:active{background:transparent; color:var(--text-primary);}
+  .phone-bar .place.active{color:var(--accent-text);}
+  .phone-bar .place .icon{width:22px; height:22px;}
+  .add-mark{display:flex; align-items:center; justify-content:center; width:48px; height:36px; border-radius:var(--r-lg); background:var(--accent); color:#fff; transition:transform var(--dur-fast) var(--ease);}
+  .place.add:active .add-mark{transform:scale(.96);}
+  .add-mark .icon{transition:rotate var(--dur) var(--ease);}
+  .place.add[data-state="open"] .add-mark .icon{rotate:45deg;}
+  /* what it is shows in the line: the name over it would push the books down */
+  .resume-sec{margin-bottom:12px;}
+  .resume-sec .sec-label{position:absolute; width:1px; height:1px; margin:-1px; overflow:hidden; clip-path:inset(50%);}
+  .shelf-head{gap:4px; min-height:40px; margin-bottom:12px;}
+  .shelf-tools{gap:0; margin-right:-8px;}
+  .shelf-head.picking{margin-bottom:4px;}
+  .picking .shelf-tools{gap:4px; margin-right:0;}
+  .filters > .seg-btn{padding:0 10px;}
+  .folder-tiles{grid-template-columns:repeat(auto-fill, minmax(148px, 1fr)); gap:8px; margin-bottom:20px;}
+  .folder-tile{padding-left:12px;}
+  /* three across on a phone, more once it is unfolded */
+  .cover-grid{grid-template-columns:repeat(auto-fill, minmax(max(94px, 17vw), 1fr)); gap:8px 12px;}
+  .cv-title{padding:11px 8px 0 11px; font-size:13px;}
+  .cv-title.long{font-size:12px;}
+  .cover-foot .pbar{flex-basis:40px;}
   .list-card{padding:0 0 0 8px;}
   .list-prog{flex:0 0 auto;}
   .list-prog .pbar{display:none;}
   .app-update{flex-direction:column; align-items:stretch;}
   .app-update-actions{width:100%;}
   .app-update .btn{flex:1;}
-  .lib-fab{
-    display:flex; position:absolute; right:16px; bottom:calc(24px + env(safe-area-inset-bottom)); z-index:30;
-    align-items:center; justify-content:center; width:56px; height:56px; padding:0; border:none; border-radius:var(--r-xl);
-    background:var(--accent); color:#fff; box-shadow:var(--shadow-lg);
-    transition:transform var(--dur-fast) var(--ease);
-  }
-  .lib-fab .icon{width:24px; height:24px;}
-  .lib-fab:active{transform:scale(.96);}
-  .library.selecting .lib-fab{display:none;}
 
   /* reader */
   .topbar{padding:env(safe-area-inset-top) 4px 0 4px; gap:0;}
   .back-btn{width:40px; padding:0; justify-content:center;}
   .back-btn .btn-label{display:none;}
-  .topbar .title{text-align:left; padding:0 4px;}
+  .back-btn .icon{width:20px; height:20px;}
   .topbar .progress-pct{display:none;}
+  #editorImageBtn{width:40px; padding:0;}
+  #editorImageBtn .btn-label{display:none;}
   #readInner{padding-top:24px;}
+  .read-flow .sheet{padding-top:32px;}
+  #readerScreen{--nav-room:calc(48px + env(safe-area-inset-bottom)); --band-h:48px;}
+  .drawer-inner{padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom);}
+}
+/* the panel beside the page starts under the bar that lies over both */
+@media (min-width:720px) and (pointer:coarse){
+  .drawer-inner{padding-top:calc(var(--bar-h) + env(safe-area-inset-top));}
 }
 /* ============ landscape phones ============
    Turned sideways, an iPhone's notch and rounded corners sit over the left
@@ -131,22 +121,28 @@
    are all wider than 720px, hence the breakpoint. */
 @media (min-width:720px){
   .lib-topbar{padding-right:calc(16px + env(safe-area-inset-right));}
-  .lib-main{padding-right:calc(32px + env(safe-area-inset-right));}
+  .lib-main{padding-right:calc(var(--side) + env(safe-area-inset-right));}
   .topbar{padding-left:calc(8px + env(safe-area-inset-left)); padding-right:calc(12px + env(safe-area-inset-right));}
   .drawer-inner{padding-left:env(safe-area-inset-left);}
   .editor-textarea{padding-left:calc(32px + env(safe-area-inset-left));}
 }
-@media (min-width:960px){
-  .lib-main{padding-right:calc(48px + env(safe-area-inset-right));}
-}
 /* The same sideways phone is wide enough for the tablet layout but has
    only ~390px of height. Short screens get slimmer bars back. */
 @media (min-width:720px) and (max-height:500px){
-  .lib-topbar, .topbar{height:calc(44px + env(safe-area-inset-top));}
-  .rail-top{height:44px;}
-  .lib-main{padding-top:16px;}
+  :root{--bar-h:44px;}
+  /* the same books come first on the shelf itself, and here it is them or a
+     whole row of covers */
+  .resume-sec{display:none;}
+  .library{--above:8px;}
+  .shelf-head{margin-bottom:8px;}
+  .icons .rail-scroll{padding:0;}
+  .icons .rail-scroll, .icons .rail-foot{gap:0;}
+  .icons .place{height:48px;}
   #readInner{padding-top:24px;}
   .chapternav, .ink-bar, .ink-pill{bottom:calc(12px + env(safe-area-inset-bottom));}
+  #readerScreen{--nav-room:60px; --band-h:44px;}
+  .chapternav{padding:2px;}
+  [data-mode="page"] .chapternav:not(.across), [data-mode="page"] .ink-bar, [data-mode="page"] .ink-pill{bottom:env(safe-area-inset-bottom);}
 }
 
 /* Installed desktop app: Windows draws minimize / maximize / close on top
@@ -164,7 +160,7 @@
   .topbar{padding-left:calc(8px + env(titlebar-area-x, 0px));}
   .lib-topbar :is(button, input, select, a, .lib-search, .lib-account),
   .rail-top :is(button, a),
-  .topbar :is(button, input, select, a, .title){
+  .topbar :is(button, input, select, a, .tab){
     -webkit-app-region:no-drag;
     app-region:no-drag;
   }

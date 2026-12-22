@@ -1,3 +1,4 @@
+import { later } from "../core/clock.js";
 import {
   folders, files, libView, setLibView, folderPath, setFolderPath, expandedFolders, persistFolders,
   persistFiles
@@ -116,7 +117,7 @@ export function folderAncestorPath(id){
 }
 export function moveFileToFolder(f, folderId){
   f.folderId = folderId || null;
-  f.updatedTs = Date.now();
+  f.updatedTs = later(f.updatedTs);
   persistFiles();
 }
 export function moveFolderToParent(folderId, newParentId){
@@ -124,7 +125,7 @@ export function moveFolderToParent(folderId, newParentId){
   if(!fo || folderId === newParentId) return;
   if(newParentId && descendantFolderIds(folderId).includes(newParentId)) return; // no cycles
   fo.parentId = newParentId || null;
-  fo.updatedTs = Date.now();
+  fo.updatedTs = later(fo.updatedTs);
   persistFolders();
 }
 // shared drop handler for both the tree and the 미분류 chip — reads

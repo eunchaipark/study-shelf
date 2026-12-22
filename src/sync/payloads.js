@@ -39,7 +39,7 @@ export async function pushContentToCloud(uid, f, ts, cloudVer){
   // changed: fixing one typo used to send every picture in the book again,
   // and the other device then downloaded them all over again. They go
   // first, so a body that names them never arrives ahead of them.
-  const assets = await S.getJSON("assets:"+f.id, null);
+  const assets = await S.read("assets:"+f.id, null);
   const sig = assetsSig(assets);
   const known = knownCloudSig(f.id, cloudVer);
   const meta = { updatedAt: ts };
@@ -90,7 +90,7 @@ export async function pullContentFromCloud(uid, f, localTs){
   return { ver, text: got.text };
 }
 export async function pushHlToCloud(uid, f, idx, ts){
-  const hl = await S.getJSON("hl:"+f.id+":"+idx, []);
+  const hl = await S.read("hl:"+f.id+":"+idx, []);
   await writeChunked(uid, "hl", f.id+"_"+idx, JSON.stringify(hl || []), { updatedAt: ts });
 }
 // The mark pulls answer the way the body pull does: the version a
@@ -114,7 +114,7 @@ export async function pullHlFromCloud(uid, f, idx, localTs){
   return { ver, n: list.length };
 }
 export async function pushInkToCloud(uid, f, idx, ts){
-  const strokes = await S.getJSON("ink:"+f.id+":"+idx, []);
+  const strokes = await S.read("ink:"+f.id+":"+idx, []);
   await writeChunked(uid, "ink", f.id+"_"+idx, encodeStrokes(strokes), { updatedAt: ts });
 }
 export async function pullInkFromCloud(uid, f, idx, localTs){

@@ -1,7 +1,14 @@
 import { syncBackGuard } from "../app/back.js";
 import { readerScreenVisible } from "../app/screens.js";
+import { firstTime } from "../core/hints.js";
 import { penMode } from "../ink/ink.js";
-import { readInner } from "./reader.js";
+import { toast } from "../ui/toast.js";
+import { ui } from "../ui/ui-state.js";
+import { touchFirst } from "./bars.js";
+import { hlBarEl } from "./highlights.js";
+import { paging } from "./mode.js";
+import { tapTurns } from "./pages.js";
+import { readInner, readScroll, readerScreen } from "./reader.js";
 
 /* ---- full-screen image viewer ------------------------------------------
    A diagram scaled into a ~380px reading column is unreadable on a phone,
@@ -14,6 +21,7 @@ export function closeImageZoom(){
   const el = imgZoomEl;
   imgZoomEl = null;
   el.classList.remove("show");
+  el.style.pointerEvents = "none";      // on its way out it takes no more taps
   setTimeout(()=>{ if(el.parentNode) el.remove(); }, 200);
   syncBackGuard();
 }
@@ -125,13 +133,95 @@ export function openImageZoom(src, alt){
   apply();
 }
 
+/* ---- a table, code or a formula wider than the page ----
+   Two or three times as wide as a phone, it was read through a slot one
+   column at a time. Tapped, it has the whole screen: dragged any way, and
+   made smaller to see all of it or larger to read it. It stays text, so it
+   is sharp at every size. */
+const WIDE = ".table-scroll, pre, .katex-display";
+export function overflowing(el){
+  let box = el && el.closest ? el.closest(WIDE) : null;
+  if(box && box.tagName === "PRE" && box.scrollWidth <= box.clientWidth + 1) box = box.querySelector("code") || box;
+  return box && box.scrollWidth > box.clientWidth + 1 ? box.closest(WIDE) : null;
+}
+const WIDE_MIN = 0.4, WIDE_MAX = 3;
+export function openWide(box){
+  if(imgZoomEl) return;
+  const wrap = document.createElement("div");
+  wrap.className = "wide-view";
+  wrap.dataset.theme = readerScreen.dataset.theme;
+  wrap.setAttribute("style", readerScreen.getAttribute("style") || "");      // colours of one's own (직접)
+  wrap.innerHTML =
+    '<div class="wide-scroll"><div class="read-inner wide-body"></div></div>' +
+    '<div class="wide-bar" role="toolbar" aria-label="크게 보기">' +
+    '<button type="button" data-by="-1" aria-label="작게"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M5 12h14"/></svg></button>' +
+    '<span class="wide-size" aria-live="polite"></span>' +
+    '<button type="button" data-by="1" aria-label="크게"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></button>' +
+    '<button type="button" class="wide-close">닫기</button></div>';
+  const pane = wrap.firstChild, body = pane.firstChild, copy = box.cloneNode(true);
+  copy.classList.remove("bm-mark", "bm-flash");
+  body.appendChild(copy);
+  document.body.appendChild(wrap);
+  imgZoomEl = wrap;
+  syncBackGuard();
+  let size = 1;
+  // the point under (x, y) stays under it
+  function sizeTo(next, x, y){
+    const was = size;
+    size = Math.min(WIDE_MAX, Math.max(WIDE_MIN, next));
+    body.style.zoom = size;
+    wrap.querySelector(".wide-size").textContent = Math.round(size * 100) + "%";
+    const k = size / was;
+    pane.scrollLeft = (pane.scrollLeft + x) * k - x;
+    pane.scrollTop = (pane.scrollTop + y) * k - y;
+  }
+  // as much of it as fits, but never too small to make out
+  sizeTo(Math.max(0.7, Math.min(1, pane.clientWidth / body.scrollWidth)), 0, 0);
+  pane.scrollTo(0, 0);
+  requestAnimationFrame(()=> wrap.classList.add("show"));
+  wrap.querySelector(".wide-bar").addEventListener("click", (e)=>{
+    const b = e.target.closest("button");
+    if(!b) return;
+    if(b.dataset.by) sizeTo(size * (b.dataset.by > 0 ? 1.25 : 0.8), pane.clientWidth / 2, pane.clientHeight / 2);
+    else closeImageZoom();
+  });
+  let apart = 0, began = 1;
+  const spread = (t)=> Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
+  pane.addEventListener("touchstart", (e)=>{ if(e.touches.length === 2){ apart = spread(e.touches); began = size; } }, { passive: true });
+  pane.addEventListener("touchmove", (e)=>{
+    if(e.touches.length !== 2 || !apart) return;
+    e.preventDefault();
+    const t = e.touches;
+    sizeTo(began * spread(t) / apart, (t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
+  }, { passive: false });
+  pane.addEventListener("touchend", (e)=>{ if(e.touches.length < 2) apart = 0; }, { passive: true });
+}
+// A thing that can be tapped but looks like any other table is found by
+// accident at best: said once, the first time one is on the page.
+let hinted = false;      // no need to measure them again
+export function hintWide(){
+  if(hinted || !touchFirst() || !Array.from(readInner.querySelectorAll(WIDE)).some(overflowing)) return;
+  // after a jump the way back is offered in the same place: another time then
+  setTimeout(()=>{
+    if(hinted || ui.toast || !readerScreenVisible()) return;
+    hinted = true;
+    if(firstTime("wide")) toast("화면보다 넓은 표와 코드는 " + (paging() ? "가운데를 " : "") + "누르면 크게 볼 수 있어요");
+  });
+}
+
 // Ran as the page loaded; boot.js calls it once the elements are there.
 export function initImageZoom(){
   // the ink canvas sits over the text and takes the taps while drawing, so
   // this only ever fires when the pen is put away
-  readInner.addEventListener("click", (e)=>{
+  let marking = false;     // the press found words selected: the tap is about those
+  readScroll.addEventListener("pointerdown", ()=>{ const s = window.getSelection(); marking = !!hlBarEl || (!!s && !s.isCollapsed); });
+  readScroll.addEventListener("click", (e)=>{
     if(penMode || !readerScreenVisible()) return;
-    const img = e.target && e.target.closest && e.target.closest("img");
-    if(img) openImageZoom(img.currentSrc || img.src, img.alt);
+    const t = e.target, img = t && t.closest && t.closest(".read-inner img");
+    if(img){ openImageZoom(img.currentSrc || img.src, img.alt); return; }
+    // with a mouse the box scrolls well enough, and a click may be the start of a selection
+    if(marking || !touchFirst() || !t.closest(".read-inner") || t.closest("a, mark") || tapTurns(e.clientX)) return;
+    const box = overflowing(t);
+    if(box) openWide(box);
   });
 }

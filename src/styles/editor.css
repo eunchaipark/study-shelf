@@ -2,11 +2,12 @@
 #editorScreen{background:var(--bg-app);}
 .editor-title-input{
   flex:0 1 360px; min-width:0; height:32px; background:transparent; border:1px solid transparent; color:var(--text-primary);
-  font-size:14px; font-weight:500; font-family:var(--ui-font); padding:0 8px; border-radius:var(--r-sm);
+  font-size:14px; font-weight:500; font-family:var(--ui-font); padding:0 8px; border-radius:var(--r-sm); text-overflow:ellipsis;
   transition:background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
 .editor-title-input:focus{outline:none; background:var(--bg-surface); border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft);}
 #editorScreen .topbar{gap:8px;}
+.bar-gap{flex:1;}
 .editor-title-input::placeholder{color:var(--text-tertiary); font-weight:400;}
 .editor-body{flex:1; min-height:0; display:flex; position:relative;}
 .editor-body.drag-over::after{

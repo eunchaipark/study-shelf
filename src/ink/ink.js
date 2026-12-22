@@ -1,24 +1,27 @@
-import { readerScreenVisible } from "../app/screens.js";
-import { persistFiles } from "../core/state.js";
-import { S } from "../core/storage.js";
 import { setInkFolded } from "./tools.js";
-import { MARKS_SYNC_DELAY } from "../reader/highlights.js";
-import { readScroll, readInner, activeFile, chapterIdx, goChapter, renderChapter } from "../reader/reader.js";
-import { inkTsMap } from "../sync/merge.js";
+import { files } from "../core/state.js";
+import { chapterShown, inkOnSheet, penOnSheet, refreshSheetInk } from "../reader/flow.js";
+import { markClock, notKept, readMarks, writeMarks } from "../reader/marks.js";
+import { flowing, paging } from "../reader/mode.js";
+import { turnPage } from "../reader/pages.js";
+import { readScroll, readInner, readerScreen, activeFile, chapterIdx, goChapter } from "../reader/reader.js";
+import { encodeStrokes } from "../sync/ink-wire.js";
 import { notify } from "../ui/store.js";
 
 /* ---------------- ink (handwriting) layer ----------------
-   Two stacked canvases live inside #readInner (so they scroll with the
-   chapter's own content): a highlight layer (mix-blend-mode:multiply, so
-   marker strokes sit visually behind the text) and an ink layer on top for
-   pen/eraser. Strokes are stored per file+chapter, normalized to 0..1 of
-   the content box so they rescale when font size / width changes.
+   Two stacked canvases live inside the chapter (so they scroll with its
+   own content), while there is something written there or the pen is out:
+   a highlight layer (mix-blend-mode:multiply, so marker strokes sit
+   visually behind the text) and an ink layer on top for pen/eraser.
+   Strokes are stored per file+chapter, normalized to 0..1 of the content
+   box so they rescale when font size / width changes.
    Known limitation: a big font-size change reflows text non-uniformly, so
    ink follows along approximately rather than staying pixel-anchored to a
    specific word. */
 export let inkCanvas = null, inkCtx = null;
 export let highlightCanvas = null, highlightCtx = null;
 export let inkStrokes = [];
+let inkAt = -1;             // the clock they were read or saved under (see marks.js); -1 before that
 export let inkColor = "#3F3A34";
 export let inkSize = 4.5;
 export let inkTool = "pen"; // 'pen' | 'highlighter' | 'eraser'
@@ -35,65 +38,105 @@ export let inkRedoStack = [];          // per-chapter; a fresh stroke clears it,
 // the two-finger gesture (scroll, or a sideways page turn) while the pen is out
 export let inkGesture = null;            // { lastX, lastY, dx, dy, horizontal, fingers } — sticky until every finger lifts
 export let inkLastLoggedButtons = null;  // last-seen button bits, so the log only fires on a change
-export function inkKey(){ return activeFile ? "ink:"+activeFile.id+":"+chapterIdx : null; }
-export async function loadInkForChapter(){
-  const key = inkKey();
-  const loaded = key ? await S.getJSON(key, []) : [];
-  if(inkKey() !== key) return;   // the chapter changed while these were read
-  inkStrokes = Array.isArray(loaded) ? loaded : [];
-  inkRedoStack = [];
-  // Strokes made before anchoring existed are still chapter-relative. They
-  // are correct at this instant — this is the size they were last seen at
-  // — so pinning them to their blocks now is the one moment that freezes
-  // them where they belong instead of letting them drift further.
-  if(inkStrokes.some(st=> st && st.block == null)){
-    const boxes = inkBlockBoxes();
-    if(boxes.length){
-      inkStrokes.forEach(st=> anchorStroke(st, boxes));
-      saveInkForChapter();
-    }
-  }
+// Everything above that belongs to one chapter. In 이어서 several chapters
+// are on the page, and each brings its own in turn under these names.
+export const emptyPad = ()=> ({ strokes: [], at: -1, redo: [], ink: null, inkC: null, hi: null, hiC: null, top: 0, h: 0 });
+export const padNow = ()=> ({ strokes: inkStrokes, at: inkAt, redo: inkRedoStack, ink: inkCanvas, inkC: inkCtx, hi: highlightCanvas, hiC: highlightCtx, top: inkWinTop, h: inkWinH });
+export function usePad(p){
+  inkStrokes = p.strokes; inkAt = p.at; inkRedoStack = p.redo;
+  inkCanvas = p.ink; inkCtx = p.inkC; highlightCanvas = p.hi; highlightCtx = p.hiC; inkWinTop = p.top; inkWinH = p.h;
+}
+
+export function takeInk({ list, at }){ inkStrokes = list; inkAt = at; inkRedoStack = []; roomForInk(); }
+// The open chapter's strokes from storage, unless the page has moved on by
+// the time they are here.
+export async function loadInk(f, idx, still){
+  const got = await readMarks("ink", f, idx).catch(()=> null);
+  if(!got || !still()) return;
+  takeInk(got);
+  if(!flowing() && inkStrokes.some(st=> st && st.block == null)) pinOldStrokes();
+  showInk();
   updateInkUndoButtons();
 }
-export async function saveInkForChapter(){
-  // everything read before the wait, as in saveHighlights
-  const f = activeFile, idx = chapterIdx, strokes = inkStrokes;
-  if(!f) return;
-  // clock first, as in saveHighlights
-  const set = new Set(f.inkChapters || []);
-  if(strokes.length > 0) set.add(idx); else set.delete(idx);
-  f.inkChapters = Array.from(set).sort((a,b)=>a-b);
-  f.inkTs = Object.assign({}, inkTsMap(f));
-  f.inkTs[idx] = Date.now();
-  await S.setJSON("ink:"+f.id+":"+idx, strokes);
-  await persistFiles(MARKS_SYNC_DELAY);
+// Strokes made before anchoring existed are fractions of the whole chapter's
+// height, as 장별 lays it out. They are correct at this instant — this is the
+// size they were last seen at — so pinning them to their blocks now is the
+// one moment that freezes them where they belong instead of letting them
+// drift further. A page of 쪽 넘김 ends in a screenful of space, and a chapter
+// with a note under its last line in more than its own, so for the measuring
+// it is laid out as it was then. (이어서 leaves them as they are.)
+function pinOldStrokes(){
+  const mode = readerScreen.dataset.mode, top = readScroll.scrollTop;
+  readerScreen.dataset.mode = "chapter";
+  readInner.style.paddingBottom = "";
+  const boxes = inkBlockBoxes();
+  if(boxes.length){
+    inkStrokes.forEach(st=> anchorStroke(st, boxes));
+    saveInkForChapter();
+  }
+  readerScreen.dataset.mode = mode;
+  roomForInk();
+  readScroll.scrollTo({ top, behavior: "instant" });
 }
-// Marks for the open chapter arrived from another device (see syncNow).
-// Mid-stroke, the redraw waits for the pen to lift, and the stroke is
-// then added to what arrived rather than to what was on screen.
-export let marksArrivedMidStroke = false;
-export let inkPressStrokes = [];   // strokes committed during the current pen press
-export async function refreshOpenChapterMarks(){
-  if(!activeFile || !readerScreenVisible()) return;   // opening the book reads them fresh
-  if(inkDrawing){ marksArrivedMidStroke = true; return; }
-  await renderChapter(chapterIdx, false, 0, false);
+export function saveInkForChapter(){
+  if(!activeFile) return Promise.resolve();
+  const { at, done } = writeMarks("ink", activeFile, chapterIdx, inkStrokes);
+  inkAt = at;
+  return done;
 }
-export async function addToArrivedInk(mine){
-  marksArrivedMidStroke = false;
+// Another device's strokes have come in since these were read.
+const inkBehind = ()=> !!activeFile && inkAt !== markClock("ink", activeFile, chapterIdx);
+// One change to a chapter's strokes as they are stored, whichever chapter is
+// open by now.
+export async function changeStoredInk(f, idx, change){
+  let got;
+  try{ got = await readMarks("ink", f, idx); }catch(e){ notKept(e); return; }
+  const strokes = change(got.list), { at, done } = writeMarks("ink", f, idx, strokes);
+  if(activeFile === f && chapterShown(idx)) inkOnSheet(idx, ()=>{
+    takeInk({ list: strokes, at });
+    showInk();
+    updateInkUndoButtons();
+  });
+  await done;
+}
+// What undo, redo and clear work on is the list as it is stored.
+async function onFreshInk(fn){
   const f = activeFile, idx = chapterIdx;
-  if(!f) return;
-  const stored = await S.getJSON("ink:"+f.id+":"+idx, []);
-  if(activeFile !== f || chapterIdx !== idx) return;
-  inkStrokes = (Array.isArray(stored) ? stored : []).concat(mine);
-  await saveInkForChapter();
-  await renderChapter(chapterIdx, false, 0, false);
+  if(inkBehind()){
+    await loadInk(f, idx, ()=> activeFile === f && chapterIdx === idx && !inkDrawing);
+    if(activeFile !== f || chapterIdx !== idx || inkBehind()) return;
+  }
+  fn();
+}
+// Marks for a chapter on the page arrived from another device (see syncNow).
+// Mid-stroke, the redraw waits for the pen to lift, and the stroke is then
+// added to what arrived rather than to what was on screen.
+export async function refreshInk(){
+  if(inkDrawing) return;
+  if(flowing()){ await refreshSheetInk(); return; }
+  if(!inkBehind()) return;
+  const f = activeFile, idx = chapterIdx;
+  await loadInk(f, idx, ()=> activeFile === f && chapterIdx === idx && !inkDrawing);
+}
+export let inkPressStrokes = [];   // strokes committed during the current pen press
+/* ---- the surface ----
+   There only while there is something to show or to write: two canvases
+   several screens tall are a lot to carry around a chapter nobody wrote in. */
+export function showInk(){
+  // (the pen may be put away before it has left the page: that line still ends on it)
+  if(!penMode && !inkStrokes.length && !inkDrawing){ dropInk(); return; }
+  if(!inkCanvas) setupInkCanvas();
+  resizeInkCanvas();
+}
+// A dropped canvas keeps its pixels until it is garbage collected, and
+// iOS counts every live one against a fixed total: quick page turns
+// could exhaust it, and drawing then silently stopped working.
+export function dropInk(){
+  for(const c of [inkCanvas, highlightCanvas]) if(c){ c.width = c.height = 0; c.remove(); }
+  inkCanvas = inkCtx = highlightCanvas = highlightCtx = null;
+  inkWinTop = inkWinH = 0;
 }
 export function setupInkCanvas(){
-  // A dropped canvas keeps its pixels until it is garbage collected, and
-  // iOS counts every live one against a fixed total: quick page turns
-  // could exhaust it, and drawing then silently stopped working.
-  if(inkCanvas){ inkCanvas.width = inkCanvas.height = 0; inkCanvas.remove(); }
-  if(highlightCanvas){ highlightCanvas.width = highlightCanvas.height = 0; highlightCanvas.remove(); }
   highlightCanvas = document.createElement("canvas");
   highlightCanvas.className = "ink-canvas highlight-layer";
   readInner.appendChild(highlightCanvas);
@@ -105,7 +148,6 @@ export function setupInkCanvas(){
   inkCtx = inkCanvas.getContext("2d");
 
   wireInkPointerEvents();
-  resizeInkCanvas();
 }
 /* ---- the ink surface is a window onto the chapter, not the whole of it --
    A canvas spanning the entire chapter is what forced the earlier
@@ -137,16 +179,18 @@ export function layoutInkWindow(force){
   const { w, h } = inkContentSize();
   const viewH = readScroll.clientHeight || 1;
   const margin = Math.max(240, Math.round(viewH));
-  const winH = Math.min(h, viewH + margin * 2);
   const visTop = readScroll.scrollTop - readInner.offsetTop;
+  // the part of the chapter that is on the screen: all of it can be, or
+  // (in 이어서) only its first or last lines
+  const from = Math.max(0, Math.min(h, visTop)), to = Math.max(0, Math.min(h, visTop + viewH));
 
   // still inside the current window (and nothing resized)? nothing to do —
   // this is the common case on every scroll event
-  if(!force && winH === inkWinH && visTop >= inkWinTop && visTop + viewH <= inkWinTop + inkWinH
-     && inkCanvas.style.width === w + "px"){
+  if(!force && from >= inkWinTop && to <= inkWinTop + inkWinH && inkCanvas.style.width === w + "px"){
     return false;
   }
-  const top = Math.max(0, Math.min(Math.round(visTop - margin), Math.max(0, h - winH)));
+  const top = Math.round(Math.max(0, Math.min(h - 1, visTop - margin)));
+  const winH = Math.max(1, Math.round(Math.min(h, visTop + viewH + margin)) - top);
   inkWinTop = top;
   inkWinH = winH;
 
@@ -164,7 +208,25 @@ export function layoutInkWindow(force){
   return true;
 }
 export function resizeInkCanvas(){
+  if(inkCanvas) roomForInk();
   if(layoutInkWindow(true)) redrawInk();
+}
+// 쪽 넘김 can leave most of a page free under a chapter's last line, and a
+// note written there reaches lower than the chapter does in the other ways
+// of reading. It goes on that far then, rather than cut the note off.
+const ROOM_BELOW = 96;      // .read-inner's own, in reading.css
+function roomForInk(){
+  let room = 0;
+  if(!paging()){
+    const boxes = inkBlockBoxes(), end = boxes.length ? boxes[boxes.length - 1].top + boxes[boxes.length - 1].height : 0;
+    for(const s of inkStrokes){
+      if(s.block == null || !boxes.length) continue;
+      const m = strokeYMap(s, 0, boxes);
+      room = Math.max(room, m.off + boundsOf(s).y1 * m.scale + (s.width || 8) + 16 - end);
+    }
+  }
+  const pad = room > ROOM_BELOW && room < 8000 ? Math.ceil(room) + "px" : "";
+  if(readInner.style.paddingBottom !== pad) readInner.style.paddingBottom = pad;
 }
 // Scrolling only costs anything on the rare frame that leaves the margin.
 export function syncInkWindow(){
@@ -388,18 +450,42 @@ export function strokeWidthFor(e, toolOverride){
   return inkSize*(0.6+pressure*0.8);
 }
 export function undoLastStroke(){
-  if(inkStrokes.length===0) return;
-  inkRedoStack.push(inkStrokes.pop());
-  saveInkForChapter();
-  redrawInk();
-  updateInkUndoButtons();
+  return onFreshInk(()=>{
+    if(inkStrokes.length===0) return;
+    inkRedoStack.push(inkStrokes.pop());
+    saveInkForChapter();
+    redrawInk();
+    updateInkUndoButtons();
+  });
 }
 export function redoLastStroke(){
-  if(inkRedoStack.length===0) return;
-  inkStrokes.push(inkRedoStack.pop());
-  saveInkForChapter();
-  redrawInk();
-  updateInkUndoButtons();
+  return onFreshInk(()=>{
+    if(inkRedoStack.length===0) return;
+    inkStrokes.push(inkRedoStack.pop());
+    saveInkForChapter();
+    redrawInk();
+    updateInkUndoButtons();
+  });
+}
+// Everything written in the open chapter, taken off. Answers with the way to
+// put it back: under whatever has been written since, open or not by then. A
+// device that hadn't heard of it may have sent the same strokes along with
+// one more: those that are there again are not put back twice.
+export async function wipeInk(){
+  let back = null;
+  await onFreshInk(()=>{
+    if(!inkStrokes.length) return;
+    const f = activeFile, idx = chapterIdx, wiped = inkStrokes;
+    inkStrokes = []; inkRedoStack = [];
+    saveInkForChapter();
+    redrawInk();
+    updateInkUndoButtons();
+    back = ()=> files.includes(f) ? changeStoredInk(f, idx, (now)=>{
+      const there = new Set(now.map(s=> encodeStrokes([s])));
+      return wiped.filter(s=> !there.has(encodeStrokes([s]))).concat(now);
+    }) : null;
+  });
+  return back;
 }
 export function updateInkUndoButtons(){ notify(); }
 // Brush-size cursor ring: only for pen/mouse (hover-capable pointers) — a
@@ -481,9 +567,12 @@ export const inkGestureEnd = (e)=>{
   }
   const g = inkGesture;
   inkGesture = null;
-  const turn = g.horizontal && Math.abs(g.dx) > inkTurnThreshold() && e.type !== "touchcancel";
+  const over = e.type === "touchcancel";
+  const turn = !over && g.horizontal && Math.abs(g.dx) > inkTurnThreshold();
   inkGestureRelease(turn);
-  if(turn) goChapter(g.dx < 0 ? 1 : -1);
+  if(turn){ if(paging()) turnPage(g.dx < 0 ? 1 : -1); else goChapter(g.dx < 0 ? 1 : -1); }
+  // there is nothing to scroll in 쪽 넘김: up and down turn the page as well
+  else if(!over && paging() && !g.horizontal && Math.abs(g.dy) > 64) turnPage(g.dy < 0 ? 1 : -1);
 };
 // Pointer Events' button-bit convention for a stylus barrel button is
 // inconsistent across Android/Samsung builds (and some intercept the
@@ -516,6 +605,7 @@ export function wireInkPointerEvents(){
     }
     if(e.pointerType==="pen"){ inkActiveStylusId = e.pointerId; inkLastPenActivityTs = inkLastPenContactTs = Date.now(); }
     e.preventDefault();
+    penOnSheet(e.currentTarget);      // the chapter under the pen is the one written in
     if(layoutInkWindow(false)) redrawInk();
     const barrelHeld = isBarrelHeld(e);
     if(e.pointerType==="pen") inkDebugLog("pen down: button="+e.button+" buttons="+e.buttons+" barrelHeld="+barrelHeld);
@@ -613,7 +703,7 @@ export function wireInkPointerEvents(){
     }
     if(committed.length){
       inkRedoStack = [];
-      if(marksArrivedMidStroke) addToArrivedInk(committed);
+      if(inkBehind()) changeStoredInk(activeFile, chapterIdx, (stored)=> stored.concat(committed));
       else {
         saveInkForChapter();
         updateInkUndoButtons();
@@ -625,8 +715,8 @@ export function wireInkPointerEvents(){
     // A touch that never moved draws nothing, so it can mean something
     // else: fold the tools away for a clear page, or bring them back.
     else if(e && e.type === "pointerup" && Date.now() - inkDownAt < 350 && !inkPressClosedFlyout) setInkFolded(!inkToolsFolded);
-    if(!committed.length && marksArrivedMidStroke){ marksArrivedMidStroke = false; refreshOpenChapterMarks(); }
     inkActivePointerId = null;
+    if(!committed.length) refreshInk();
   };
   inkCanvas.addEventListener("pointerup", endStroke);
   inkCanvas.addEventListener("pointercancel", endStroke);
@@ -641,7 +731,7 @@ export function wireInkPointerEvents(){
 }
 
 // Other modules read these directly and change them through here.
-export function setInkStrokes(v){ return (inkStrokes = v); }
+export function setInkStrokes(v, at){ inkStrokes = v; inkAt = at; inkRedoStack = []; inkDrawing = null; inkActivePointerId = null; }
 export function setInkColor(v){ return (inkColor = v); }
 export function setInkSize(v){ return (inkSize = v); }
 export function setInkTool(v){ return (inkTool = v); }
@@ -649,8 +739,6 @@ export function assignPenMode(v){ return (penMode = v); }
 export function setInkToolsFolded(v){ return (inkToolsFolded = v); }
 export function setInkPressClosedFlyout(v){ return (inkPressClosedFlyout = v); }
 export function setInkDrawing(v){ return (inkDrawing = v); }
-export function setInkActivePointerId(v){ return (inkActivePointerId = v); }
-export function setInkRedoStack(v){ return (inkRedoStack = v); }
 
 // Ran as the page loaded; boot.js calls it once the elements are there.
 export function initInk(){
@@ -683,13 +771,13 @@ export function initInk(){
     inkGesture.dx += mx; inkGesture.dy += my;
     // decide the axis once there is enough movement to tell; once sideways,
     // stop scrolling so the page does not wobble under the turn
-    if(!inkGesture.horizontal && Math.abs(inkGesture.dx) > 20 && Math.abs(inkGesture.dx) > Math.abs(inkGesture.dy) * INK_TURN_DOMINANCE){
+    if(!inkGesture.horizontal && !flowing() && Math.abs(inkGesture.dx) > 20 && Math.abs(inkGesture.dx) > Math.abs(inkGesture.dy) * INK_TURN_DOMINANCE){
       inkGesture.horizontal = true;
     }
     if(inkGesture.horizontal){ inkGesturePreview(inkGesture.dx); return; }
     // .read-scroll has scroll-behavior:smooth for deliberate jumps; that
     // would animate every one of these per-frame drags, so bypass it
-    if(my) readScroll.scrollTo({ top: readScroll.scrollTop - my, behavior: "instant" });
+    if(my && !paging()) readScroll.scrollTo({ top: readScroll.scrollTop - my, behavior: "instant" });
   }, { passive: false });
   readScroll.addEventListener("touchend", inkGestureEnd, { passive: true });
   readScroll.addEventListener("touchcancel", inkGestureEnd, { passive: true });

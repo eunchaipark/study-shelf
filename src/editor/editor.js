@@ -4,13 +4,18 @@ import { $ } from "../core/dom.js";
 import { S } from "../core/storage.js";
 import { isOsFileDrag } from "../import/drop.js";
 import { readFileAsDataURL, IMAGE_EXT_RE } from "../import/upload.js";
+import { penMode } from "../ink/ink.js";
+import { setPenMode } from "../ink/tools.js";
 import { chapterChunks, renderChapterHtml } from "../reader/chapters.js";
-import { readerScreen, libraryScreen, activeFile, chapterIdx, renderChapter } from "../reader/reader.js";
-import { setReaderLastWidth } from "../reader/resize.js";
+import { refreshMarks } from "../reader/marks.js";
+import { readerScreen, libraryScreen, activeFile, readScroll } from "../reader/reader.js";
+import { fitScreen, relaid } from "../reader/resize.js";
 import { fileContentTs } from "../sync/merge.js";
 import { bodyMissing } from "../sync/payloads.js";
+import { afterMotion } from "../ui/motion.js";
 import { closeAllOverlays } from "../ui/overlays.js";
 import { renderAll } from "../ui/store.js";
+import { openDialog } from "../ui/ui-state.js";
 
 /* ---------------- md editor (new file + edit existing) ---------------- */
 export let editorScreen;
@@ -37,6 +42,7 @@ export async function openEditor(f){
   const body = f ? await S.getText("file-content:"+f.id) : "";
   if(f && body == null){ bodyMissing(f); return; }
   editorReturnScreen = readerScreenVisible() ? "reader" : "library";
+  if(penMode) setPenMode(false);       // left on under the editor, it took the first press of the back button
   editingFileId = f ? f.id : null;
   editorOpenedContentTs = f ? fileContentTs(f) : 0;
   editorTitleInput.value = f ? f.title : "";
@@ -50,24 +56,53 @@ export async function openEditor(f){
   editorTextarea.style.flex = "";
   editorPreviewScroll.style.flex = "";
   applyEditorPreviewState();
-  libraryScreen.classList.add("hidden");
-  readerScreen.classList.add("hidden");
-  editorScreen.classList.remove("hidden");
+  raiseEditor();
   editorTextarea.focus();
   syncBackGuard();
 }
+/* The editor comes up over the screen it was opened from and goes back down
+   to it, as a book does over the shelf. That screen is only put away once it
+   is covered; going down, .leaving already counts as closed. */
+function raiseEditor(){
+  const s = editorScreen;
+  s.classList.remove("hidden", "leaving");
+  s.classList.add("arriving");
+  s.inert = false;
+  afterMotion(s, ()=>{
+    if(!s.classList.contains("arriving")) return;     // closed again on its way up
+    s.classList.remove("arriving");
+    libraryScreen.classList.add("hidden");
+    readerScreen.classList.add("hidden");
+  });
+}
+export function lowerEditor(){
+  const s = editorScreen;
+  s.classList.remove("arriving");
+  s.classList.add("leaving");
+  s.inert = true;
+  afterMotion(s, ()=>{
+    if(!s.classList.contains("leaving")) return;      // opened again on its way down
+    s.classList.remove("leaving");
+    s.classList.add("hidden");
+    s.inert = false;
+  });
+}
+export function editorOpen(){ return !!editorScreen && !editorScreen.classList.contains("hidden") && !editorScreen.classList.contains("leaving"); }
+// the way out by the back button or 닫기: not over something half written
+export function askToCloseEditor(){ if(editorIsDirty()) openDialog("leaveEditor"); else closeEditor(); }
 // discard path (back button, nothing saved) — storage is unchanged, so
 // just reveal whichever screen was showing before, no reload needed
 export function closeEditor(){
-  editorScreen.classList.add("hidden");
+  lowerEditor();
   editingFileId = null;
   if(editorReturnScreen==="reader" && activeFile){
     readerScreen.classList.remove("hidden");
     // Marks may have arrived while the editor covered the reader (a hidden
-    // reader isn't refreshed), and its next save would write the stale
-    // list over them; the width may have changed too. Read both afresh.
-    setReaderLastWidth(window.innerWidth);
-    renderChapter(chapterIdx, false, 0, false);
+    // reader isn't refreshed), and the screen may have been turned.
+    fitScreen();
+    relaid();
+    refreshMarks();
+    readScroll.focus({ preventScroll: true });
   } else {
     libraryScreen.classList.remove("hidden");
     renderAll();
@@ -169,7 +204,7 @@ export function applyEditorPreviewState(){
 }
 export let editorPreviewDebounce = null;
 export function scheduleEditorPreviewRefresh(){
-  if(editorScreen.classList.contains("hidden")) return;
+  if(!editorOpen()) return;
   if(!isEditorSplitView() && !editorPreviewOn) return; // preview pane not visible right now, nothing to refresh
   clearTimeout(editorPreviewDebounce);
   editorPreviewDebounce = setTimeout(renderEditorPreviewContent, 250);

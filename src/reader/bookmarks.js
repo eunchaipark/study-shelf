@@ -1,8 +1,14 @@
+import { later } from "../core/clock.js";
 import { readerScreenVisible } from "../app/screens.js";
+import { firstTime } from "../core/hints.js";
 import { files, persistFiles } from "../core/state.js";
 import { genId } from "../core/text.js";
-import { MARKS_SYNC_DELAY, readerBlocks } from "./highlights.js";
-import { readScroll, readInner, activeFile, activeChapters, chapterIdx, renderChapter } from "./reader.js";
+import { shownChapters } from "./flow.js";
+import { readerBlocks } from "./highlights.js";
+import { goToPlace } from "./jump.js";
+import { MARKS_SYNC_DELAY } from "./marks.js";
+import { placeNow, viewBand } from "./place.js";
+import { activeFile, activeChapters, chapterIdx } from "./reader.js";
 import { clipText, mergeBookmarks, setBookmarks, liveBookmarks } from "../sync/merge.js";
 import { notify } from "../ui/store.js";
 import { toast } from "../ui/toast.js";
@@ -11,7 +17,7 @@ import { toast } from "../ui/toast.js";
    A bookmark is put on the paragraph at the top of the screen, and the
    button shows filled while one is in view — tapped then, it takes that
    one out again. The 책갈피 tab beside the contents lists them all. */
-export let chapterBms = [];          // [{ m, el }] for the chapter on screen
+export let chapterBms = [];          // [{ m, el }] for the chapters on the page
 // a block's opening words as they read: formulas carry their TeX source
 // as hidden text, which is not what anyone would recognise in a list
 export function blockSnippet(el){
@@ -35,21 +41,14 @@ export function bookmarkBlock(m, blocks){
   }
   return at;
 }
-// the line being read: a little below the top edge of the pane
-export const readingLine = ()=> readScroll.getBoundingClientRect().top + 24;
+// the line being read, and the words it is found again by
 export function currentAnchor(){
-  const blocks = readerBlocks();
-  if(!blocks.length) return null;
-  const line = readingLine();
-  let i = blocks.findIndex(el=> el.getBoundingClientRect().bottom > line);
-  if(i < 0) i = blocks.length - 1;
-  const r = blocks[i].getBoundingClientRect();
-  const o = (r.height > 0 && r.top < line) ? Math.min(1, (line - r.top) / r.height) : 0;
-  return { b: i, o: Math.round(o * 1000) / 1000, t: blockSnippet(blocks[i]) };
+  const p = placeNow();
+  return p && { ...p, t: blockSnippet(readerBlocks()[p.b]) };
 }
 export function bookmarksInView(){
   if(!chapterBms.length) return [];
-  const top = readScroll.getBoundingClientRect().top, bottom = top + readScroll.clientHeight;
+  const { top, bottom } = viewBand();
   return chapterBms.filter(({ m, el })=>{
     if(!el.isConnected) return false;
     const r = el.getBoundingClientRect();
@@ -72,12 +71,12 @@ export function queueBookmarkCheck(){
   requestAnimationFrame(()=>{ bmCheckQueued = false; updateBookmarkBtn(); });
 }
 export function refreshBookmarkUI(){
-  readInner.querySelectorAll(":scope > .bm-mark").forEach(el=> el.classList.remove("bm-mark"));
+  const list = activeFile ? liveBookmarks(activeFile) : [];
   chapterBms = [];
-  if(activeFile){
-    const blocks = readerBlocks();
-    for(const m of liveBookmarks(activeFile)){
-      if(m.ch !== chapterIdx) continue;
+  for(const { ch, el } of shownChapters()){
+    el.querySelectorAll(":scope > .bm-mark").forEach(b=> b.classList.remove("bm-mark"));
+    const here = list.filter(m=> m.ch === ch), blocks = here.length ? readerBlocks(el) : [];
+    for(const m of here){
       const i = bookmarkBlock(m, blocks);
       if(i < 0) continue;
       blocks[i].classList.add("bm-mark");
@@ -93,7 +92,9 @@ export function bookmarkRows(){
   list.sort((a, b)=> a.ch - b.ch || a.b - b.b || a.o - b.o || a.ts - b.ts);
   return list.map(m=>{
     const chapter = activeChapters[Math.min(m.ch, activeChapters.length - 1)];
-    return { m, chapter: chapter ? chapter.title : "" };
+    const title = chapter ? chapter.title : "";
+    // put on the chapter's own heading it would say the same thing twice
+    return { m, chapter: title, words: m.t && title.startsWith(m.t.replace(/…$/, "")) ? "" : m.t || "(그림·수식)" };
   });
 }
 // the clock moves as for any other change to the record, so a version
@@ -101,7 +102,7 @@ export function bookmarkRows(){
 export function saveBookmarks(f, list){
   if(!f || !files.includes(f)) return;
   setBookmarks(f, list);
-  f.updatedTs = Date.now();
+  f.updatedTs = later(f.updatedTs);
   if(f === activeFile) refreshBookmarkUI();
   persistFiles(MARKS_SYNC_DELAY);
 }
@@ -109,15 +110,10 @@ export function removeBookmarks(f, ids, undoable){
   if(!f) return;
   const gone = liveBookmarks(f).filter(m=> ids.includes(m.id));
   if(!gone.length) return;
-  const now = Date.now();
-  // later than the bookmark itself even if another device's clock ran ahead
-  const tombs = gone.map(m=> ({ id: m.id, ts: Math.max(now, m.ts + 1), del: true }));
+  const tombs = gone.map(m=> ({ id: m.id, ts: later(m.ts), del: true }));
   saveBookmarks(f, mergeBookmarks(f.bookmarks, tombs));
   if(!undoable) return;
-  toast(gone.length > 1 ? "책갈피 " + gone.length + "개를 뺐어요" : "책갈피를 뺐어요", "되돌리기", ()=>{
-    const t = Date.now();
-    saveBookmarks(f, mergeBookmarks(f.bookmarks, gone.map((m, k)=> Object.assign({}, m, { ts: Math.max(t, tombs[k].ts + 1) }))));
-  });
+  toast(gone.length > 1 ? "책갈피 " + gone.length + "개를 뺐어요" : "책갈피를 뺐어요", "되돌리기", ()=> saveBookmarks(f, mergeBookmarks(f.bookmarks, gone.map((m, k)=> Object.assign({}, m, { ts: later(tombs[k].ts) })))));
 }
 export function toggleBookmark(){
   if(!activeFile || !readerScreenVisible()) return;
@@ -127,31 +123,13 @@ export function toggleBookmark(){
   if(!a) return;
   const m = { id: genId(), ch: chapterIdx, b: a.b, o: a.o, t: a.t, ts: Date.now() };
   saveBookmarks(activeFile, mergeBookmarks(activeFile.bookmarks, [m]));
-  toast("책갈피를 꽂았어요 · 목차의 책갈피 탭에 모여요");
+  toast(firstTime("bookmarks") ? "책갈피를 꽂았어요 · 목차 옆 탭에 모여요" : "책갈피를 꽂았어요");
 }
 export function goToBookmark(m){
   if(!activeFile) return;
-  const ch = Math.max(0, Math.min(m.ch, activeChapters.length - 1));
-  // renderChapter puts the text in before its first wait; what it still
-  // waits for is marks, which don't move the page
-  if(ch !== chapterIdx) renderChapter(ch, true, 0, true);
-  const blocks = readerBlocks();
-  const i = bookmarkBlock(m, blocks);
-  if(i < 0) return;
-  const el = blocks[i];
-  let expect = -1;
-  const place = ()=>{
-    const sr = readScroll.getBoundingClientRect(), r = el.getBoundingClientRect();
-    readScroll.scrollTo({ top: Math.max(0, readScroll.scrollTop + r.top - sr.top + (m.o || 0) * r.height - 24), behavior: "instant" });
-    expect = readScroll.scrollTop;
-  };
-  place();
-  // pictures above it that are still loading push it down: follow them,
-  // unless the reader has moved on in the meantime
-  readInner.querySelectorAll("img").forEach(im=>{
-    if(im.complete) return;
-    im.addEventListener("load", ()=>{ if(el.isConnected && Math.abs(readScroll.scrollTop - expect) < 2) place(); }, { once:true });
-  });
+  goToPlace({ ...m, ch: Math.max(0, Math.min(m.ch, activeChapters.length - 1)) });
+  const blocks = readerBlocks(), el = blocks[bookmarkBlock(m, blocks)];
+  if(!el) return;
   el.classList.remove("bm-flash"); void el.offsetWidth;
   el.classList.add("bm-flash");
   setTimeout(()=> el.classList.remove("bm-flash"), 1700);

@@ -1,3 +1,4 @@
+import { later } from "./clock.js";
 import { S } from "./storage.js";
 import { settledTitle } from "./text.js";
 import { reconcileFolderTree } from "../library/folders.js";
@@ -5,6 +6,7 @@ import { lineMap } from "../reader/reader.js";
 import { fileContentTs } from "../sync/merge.js";
 import { scheduleSync } from "../sync/schedule.js";
 import { setPrefsUpdatedTs, prefsUpdatedTs, bumpLibraryRev, setPendingTombs } from "../sync/state.js";
+import { motionBefore } from "../ui/motion.js";
 
 /* ---------------- library state ---------------- */
 export let folders = [];   // [{id, name, parentId}]  parentId=null -> root-level folder
@@ -45,7 +47,6 @@ export function famOf(p){
 // the mark, under the cloud's own clock; updated, it would read 고딕 and,
 // the clocks being equal, never look at the cloud's copy again.
 export let prefsMarked = false;
-export let turnMotion = "";        // "" until loaded, then off | normal | slow
 // IndexedDB's initial open+read is async, so a file dropped/uploaded in the
 // first instant after page load could otherwise race loadLibrary()'s
 // reassignment of `files` and get silently overwritten. Anything that
@@ -102,16 +103,14 @@ export async function loadPrefs(){
   readLine = Number(prefs.readLine) || 1.85;
   readLineByScreen = lineMap(prefs.readLineByScreen);
   readFamily = famOf(prefs) || "sans";
-  // never chosen: take the system's word for it
-  turnMotion = ["off","normal","slow"].includes(prefs.turnMotion) ? prefs.turnMotion
-    : ((window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) ? "off" : "normal");
+  motionBefore(prefs.turnMotion);
   setPrefsUpdatedTs(prefs.updatedTs || 0);
   prefsMarked = famMarked(prefs);
 }
 export async function persistPrefs(){
-  setPrefsUpdatedTs(Date.now());
+  setPrefsUpdatedTs(later(prefsUpdatedTs));
   prefsMarked = true;
-  await S.setJSON("app:prefs", {sortMode, density, customBg, customText, readLine, readLineByScreen, readFamily, famV: FAM_V, turnMotion, updatedTs: prefsUpdatedTs});
+  await S.setJSON("app:prefs", {sortMode, density, customBg, customText, readLine, readLineByScreen, readFamily, famV: FAM_V, updatedTs: prefsUpdatedTs});
   scheduleSync();
 }
 
@@ -129,4 +128,3 @@ export function setReadLine(v){ return (readLine = v); }
 export function setReadLineByScreen(v){ return (readLineByScreen = v); }
 export function setReadFamily(v){ return (readFamily = v); }
 export function setPrefsMarked(v){ return (prefsMarked = v); }
-export function setTurnMotion(v){ return (turnMotion = v); }

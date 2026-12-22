@@ -5,9 +5,14 @@ import { folders } from "../../core/state.js";
 import { openEditor } from "../../editor/editor.js";
 import { moveBooks } from "../../library/actions.js";
 import { exportFileAsMarkdown } from "../../library/backup.js";
+import { coverFormat, progressWords } from "../../library/covers.js";
 import { folderPathLabel } from "../../library/folders.js";
 import { startPicking } from "../../ui/shelf-nav.js";
 import { openDialog } from "../../ui/ui-state.js";
+
+export const DAY = new Intl.DateTimeFormat("ko-KR", {month:"short", day:"numeric"});
+// what isn't written on the shelf itself
+const facts = (f)=> [progressWords(f), (f.chapterCount || 0) + "장", coverFormat(f), DAY.format(new Date(f.updatedTs || 0))].join(" · ");
 
 // current: the folder to tick, when all the books share one
 export function folderChoices(onPick, current){
@@ -20,6 +25,7 @@ export function folderChoices(onPick, current){
 }
 export function bookMenu(f){
   return [
+    { heading: facts(f) },
     { label: "본문 편집", icon: SquarePen, onSelect: ()=> openEditor(f) },
     { label: "이름 바꾸기", icon: PencilLine, hint: "F2", onSelect: ()=> openDialog("renameBook", { id: f.id }) },
     { label: "마크다운으로 저장", icon: Download, onSelect: ()=> exportFileAsMarkdown(f) },

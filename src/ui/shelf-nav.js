@@ -4,9 +4,8 @@ import { folderPath, libView, searchQuery, setFolderPath, setLibView, setSearchQ
 import { folderAncestorPath } from "../library/folders.js";
 import { scheduleContentSearch } from "../library/search.js";
 import { visibleFilesCached } from "../library/view.js";
-import { closeLibDrawer } from "./overlays.js";
 import { renderAll } from "./store.js";
-import { ui, setUi } from "./ui-state.js";
+import { shelfLayout, ui, setUi } from "./ui-state.js";
 
 const toTop = ()=>{ const el = document.getElementById("libMain"); if(el) el.scrollTop = 0; };
 
@@ -15,21 +14,32 @@ export function search(q){
   setSearchQuery(q);
   scheduleContentSearch();
   renderAll();
+  syncBackGuard();
 }
-// a shelf picked from the sidebar: the whole of it, from the top
+// a shelf picked from the sidebar or the bar: the whole of it, from the top
 export function showShelf(view, path){
   if(searchQuery){ setSearchQuery(""); scheduleContentSearch(); }
   setLibView(view);
   setFolderPath(path || []);
   ui.picking = false; ui.picked = new Set();
-  closeLibDrawer();
   renderAll();
   syncBackGuard();
   toTop();
 }
 export function showFolder(id){ expandedFolders.add(id); showShelf("browse", folderAncestorPath(id)); }
+/* Out of a folder: into the one around it, then to the page of folders —
+   which the open sidebar already is, so there it is 전체. */
 export function goUp(){
-  if(libView === "browse" && folderPath.length > 1) showShelf("browse", folderPath.slice(0, -1));
+  const path = folderPath.slice(0, -1);
+  if(path.length || (folderPath.length && shelfLayout() !== "side")) showShelf("browse", path);
+  else showShelf("all");
+}
+/* The back button on the shelf itself: out of the search, up through the
+   folders, then to 전체. From there it leaves the app, as it always did. */
+export function shelfIsHome(){ return !searchQuery && libView === "all"; }
+export function shelfBack(){
+  if(searchQuery) search("");
+  else if(libView === "browse") goUp();
   else showShelf("all");
 }
 

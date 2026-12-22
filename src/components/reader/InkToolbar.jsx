@@ -1,5 +1,6 @@
 import { ChevronDown, Eraser, Redo2, Trash2, Undo2 } from "lucide-react";
 import { useApp } from "../../hooks/useApp.js";
+import { Presence } from "../../hooks/usePresence.js";
 import { inkColor, inkRedoStack, inkSize, inkStrokes, inkTool, inkToolsFolded, penMode, redoLastStroke, undoLastStroke } from "../../ink/ink.js";
 import { clearInk, inkFly, pickEraser, pickHighlighter, pickPen, pickSize, setInkFolded, setPenMode, toggleInkFly } from "../../ink/tools.js";
 import { Tip } from "../ui/Tip.jsx";
@@ -19,24 +20,24 @@ function Swatch({ tool, color, label, pick }){
 }
 export function InkToolbar(){
   useApp();
-  if(!penMode) return null;
-  if(inkToolsFolded) return (
-    <button type="button" className="ink-pill" id="inkPill" aria-label="필기 도구 펼치기" onClick={()=> setInkFolded(false)}><Current /><ChevronDown className="caret" aria-hidden="true" /></button>
-  );
   const size = SIZES.find(s=> s[0] === inkSize) || SIZES[1];
-  return (
+  return <>
+    <Presence>{penMode && inkToolsFolded && (
+      <button type="button" className="ink-pill" id="inkPill" aria-label="필기 도구 펼치기" onClick={()=> setInkFolded(false)}><Current /><ChevronDown className="caret" aria-hidden="true" /></button>
+    )}</Presence>
+    <Presence>{penMode && !inkToolsFolded && (
     <div className="ink-bar" id="inkPop" role="toolbar" aria-label="필기 도구">
-      {inkFly === "color" && (
+      <Presence>{inkFly === "color" && (
         <div className="ink-fly" role="group" aria-label="펜 색">
           <div className="ink-fly-row">{PENS.map(([c, l])=> <Swatch key={c} tool="pen" color={c} label={l} pick={pickPen} />)}</div>
           <div className="ink-fly-row">{MARKERS.map(([c, l])=> <Swatch key={c} tool="highlighter" color={c} label={l} pick={pickHighlighter} />)}</div>
         </div>
-      )}
-      {inkFly === "size" && (
+      )}</Presence>
+      <Presence>{inkFly === "size" && (
         <div className="ink-fly at-size" role="group" aria-label="선 굵기">
           <div className="ink-fly-row">{SIZES.map(([v, l, d])=> <button type="button" key={v} className={`ink-size-btn${v === inkSize ? " active" : ""}`} aria-label={l} aria-pressed={v === inkSize} onClick={()=> pickSize(v)}><Dot d={d} /></button>)}</div>
         </div>
-      )}
+      )}</Presence>
       <div className="ink-bar-row">
         <button type="button" className={`ink-chip${inkFly === "color" ? " open" : ""}`} aria-label="펜 색" aria-expanded={inkFly === "color"} onClick={()=> toggleInkFly("color")}><Current /><ChevronDown className="caret" aria-hidden="true" /></button>
         <button type="button" className={`ink-chip${inkFly === "size" ? " open" : ""}`} aria-label="선 굵기" aria-expanded={inkFly === "size"} onClick={()=> toggleInkFly("size")}><Dot d={size[2]} /><ChevronDown className="caret" aria-hidden="true" /></button>
@@ -50,5 +51,6 @@ export function InkToolbar(){
         <button type="button" className="ink-act done" id="inkDoneBtn" onClick={()=> setPenMode(false)}>완료</button>
       </div>
     </div>
-  );
+    )}</Presence>
+  </>;
 }

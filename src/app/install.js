@@ -45,9 +45,9 @@ export function openInstallHelp(){
   const edge = /Edg\//i.test(ua);
   const macSafari = !ios && /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|Edg\/|Firefox|Whale/i.test(ua);
   const steps = inApp
-    ? "지금은 다른 앱 안의 화면이라 설치할 수 없어요. 메뉴(<b>⋮</b> 또는 <b>···</b>)에서 <b>" + (ios ? "Safari로 열기" : "다른 브라우저로 열기") + "</b>를 고른 다음, 그 브라우저에서 다시 <b>앱으로 설치</b>를 눌러주세요."
+    ? "다른 앱 안에서는 설치할 수 없어요. 메뉴(<b>⋮</b> 또는 <b>···</b>)에서 <b>" + (ios ? "Safari로 열기" : "다른 브라우저로 열기") + "</b>를 고른 다음 다시 눌러 주세요."
     : iosOther
-      ? "주소창 옆의 <b>공유</b> 버튼(네모에서 화살표가 나오는 모양)을 누르고 <b>홈 화면에 추가</b>를 고르세요. 보이지 않으면 Safari에서 열어 같은 방법으로 추가할 수 있어요."
+      ? "주소창 옆의 <b>공유</b> 버튼(네모에서 화살표가 나오는 모양)을 누르고 <b>홈 화면에 추가</b>를 고르세요. 보이지 않으면 Safari에서 열어 주세요."
       : ipad
         ? "Safari 위쪽의 <b>공유</b> 버튼(네모에서 화살표가 나오는 모양)을 누르고 <b>홈 화면에 추가</b>를 고르세요."
         : ios
@@ -59,7 +59,7 @@ export function openInstallHelp(){
               : macSafari
                 ? "메뉴 막대의 <b>파일 → Dock에 추가</b>를 고르세요. (macOS Sonoma 이상)"
                 : firefox
-                  ? "Firefox는 앱 설치를 지원하지 않아요. <b>크롬</b>이나 <b>엣지</b>에서 이 주소를 열고 설치해주세요. Firefox에서 즐겨찾기로 열어도 인터넷 없이 읽을 수 있어요."
+                  ? "Firefox에서는 설치할 수 없어요. <b>크롬</b>이나 <b>엣지</b>에서 이 주소를 열어 주세요."
                   : edge
                     ? "주소창 오른쪽의 <b>앱 설치 아이콘</b>을 누르거나, <b>··· 메뉴 → 앱 → 이 사이트를 앱으로 설치</b>를 고르세요."
                     : "주소창 오른쪽 끝의 <b>설치 아이콘</b>(모니터에 화살표 모양)을 누르거나, <b>⋮ 메뉴 → 전송, 저장 및 공유 → 앱 설치</b>를 고르세요.";
@@ -67,9 +67,8 @@ export function openInstallHelp(){
   // Safari's: it opens empty and signed out (so does a Mac's Dock web app)
   const browser = iosOther ? "브라우저" : "Safari";
   const note = ios || macSafari
-    ? "설치하면 아이콘으로 바로 열리고, 인터넷이 없어도 읽을 수 있어요. 다만 설치한 앱은 " + browser + "와 저장 공간을 따로 써서 처음엔 서재가 비어 있어요. 앱에서 <b>로그인</b>을 한 번 더 하면 책이 내려와요. 로그인하지 않고 " + browser + "에만 넣은 책은 옮겨지지 않아요."
-    : "설치하면 아이콘으로 바로 열리고, 인터넷이 없어도 읽을 수 있어요. 로그인과 동기화도 그대로예요. 새 버전이 있으면 설정의 <b>앱</b>에서 업데이트하세요. 앱을 지우지 않고 최신본으로 바뀝니다." +
-      (android ? " 휴대폰은 <b>설치 파일</b>로 한 번 깔아 두면, 다음 파일은 그 앱 위에 업데이트돼요." : "");
+    ? "설치한 앱은 " + browser + "와 저장 공간이 달라 처음엔 비어 있어요. 앱에서 로그인하면 책이 내려오고, 로그인 없이 " + browser + "에만 넣은 책은 옮겨지지 않아요."
+    : "";
   openDialog("install", { steps, note, android });
 }
 
@@ -94,7 +93,7 @@ export function initInstall(){
         return;
       }
       try{ localStorage.setItem("hint.install", "1"); }catch(err){}
-      toast("앱으로 설치하면 아이콘으로 바로 열고, 인터넷 없이도 읽을 수 있어요", "설치", installApp);
+      toast("앱으로 설치할 수 있어요", "설치", installApp);
     };
     installHintTimer = setTimeout(offer, 4000);
   });

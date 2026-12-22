@@ -1,58 +1,47 @@
-import { Plus, SquarePen, Upload } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { $ } from "../../core/dom.js";
-import { applyWebUpdate, apkHref, dismissUpdate } from "../../app/update.js";
-import { openEditor } from "../../editor/editor.js";
+import { folderPath, libView, searchQuery } from "../../core/state.js";
 import { useApp } from "../../hooks/useApp.js";
-import { pickFiles } from "../../ui/files.js";
+import { useShelfLayout } from "../../hooks/useMediaQuery.js";
 import { stopPicking } from "../../ui/shelf-nav.js";
 import { openDialog, ui } from "../../ui/ui-state.js";
-import { Button } from "../ui/Button.jsx";
 import { Guard } from "../ui/Guard.jsx";
-import { Menu } from "../ui/Menu.jsx";
+import { PhoneBar } from "./Places.jsx";
 import { ResumeRow } from "./ResumeRow.jsx";
 import { SelectionBar } from "./SelectionBar.jsx";
 import { Shelf } from "./Shelf.jsx";
+import { isFilter } from "./ShelfHead.jsx";
 import { Sidebar } from "./Sidebar.jsx";
 import { TopBar } from "./TopBar.jsx";
+import { UpdateNotice } from "./UpdateNotice.jsx";
 
-function UpdateNotice(){
-  const u = ui.update;
-  if(!u) return null;
-  return (
-    <div className="app-update" id="appUpdate" role="status">
-      <p>{u.text}</p>
-      <div className="app-update-actions">
-        <Button kind="plain" onClick={dismissUpdate}>나중에</Button>
-        {u.apk && <a className="btn btn-ghost" href={apkHref()} download="study-shelf.apk">설치 파일</a>}
-        {u.web && <Button onClick={applyWebUpdate}>업데이트</Button>}
-      </div>
-    </div>
-  );
-}
+// Another place on the shelf fades in whole. Where 전체, 읽는 중 and 다 읽음
+// stand over the books it is one place, and the books in it move about instead.
+const placeKey = (layout)=> searchQuery.trim() ? "search" : layout !== "side" && isFilter(libView) ? "shelf" : libView + folderPath.join();
 
 function Column(){
   useApp();
+  const layout = useShelfLayout(), phone = layout === "phone";
   // While a book is open over it the shelf keeps what it last showed: a page
   // turned or a bookmark set has nothing to say to a hidden list of books.
   const last = useRef(null), screen = $("libraryScreen");
   if(last.current && screen && screen.classList.contains("hidden")) return last.current;
   return last.current = (
-    <div className={`library${ui.railClosed ? " rail-collapsed" : ""}${ui.picking ? " selecting" : ""}`}>
-      <div className="lib-body" id="libBody">
-        <Sidebar />
+    <div className={`library${ui.picking ? " selecting" : ""}`}>
+      <div className="lib-body">
+        {!phone && <Sidebar mini={layout === "rail"} />}
         <div className="lib-col">
-          <TopBar />
+          <TopBar phone={phone} />
           <main className="lib-main" id="libMain">
             <UpdateNotice />
-            {ui.ready && !ui.picking && <ResumeRow />}
-            <Shelf />
+            {ui.ready && <div className="view" key={placeKey(layout)}>
+              <ResumeRow layout={layout} inert={ui.picking} />
+              <Shelf />
+            </div>}
           </main>
         </div>
       </div>
-      <SelectionBar />
-      <Menu side="top" items={[{ label: "파일 올리기", icon: Upload, onSelect: pickFiles }, { label: "새 노트", icon: SquarePen, onSelect: ()=> openEditor(null) }]}
-        trigger={<button type="button" className="lib-fab" id="libFab" aria-label="책 추가"><Plus className="icon" aria-hidden="true" /></button>} />
+      {phone ? <PhoneBar /> : <SelectionBar />}
     </div>
   );
 }

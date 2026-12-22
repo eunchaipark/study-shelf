@@ -1,4 +1,5 @@
 /* What the menus and windows do to books and folders. */
+import { later } from "../core/clock.js";
 import { S } from "../core/storage.js";
 import {
   expandedFolders, files, folderPath, folders, persistFiles, persistFolders, setFiles, setFolderPath, setFolders, setLibView
@@ -16,20 +17,19 @@ export function renameBook(id, value){
   const f = bookById(id), title = labelTitle(value);
   if(!f || !title) return false;
   f.title = title;
-  f.updatedTs = Date.now();
+  f.updatedTs = later(f.updatedTs);
   persistFiles();
   renderAll();
   return true;
 }
 
 export function moveBooks(ids, folderId){
-  const now = Date.now();
   let moved = 0;
   for(const id of ids){
     const f = bookById(id);
     if(!f || (f.folderId || null) === (folderId || null)) continue;
     f.folderId = folderId || null;
-    f.updatedTs = now;
+    f.updatedTs = later(f.updatedTs);
     moved++;
   }
   if(moved){ persistFiles(); renderAll(); }
@@ -87,7 +87,7 @@ export function renameFolder(id, value){
   const fo = folders.find(x=> x.id === id), name = value.trim();
   if(!fo || !name) return false;
   fo.name = name;
-  fo.updatedTs = Date.now();
+  fo.updatedTs = later(fo.updatedTs);
   persistFolders();
   renderAll();
   return true;
@@ -100,7 +100,7 @@ export function folderContents(id){
 }
 export async function deleteFolder(id){
   const { ids } = folderContents(id);
-  files.forEach(f=>{ if(f.folderId && ids.has(f.folderId)){ f.folderId = null; f.updatedTs = Date.now(); } });
+  files.forEach(f=>{ if(f.folderId && ids.has(f.folderId)){ f.folderId = null; f.updatedTs = later(f.updatedTs); } });
   const removed = folders.filter(fo=> ids.has(fo.id));
   setFolders(folders.filter(fo=> !ids.has(fo.id)));
   if(folderPath.some(x=> ids.has(x))){

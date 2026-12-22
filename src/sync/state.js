@@ -9,7 +9,7 @@ import { inkTsMap } from "./merge.js";
    all scoped under users/{uid}/:
      library/main     -> { folders, files, updatedAt }
      library/deleted  -> { ids: {fileId: {ts}}, folders: {folderId: {ts}} }
-     prefs/main       -> { sortMode, density, customBg, customText, readLine, readLineByScreen, readFamily, famV, turnMotion, updatedTs }
+     prefs/main       -> { sortMode, density, customBg, customText, readLine, readLineByScreen, readFamily, famV, updatedTs }
      content/{fileId} -> chunked string: the markdown body
      assets/{fileId}  -> chunked string: JSON map of filename -> data URL
      ink/{fileId}_{chapterIdx} -> chunked string: JSON stroke list

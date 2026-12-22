@@ -5,9 +5,12 @@ import { loadLibrary, loadPrefs, markLibraryReady } from "../core/state.js";
 import { initDrop } from "../import/drop.js";
 import { initInk } from "../ink/ink.js";
 import { initTools } from "../ink/tools.js";
+import { initBars } from "../reader/bars.js";
 import { initContentsPanel } from "../reader/contents-panel.js";
+import { initFlow } from "../reader/flow.js";
 import { initHighlights } from "../reader/highlights.js";
 import { initImageZoom } from "../reader/image-zoom.js";
+import { initLinks } from "../reader/links.js";
 import { initNavigation } from "../reader/navigation.js";
 import { initProgress, saveProgress } from "../reader/progress.js";
 import { initReader, readScroll } from "../reader/reader.js";
@@ -18,14 +21,16 @@ import { syncNow } from "../sync/engine.js";
 import { flushSync } from "../sync/schedule.js";
 import { fb, lastSyncTs, setSyncRetryDelay, syncState, unsubLibrary } from "../sync/state.js";
 import { setSyncStatus } from "../sync/status.js";
+import { initKeyboard } from "../ui/keyboard.js";
 import { onLayersChange } from "../ui/layers.js";
 import { initOverlays } from "../ui/overlays.js";
 import { renderAccount, renderAll } from "../ui/store.js";
 import { ui } from "../ui/ui-state.js";
+import { initAwake } from "./awake.js";
 import { initBack, syncBackGuard } from "./back.js";
 import { initInstall } from "./install.js";
 import { applyUiTheme, initTheme, watchReaderTheme } from "./theme.js";
-import { SW_VERSION, initUpdate, paintUpdateBanner, setWorkerUpdateReady } from "./update.js";
+import { SW_VERSION, checkForUpdate, initUpdate } from "./update.js";
 
 /* The page's elements are there (main.jsx has drawn them): connect the
    modules to them, in the order they have always been set up in. */
@@ -37,8 +42,12 @@ function connect(){
   initSplit();
   initDrop();
   initReader();
+  initFlow();
+  initBars();
+  initAwake();
   watchReaderTheme();
   initImageZoom();
+  initLinks();
   initProgress();
   initNavigation();
   initContentsPanel();
@@ -47,6 +56,7 @@ function connect(){
   initTools();
   initResize();
   initOverlays();
+  initKeyboard();
   onLayersChange(syncBackGuard);
   initBack();
   initInstall();
@@ -79,9 +89,9 @@ export function boot(){
             offered = true;
             // Applying it on the spot used to land mid-chapter, and the app
             // always comes back to the shelf. The shelf keeps the offer up
-            // until it is applied.
-            setWorkerUpdateReady(true);
-            paintUpdateBanner(false);
+            // until it is applied — if there is one to make: a page that came
+            // from the network is the new version, and brought this worker.
+            checkForUpdate({ quiet: true, now: true });
           });
         });
       }).catch(()=>{});

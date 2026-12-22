@@ -4,18 +4,18 @@ import {
   folders, setFolders, files, setFiles, setSortMode, sortMode, setDensity, density, setCustomBg,
   customBg, setCustomText, customText, setReadLine, readLine, readLineByScreen,
   setReadLineByScreen, setReadFamily, readFamily, FAM_V, famMarked, famOf, prefsMarked,
-  setPrefsMarked, setTurnMotion, turnMotion
+  setPrefsMarked
 } from "../core/state.js";
 import { S } from "../core/storage.js";
 import { settledTitle } from "../core/text.js";
-import { refreshOpenChapterMarks } from "../ink/ink.js";
 import { reconcileFolderTree } from "../library/folders.js";
 import { dropCachedContent } from "../library/search.js";
 import { refreshBookmarkUI } from "../reader/bookmarks.js";
+import { chapterShown } from "../reader/flow.js";
 import { hlTsMap } from "../reader/highlights.js";
+import { refreshMarks } from "../reader/marks.js";
 import {
-  readerScreen, activeFile, setActiveFile, chapterIdx, fontMap, mergeFontMaps, mergeKeyed, lineMap,
-  openBook
+  readerScreen, activeFile, setActiveFile, fontMap, mergeFontMaps, mergeKeyed, lineMap, openBook
 } from "../reader/reader.js";
 import { applyReadStyle } from "../reader/type.js";
 import {
@@ -47,8 +47,7 @@ export async function syncNow(){
   clearTimeout(syncRetryTimer);
   setSyncStatus("syncing");
   const uid = fb.currentUser.uid;
-  const openFileId = activeFile ? activeFile.id : null;
-  let openContentChanged = false;
+  const contentChanged = new Set();      // books whose text this pass brought in
   let openMarksChanged = false;
   let failures = 0;
   let firstFailure = null;
@@ -277,7 +276,7 @@ export async function syncNow(){
         // no clock moving, made two devices that counted differently (a
         // book uploaded by an older splitter) rewrite the library at each
         // other for good.
-        if(id === openFileId) openContentChanged = true;
+        contentChanged.add(id);
       }catch(e){
         if(e && e.cloudMissing){
           // if the device holding a body is this one, send it now
@@ -310,8 +309,8 @@ export async function syncNow(){
         fail(e, "content push failed", job.rec.id);
       }
     }
-    // a pull for the chapter on screen has to reach the reader too
-    const onScreen = (job)=> activeFile && job.rec.id === activeFile.id && job.idx === chapterIdx;
+    // a pull for a chapter on the page has to reach the reader too
+    const onScreen = (job)=> activeFile && job.rec.id === activeFile.id && chapterShown(job.idx);
     // what a mark pull found, applied to one kind's clocks; true if stored
     const settleMarkPull = (job, got, cloudTs, pushList, kind)=>{
       const ver = got.ver != null ? got.ver : job.ts;
@@ -473,18 +472,17 @@ export async function syncNow(){
       setReadLineByScreen(mergedLines);
       const fam = famOf(cloudPrefs);
       if(fam) setReadFamily(fam);
-      if(["off","normal","slow"].includes(cloudPrefs.turnMotion)) setTurnMotion(cloudPrefs.turnMotion);
       // a spacing this screen had and the cloud never set still has to go
       // up, or the next newer save from the other screen drops it
       setPrefsUpdatedTs(linesChanged ? (cloudPrefs.updatedTs||0) + 1 : cloudPrefs.updatedTs);
       setPrefsMarked(true);
-      const prefsDoc = {sortMode, density, customBg, customText, readLine, readLineByScreen, readFamily, famV: FAM_V, turnMotion, updatedTs: prefsUpdatedTs};
+      const prefsDoc = {sortMode, density, customBg, customText, readLine, readLineByScreen, readFamily, famV: FAM_V, updatedTs: prefsUpdatedTs};
       await S.setJSON("app:prefs", prefsDoc);
       if(linesChanged) await setDoc(prefsRef, prefsDoc);
       renderAll();   // the shelf's order and view came with them
       applyReadStyle();
     } else if(!cloudPrefs || (cloudPrefs.updatedTs||0) < prefsUpdatedTs){
-      await setDoc(prefsRef, {sortMode, density, customBg, customText, readLine, readLineByScreen, readFamily, famV: FAM_V, turnMotion, updatedTs: prefsUpdatedTs});
+      await setDoc(prefsRef, {sortMode, density, customBg, customText, readLine, readLineByScreen, readFamily, famV: FAM_V, updatedTs: prefsUpdatedTs});
     }
 
     // the reader holds a direct reference to its file; if the merge
@@ -511,18 +509,17 @@ export async function syncNow(){
       failures ? (friendlySyncError(firstFailure) || (failures+"개 항목 실패")) + " (" + failures + "개)" : null);
     if(failures) scheduleRetry();
 
-    // Marks for the chapter on screen arrived: the reader has to show
-    // them, and — more to the point — hold them, since its next stroke or
-    // highlight saves the chapter's whole list and saving the stale one
-    // erased what had just come in.
-    if(openMarksChanged && activeFile && activeFile.id === openFileId) refreshOpenChapterMarks();
+    // Marks for a chapter on the page arrived: the reader has to show them.
+    // (It would not save its older list over them: see reader/marks.js.)
+    if(openMarksChanged) refreshMarks();
     // bookmarks made on the other device, or taken out there
     if(localChanged && activeFile && readerScreenVisible()) refreshBookmarkUI();
 
     // don't yank the page out from under someone mid-paragraph: offer the
     // refresh instead of forcing it
-    if(openContentChanged && !readerScreen.classList.contains("hidden")){
-      toast("이 책이 다른 기기에서 수정됐어요", "새로고침", ()=> openBook(openFileId));
+    if(activeFile && contentChanged.has(activeFile.id) && !readerScreen.classList.contains("hidden")){
+      const id = activeFile.id;
+      toast("이 책이 다른 기기에서 수정됐어요", "새로고침", ()=> openBook(id));
     }
   }catch(e){
     console.warn("sync failed", e);

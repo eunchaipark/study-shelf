@@ -13,6 +13,10 @@ export const DONE_AT = 0.995;
 export const bookPct = (f)=> (f && f.progress && typeof f.progress.pct === "number") ? f.progress.pct : 0;
 export const isDone = (f)=> bookPct(f) >= DONE_AT;
 export const isReading = (f)=>{ const p = bookPct(f); return p > 0 && p < DONE_AT; };
+// the books being read, the last one first
+export const readingNow = ()=> files.filter(isReading).sort((a, b)=> (b.updatedTs || 0) - (a.updatedTs || 0));
+// the one 최근 읽은 순 puts first, without sorting them all
+export const latest = ()=> files.reduce((a, b)=> (b.updatedTs || 0) > (a.updatedTs || 0) ? b : a);
 /* ---------------- file list ---------------- */
 export function visibleFiles(){
   if(searchQuery.trim()){

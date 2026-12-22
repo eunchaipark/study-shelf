@@ -1,13 +1,16 @@
 import {
   customBg, setCustomBg, customText, setCustomText, readLine, setReadLine, readLineByScreen,
-  readFamily, setReadFamily, READ_FAMILIES, isReadFamily, turnMotion, setTurnMotion, persistPrefs
+  readFamily, setReadFamily, READ_FAMILIES, isReadFamily, persistPrefs
 } from "../core/state.js";
-import { resizeInkCanvas } from "../ink/ink.js";
+import { readMode, storeMode } from "./mode.js";
+import { placeNow } from "./place.js";
 import { saveProgress } from "./progress.js";
 import {
   readerScreen, readScroll, setFontSize, fontSize, theme, setTheme, SCREEN_CLASSES,
-  LINE_CHOICES, screenClass, lineFor, announceChapter
+  LINE_CHOICES, screenClass, lineFor, pageDrawn, redrawFor
 } from "./reader.js";
+import { relaid } from "./resize.js";
+import { fadeIn, recolour } from "../ui/motion.js";
 import { notify } from "../ui/store.js";
 
 export const READ_SIZE_MIN = 10, READ_SIZE_MAX = 26;
@@ -15,27 +18,31 @@ export function applyFont(){
   setFontSize(Math.max(READ_SIZE_MIN, Math.min(READ_SIZE_MAX, fontSize)));
   document.documentElement.style.setProperty("--read-size", fontSize+"px");
   notify();
-  resizeInkCanvas();
+  relaid();
 }
-export const TURN_DURATION = { off: "0s", normal: "0.48s", slow: "0.8s" };
 export function applyReadStyle(){
-  document.documentElement.dataset.turn = turnMotion || "normal";
-  document.documentElement.style.setProperty("--turn-dur", TURN_DURATION[turnMotion] || TURN_DURATION.normal);
   const line = lineFor();
   document.documentElement.style.setProperty("--read-line", String(line));
   document.documentElement.style.setProperty("--read-font", isReadFamily(readFamily) ? READ_FAMILIES[readFamily] : READ_FAMILIES.sans);
   notify();
-  // both reflow the text, which is exactly what stroke anchoring is for
-  resizeInkCanvas();
+  // both reflow the text: the same words stay where they are being read
+  relaid();
+}
+// a page of one's own colours is light or dark by how bright it looks
+function darkPage(){
+  if(theme !== "custom") return theme === "night";
+  const [r, g, b] = [1, 3, 5].map(i=> parseInt(customBg.slice(i, i + 2), 16));
+  return r * .299 + g * .587 + b * .114 < 110;
 }
 export function applyTheme(){
-  readerScreen.setAttribute("data-theme", theme);
+  readerScreen.dataset.theme = theme;
+  readerScreen.dataset.ui = darkPage() ? "dark" : "light";
   if(theme === "custom"){
-    readScroll.style.setProperty("--read-bg", customBg);
-    readScroll.style.setProperty("--read-text", customText);
+    readerScreen.style.setProperty("--read-bg", customBg);
+    readerScreen.style.setProperty("--read-text", customText);
   } else {
-    readScroll.style.removeProperty("--read-bg");
-    readScroll.style.removeProperty("--read-text");
+    readerScreen.style.removeProperty("--read-bg");
+    readerScreen.style.removeProperty("--read-text");
   }
   notify();
 }
@@ -47,7 +54,16 @@ export function scheduleCustomThemeSave(){
   customThemeSaveTimer = setTimeout(()=>{ saveProgress(); persistPrefs(); }, 150);
 }
 
-/* ---- what the 글자와 배경 panel does ---- */
+/* ---- what the 글자와 읽기 방식 panel does ---- */
+// another way of reading, from the same words on
+export function chooseMode(mode){
+  if(mode === readMode()) return;
+  const place = pageDrawn() ? placeNow() : null;
+  storeMode(mode);
+  if(pageDrawn()) redrawFor(place);
+  fadeIn(readScroll);
+  notify();
+}
 export function stepFont(by){ setFontSize(fontSize + by); applyFont(); saveProgress(); }
 export function chooseLine(choice){
   if(!Object.keys(readLineByScreen).length){
@@ -60,15 +76,8 @@ export function chooseLine(choice){
   persistPrefs();
   saveProgress();
 }
-export function chooseFamily(family){ setReadFamily(family); applyReadStyle(); persistPrefs(); saveProgress(); }
-export function chooseTurn(motion){
-  setTurnMotion(motion);
-  applyReadStyle();
-  persistPrefs();
-  // show what it now feels like, without leaving the chapter
-  announceChapter(1);
-}
-export function chooseTheme(name){ setTheme(name); applyTheme(); saveProgress(); }
+export function chooseFamily(family){ setReadFamily(family); applyReadStyle(); fadeIn(readScroll); persistPrefs(); saveProgress(); }
+export function chooseTheme(name){ setTheme(name); recolour("ui", applyTheme); saveProgress(); }
 // picking either colour live-previews it and switches the open book to it
 export function chooseCustom(patch){
   if(patch.bg) setCustomBg(patch.bg);

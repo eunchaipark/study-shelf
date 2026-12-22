@@ -1,41 +1,26 @@
-import { BookOpen, FileText, Folder, FolderOpen, Search } from "lucide-react";
+import { BookOpen, FileText, FolderOpen, FolderPlus, Search } from "lucide-react";
+import { useRef } from "react";
 import { density, files, libView, searchQuery } from "../../core/state.js";
-import { childFolders, currentParentId, folderFileCount } from "../../library/folders.js";
-import { CONTENT_HIT_LIMIT, contentHits, contentSearchBusy, setPendingSearchTerm } from "../../library/search.js";
-import { visibleFilesCached } from "../../library/view.js";
-import { openBook } from "../../reader/reader.js";
+import { useGlide } from "../../hooks/useGlide.js";
+import { childFolders, currentParentId } from "../../library/folders.js";
+import { CONTENT_HIT_LIMIT, contentHits, contentSearchBusy } from "../../library/search.js";
+import { readingNow, visibleFilesCached } from "../../library/view.js";
 import { signInWithGoogle } from "../../sync/auth.js";
 import { pickFiles } from "../../ui/files.js";
-import { showFolder, showShelf } from "../../ui/shelf-nav.js";
+import { showShelf } from "../../ui/shelf-nav.js";
 import { ui } from "../../ui/ui-state.js";
 import { Button } from "../ui/Button.jsx";
 import { account } from "./Account.jsx";
 import { BookCard } from "./BookCard.jsx";
+import { ContentHits } from "./ContentHits.jsx";
 import { Empty } from "./Empty.jsx";
+import { FolderTiles } from "./FolderTiles.jsx";
 import { Highlights } from "./Highlights.jsx";
-import { ShelfHead } from "./ShelfHead.jsx";
-
-// what the search found inside the books, under the matching titles
-function ContentHits(){
-  const q = searchQuery.trim();
-  if(!q) return null;
-  if(!contentHits.length) return contentSearchBusy ? <div className="search-section-label">본문을 찾는 중…</div> : null;
-  return <>
-    <div className="search-section-label">본문에서 찾음 {contentHits.length}{contentHits.length >= CONTENT_HIT_LIMIT ? "+" : ""}건</div>
-    <div className="hit-list">
-      {contentHits.map((h, i)=> (
-        <button type="button" key={i} className="hit-row" onClick={()=>{ setPendingSearchTerm(q); openBook(h.file.id, h.chapterIdx); }}>
-          <div className="hit-where">{h.file.title} › {h.chapterTitle}</div>
-          <div className="hit-snippet">{h.snippet.lead}<mark>{h.snippet.hit}</mark>{h.snippet.tail}</div>
-        </button>
-      ))}
-    </div>
-  </>;
-}
+import { newFolderHere, ShelfHead } from "./ShelfHead.jsx";
 
 function Nothing({ searching }){
   if(searching){
-    if(contentHits.length || contentSearchBusy) return <div className="search-section-label">제목에서는 못 찾았어요</div>;
+    if(contentHits.length || contentSearchBusy) return null;
     return <Empty icon={Search} title={`"${searchQuery.trim()}" 검색 결과가 없어요`} />;
   }
   if(!files.length) return (
@@ -50,26 +35,33 @@ function Nothing({ searching }){
   return <Empty icon={FolderOpen} title="책 메뉴의 폴더로 옮기기에서 고르면 여기에 모여요" action={<Button onClick={pickFiles}>파일 올리기</Button>} />;
 }
 
+function Books({ list, compact }){
+  const box = useRef(null);
+  useGlide(box, list.map(f=> f.id).join());
+  const current = readingNow()[0];
+  return <div className={compact ? "file-rows" : "cover-grid"} ref={box}>{list.map(f=> <BookCard key={f.id} f={f} compact={compact} current={f === current} picking={ui.picking} picked={ui.picking && ui.picked.has(f.id)} />)}</div>;
+}
 export function Shelf(){
-  if(!ui.ready) return null;
   const searching = !!searchQuery.trim();
   if(!searching && libView === "highlights") return <><ShelfHead count={null} books={0} /><Highlights /></>;
   const books = visibleFilesCached();
-  const kids = !searching && libView === "browse" ? childFolders(currentParentId()) : [];
+  const browsing = !searching && libView === "browse", root = browsing && !currentParentId();
+  const kids = browsing ? childFolders(currentParentId()) : [];
   const compact = density === "compact";
+  if(root && !kids.length && files.length) return <>
+    <ShelfHead count={null} books={0} />
+    <Empty icon={FolderPlus} title="폴더를 만들면 책을 나눠 담을 수 있어요" action={<Button onClick={newFolderHere}>새 폴더</Button>} />
+  </>;
   return <>
-    <ShelfHead count={searching ? books.length + contentHits.length : books.length} more={searching && contentSearchBusy} books={books.length}
+    <ShelfHead count={root ? null : searching ? books.length + contentHits.length : books.length} more={searching && (contentSearchBusy || contentHits.length >= CONTENT_HIT_LIMIT)} books={books.length}
       allPicked={books.length > 0 && books.every(f=> ui.picked.has(f.id))} />
     <div id="fileList" className={ui.picking ? `selecting${ui.picked.size ? " has-sel" : ""}` : undefined}>
-      {kids.length > 0 && (
-        <div className="subfolders">
-          {kids.map(fo=> <button type="button" key={fo.id} className="folder-chip" onClick={()=> showFolder(fo.id)}><Folder className="icon" aria-hidden="true" />{fo.name}<span className="count">{folderFileCount(fo.id)}</span></button>)}
-        </div>
-      )}
+      {kids.length > 0 && <FolderTiles list={kids} inert={ui.picking} />}
+      {root && books.length > 0 && <h2 className="sec-label">미분류 <span className="count">{books.length}</span></h2>}
       {books.length > 0
-        ? <div className={compact ? "file-rows" : "cover-grid"}>{books.map(f=> <BookCard key={f.id} f={f} compact={compact} picking={ui.picking} picked={ui.picking && ui.picked.has(f.id)} />)}</div>
+        ? <Books key={compact ? "rows" : "covers"} list={books} compact={compact} />
         : !kids.length && <Nothing searching={searching} />}
-      <ContentHits />
+      {searching && <ContentHits label={books.length > 0} />}
     </div>
   </>;
 }

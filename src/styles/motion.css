@@ -1,0 +1,89 @@
+/* ============ how things come and go ============
+   Everything that opens also closes the same way: it arrives over --dur (a
+   panel from an edge over --dur-slow) and leaves over --dur-out, back to
+   where it came from. Nothing is simply there, or simply gone.
+
+   Menus, panels, windows and tooltips are Radix's: it marks them
+   data-state="closed" and keeps them for as long as that takes. The rest get
+   .leaving, from hooks/usePresence.js and leave() in ui/motion.js, which wait
+   DUR_OUT, the same time as --dur-out. What moves is translate and scale,
+   not transform, which some of these are placed by. */
+@keyframes fade-in{from{opacity:0;}}
+@keyframes fade-out{to{opacity:0;}}
+/* --away: where it comes from and goes back to */
+@keyframes pop-in{from{opacity:0; translate:0 var(--away, -6px); scale:.97;}}
+@keyframes pop-out{to{opacity:0; translate:0 var(--away, -6px); scale:.97;}}
+@keyframes sheet-in{from{translate:0 100%;}}
+@keyframes sheet-out{to{translate:0 100%;}}
+
+.menu-pop, .pop{transform-origin:var(--radix-dropdown-menu-content-transform-origin, var(--radix-context-menu-content-transform-origin, var(--radix-popover-content-transform-origin, top)));}
+:is(.menu-pop, .pop)[data-side="top"]{--away:6px;}
+.modal{--away:8px;}
+.menu-pop, .pop, .modal{animation:pop-in var(--dur) var(--ease);}
+.scrim{animation:fade-in var(--dur) var(--ease);}
+.tip{animation:fade-in var(--dur-fast) var(--ease);}
+.pop.sheet{animation:sheet-in var(--dur-slow) var(--ease);}
+@media (max-width:719px){ .modal.sheet{animation:sheet-in var(--dur-slow) var(--ease);} }
+:is(.menu-pop, .pop, .modal)[data-state="closed"]{animation:pop-out var(--dur-out) var(--ease) both; pointer-events:none;}
+/* what is on its way out takes no more presses: they are for what is under it.
+   (Radix writes pointer-events:auto on the dimming itself.) */
+:is(.scrim, .tip)[data-state="closed"]{animation:fade-out var(--dur-out) var(--ease) both; pointer-events:none !important;}
+.pop.sheet[data-state="closed"]{animation:sheet-out var(--dur) var(--ease) both;}
+@media (max-width:719px){ .modal.sheet[data-state="closed"]{animation:sheet-out var(--dur) var(--ease) both;} }
+/* a sheet's dimming goes with it */
+.scrim:has(+ .sheet)[data-state="closed"]{animation-duration:var(--dur);}
+
+/* messages, the bar over the books picked, the pen's tools: up from below */
+.toast, .sel-bar, .ink-bar, .ink-pill, .ink-fly, .hl-bar, .term-bubble{animation:pop-in var(--dur) var(--ease); --away:8px;}
+:is(.toast, .sel-bar, .ink-bar, .ink-pill, .ink-fly, .hl-bar, .term-bubble).leaving{animation:pop-out var(--dur-out) var(--ease) both; pointer-events:none;}
+.ink-fly{--away:6px; transform-origin:24px bottom;}
+/* grown out of the word they are about */
+.hl-bar, .term-bubble{transform-origin:var(--tail, 50%) bottom;}
+:is(.hl-bar, .term-bubble).below{--away:-8px; transform-origin:var(--tail, 50%) top;}
+.hl-bar{transition:left var(--dur) var(--ease), top var(--dur) var(--ease);}
+
+/* another place on the shelf, another list in a panel */
+.view{animation:view-in var(--dur) var(--ease);}
+@keyframes view-in{from{opacity:0; translate:0 6px;}}
+.cover-grid, .file-rows, .toc-list, .bar-set, .shelf-head.picking, .book-parts, #editorPreviewScroll, #editorTextarea{animation:fade-in var(--dur) var(--ease);}
+
+/* the editor, over the screen it was opened from (editor.js) */
+#editorScreen.arriving{animation:book-enter var(--dur-slow) var(--ease) both;}
+#editorScreen.leaving{animation:book-leave var(--dur-out) var(--ease) both; pointer-events:none;}
+
+/* Light to dark, one accent to another, another page: the colours move over by
+   themselves, everything else follows them, and what is under a finger can be
+   pressed all the while (recolour() in ui/motion.js). They have to be known as
+   colours for that; where the browser can't do it, they simply change. */
+@property --accent{syntax:"<color>"; inherits:true; initial-value:#A85F30;}
+@property --accent-soft{syntax:"<color>"; inherits:true; initial-value:#A85F301F;}
+@property --accent-text{syntax:"<color>"; inherits:true; initial-value:#A85F30;}
+@property --accent-on-dark{syntax:"<color>"; inherits:true; initial-value:#E3A576;}
+@property --bg-app{syntax:"<color>"; inherits:true; initial-value:#F7F7F8;}
+@property --bg-surface{syntax:"<color>"; inherits:true; initial-value:#FFFFFF;}
+@property --bg-subtle{syntax:"<color>"; inherits:true; initial-value:#F2F2F4;}
+@property --bg-sunken-2{syntax:"<color>"; inherits:true; initial-value:#E8E8EB;}
+@property --bg-hover{syntax:"<color>"; inherits:true; initial-value:#0000000A;}
+@property --bg-active{syntax:"<color>"; inherits:true; initial-value:#00000012;}
+@property --seg-on{syntax:"<color>"; inherits:true; initial-value:#FFFFFF;}
+@property --border{syntax:"<color>"; inherits:true; initial-value:#00000014;}
+@property --border-strong{syntax:"<color>"; inherits:true; initial-value:#00000024;}
+@property --text-primary{syntax:"<color>"; inherits:true; initial-value:#1D1D1F;}
+@property --text-secondary{syntax:"<color>"; inherits:true; initial-value:#6E6E73;}
+@property --text-tertiary{syntax:"<color>"; inherits:true; initial-value:#A1A1A6;}
+@property --danger-text{syntax:"<color>"; inherits:true; initial-value:#D70015;}
+@property --toast-bg{syntax:"<color>"; inherits:true; initial-value:#1D1D1F;}
+@property --cover-ink{syntax:"<color>"; inherits:true; initial-value:#4A4D55;}
+@property --rt{syntax:"<color>"; inherits:true; initial-value:#1D1E21;}
+/* what has a colour transition of its own would trail after them */
+[data-recolour] *:not(.seg-thumb){transition:none;}
+:root[data-recolour], [data-recolour="ui"] #readerScreen{transition-duration:var(--dur); transition-timing-function:var(--ease);}
+:root[data-recolour="accent"]{transition-property:--accent;}
+:root[data-recolour="ui"], [data-recolour="ui"] #readerScreen{
+  transition-property:--accent-soft, --accent-text, --accent-on-dark, --bg-app, --bg-surface, --bg-subtle, --bg-sunken-2, --bg-hover, --bg-active, --seg-on, --border, --border-strong, --text-primary, --text-secondary, --text-tertiary, --danger-text, --toast-bg, --cover-ink;
+}
+[data-recolour="ui"] :is(.reader-body, .read-scroll, .read-inner, .read-end, .page-band){transition:background-color var(--dur) var(--ease), --rt var(--dur) var(--ease);}
+
+/* 움직임 끄기: everything is simply there, or gone. A paragraph that was
+   jumped to still lights up. */
+:root[data-motion="off"], :root[data-motion="off"] *:not(.bm-flash), :root[data-motion="off"] *::before, :root[data-motion="off"] *::after{animation:none !important; transition:none !important;}

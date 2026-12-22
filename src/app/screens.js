@@ -1,7 +1,7 @@
 import { $ } from "../core/dom.js";
-import { editorScreen } from "../editor/editor.js";
+import { editorOpen } from "../editor/editor.js";
 
-export function editorScreenVisible(){ return !editorScreen.classList.contains("hidden"); }
+export function editorScreenVisible(){ return editorOpen(); }
 export function readerScreenVisible(){ return !$("readerScreen").classList.contains("hidden"); }
 // At tablet width+ the TOC is an in-flow side panel, not an overlay, so it
 // doesn't need the dimming #overlay (and shouldn't block taps on the reader

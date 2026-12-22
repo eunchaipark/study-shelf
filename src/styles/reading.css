@@ -9,12 +9,14 @@
    colour itself, so the four themes, a custom pair and the editor's
    preview all get rules, panels and muted greys that belong to them —
    the fixed rgba(0,0,0,…) ones vanished on the night page. */
-.read-inner{
+.read-inner, .read-end, .page-band{
   --rt:var(--read-text, #1d1e21);
   --read-rule:color-mix(in srgb, var(--rt) 14%, transparent);
   --read-soft:color-mix(in srgb, var(--rt) 5.5%, transparent);
   --read-muted:color-mix(in srgb, var(--rt) 58%, transparent);
   --read-accent:var(--read-accent-theme, color-mix(in srgb, #C97A45 72%, var(--rt)));
+}
+.read-inner{
   position:relative; max-width:min(680px, calc(100% - 32px)); margin:0 auto; padding:44px 6px 96px;
   font-family:var(--read-font); font-size:var(--read-size); line-height:var(--read-line); color:var(--rt);
   overflow-wrap:anywhere;
@@ -27,7 +29,7 @@
    above would be dropped — rules, code panels, and with them the drawn
    checkboxes. Plain values that read on light and dark pages alike. */
 @supports not (color: color-mix(in srgb, red 50%, blue)){
-  .read-inner{
+  .read-inner, .read-end, .page-band{
     --read-rule:rgba(128,128,128,.32); --read-soft:rgba(128,128,128,.12); --read-muted:rgba(128,128,128,.95);
     --read-accent:var(--read-accent-theme, #C97A45);
   }
@@ -44,8 +46,9 @@
   font-weight:600; line-height:1.4; margin:2em 0 .7em; color:inherit; letter-spacing:-.02em;
 }
 .read-inner > :first-child{margin-top:0;}
-/* a chapter that is only its title: a title page, centred in the pane */
-.read-inner.cover{min-height:100%; display:flex; flex-direction:column; justify-content:center; padding-bottom:18vh;}
+/* a chapter that is only its title: a title page, centred in the pane, with
+   the way on (.read-end) in sight under it */
+.read-inner.cover{min-height:calc(100% - var(--end-h, 0px)); display:flex; flex-direction:column; justify-content:center; padding-bottom:18vh;}
 .read-inner.cover > h1{border:none; margin:0; padding:0; text-align:center; font-size:1.85em; line-height:1.35;}
 /* drawn on the column rather than the heading, so the heading's box —
    what handwriting on it is measured against — is the title alone */
@@ -104,6 +107,30 @@
   position:absolute; left:0; right:0; bottom:calc(12px + env(safe-area-inset-bottom));
   text-align:center; color:rgba(255,255,255,.6); font-size:12px; pointer-events:none;
 }
+/* The same for a table, code or a formula wider than the page: the whole
+   screen, dragged any way, at whatever size is wanted. */
+.wide-view{position:fixed; inset:0; z-index:70; background:var(--read-bg); opacity:0; transition:opacity var(--dur) var(--ease);}
+.wide-view.show{opacity:1;}
+/* its own pinch, rather than the browser's */
+.wide-scroll{
+  position:absolute; inset:0; display:flex; overflow:auto; overscroll-behavior:contain; touch-action:pan-x pan-y;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(72px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+}
+.wide-view .wide-body{flex:0 0 auto; width:max-content; max-width:none; margin:auto; padding:16px;}
+.wide-body > *{margin:0;}
+.wide-body .table-scroll, .wide-body pre, .wide-body pre code.hljs, .wide-body .katex-display{overflow:visible; max-width:none;}
+.wide-bar{
+  position:absolute; left:50%; bottom:calc(16px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+  display:flex; align-items:center; padding:4px; border-radius:var(--r-full); background:var(--bg-surface); box-shadow:var(--shadow-lg);
+}
+.wide-bar button{
+  display:flex; align-items:center; justify-content:center; flex:0 0 auto; width:40px; height:40px; padding:0; border:none; border-radius:var(--r-full);
+  background:transparent; color:var(--text-primary); font-size:14px; font-weight:500;
+}
+.wide-bar button .icon{width:20px; height:20px;}
+.wide-bar button:active{background:var(--bg-active);}
+.wide-bar .wide-close{width:auto; margin-left:4px; padding:0 16px; background:var(--bg-subtle);}
+.wide-size{min-width:44px; text-align:center; font-size:13px; color:var(--text-secondary); font-variant-numeric:tabular-nums;}
 /* A table wide enough to exceed the column scrolls inside its own box,
    the way pre and .katex-display already do. Without this the table
    dragged the whole reading pane sideways — headings, paragraphs and all
@@ -159,30 +186,94 @@
 
 /* code syntax highlighting (highlight.js), tuned to the app palette */
 .read-inner pre code.hljs{display:block; overflow-x:auto; background:none; padding:0;}
-.hljs-comment,.hljs-quote{color:var(--text-500);}
-.hljs-keyword,.hljs-selector-tag,.hljs-literal,.hljs-subst{color:var(--accent-500); font-weight:600;}
+.hljs-comment,.hljs-quote{color:var(--text-secondary);}
+.hljs-keyword,.hljs-selector-tag,.hljs-literal,.hljs-subst{color:var(--accent-text); font-weight:600;}
 .hljs-string,.hljs-doctag,.hljs-regexp{color:#3b7a57;}
 .hljs-number,.hljs-symbol{color:#7c8fa6;}
 .hljs-title,.hljs-title.function_,.hljs-section,.hljs-selector-id{color:#8b5fbf; font-weight:600;}
 .hljs-type,.hljs-class .hljs-title,.hljs-built_in{color:#b4574e;}
 .hljs-attr,.hljs-attribute,.hljs-variable,.hljs-template-variable{color:#a85f30;}
-.hljs-tag{color:var(--text-500);}
-.hljs-name{color:var(--accent-500);}
-.hljs-meta{color:var(--text-400);}
+.hljs-tag{color:var(--text-secondary);}
+.hljs-name{color:var(--accent-text);}
+.hljs-meta{color:var(--text-secondary);}
 .hljs-deletion{background:rgba(219,124,114,.15);}
 .hljs-addition{background:rgba(143,203,138,.18);}
 .hljs-emphasis{font-style:italic;}
 .hljs-strong{font-weight:600;}
 [data-theme="night"] .hljs-comment,[data-theme="night"] .hljs-quote{color:#8b93a1;}
-[data-theme="night"] .hljs-keyword,[data-theme="night"] .hljs-selector-tag,[data-theme="night"] .hljs-literal{color:var(--accent-300);}
+[data-theme="night"] .hljs-keyword,[data-theme="night"] .hljs-selector-tag,[data-theme="night"] .hljs-literal{color:var(--accent-on-dark);}
 [data-theme="night"] .hljs-string,[data-theme="night"] .hljs-doctag{color:#8fcb8a;}
 [data-theme="night"] .hljs-number{color:#8fb6e3;}
 [data-theme="night"] .hljs-title,[data-theme="night"] .hljs-title.function_{color:#c9a3e8;}
 [data-theme="night"] .hljs-type,[data-theme="night"] .hljs-built_in{color:#ee9dbb;}
 
-[data-theme="light"] .read-scroll{ --read-bg:#faf9f6; --read-text:#24211d; --read-accent-theme:#A85F30; }
-[data-theme="sepia"] .read-scroll{ --read-bg:#f1e6d3; --read-text:#3b3226; --read-accent-theme:#96512A; }
-[data-theme="night"] .read-scroll{ --read-bg:#111318; --read-text:#e4e2dc; --read-accent-theme:#E2A571; }
+#readerScreen[data-theme="light"], .wide-view[data-theme="light"]{ --read-bg:#faf9f6; --read-text:#24211d; --read-accent-theme:#A85F30; }
+#readerScreen[data-theme="sepia"], .wide-view[data-theme="sepia"]{ --read-bg:#f1e6d3; --read-text:#3b3226; --read-accent-theme:#96512A; }
+#readerScreen[data-theme="night"], .wide-view[data-theme="night"]{ --read-bg:#111318; --read-text:#e4e2dc; --read-accent-theme:#E2A571; }
+
+/* ============ THE THREE WAYS OF READING ============
+   장별 is #readInner by itself. 이어서 leaves that one empty and has the
+   chapters in #readFlow, a sheet each. 쪽 넘김 is 장별 seen a screenful at
+   a time, between two bands. */
+/* Whatever changes above the line being read, place.js puts it back there;
+   the browser doing the same would do it twice. Positioned, so that every
+   offset in the page is counted from here. */
+#readScroll{position:relative; overflow-anchor:none;}
+#readScroll:focus{outline:none;}
+:root[data-motion="off"] .read-scroll{scroll-behavior:auto;}
+
+[data-mode="scroll"] #readInner{display:none;}
+/* every sheet has the same room above it, first or not: one that arrives
+   over another mustn't push that one's text down its own page */
+.read-flow .sheet{padding-top:40px;}
+.sheet + .sheet::before{content:""; position:absolute; top:0; left:6px; right:6px; height:1px; background:var(--read-rule);}
+.read-flow .sheet.cover{min-height:56vh; padding-bottom:64px;}
+.sheet + .sheet.cover::before{left:auto; right:auto; top:auto; position:static; width:34px; height:3px;}
+
+[data-mode="page"] #readScroll{overflow:hidden;}
+/* the last page starts at the top too, however little there is on it */
+[data-mode="page"] #readInner:not(.cover){padding-bottom:100vh;}
+[data-mode="page"] #readInner.cover{min-height:100%;}
+[data-mode="page"] #readInner img{max-height:var(--page-h, 80vh); object-fit:contain;}
+[data-mode="page"] .read-end{display:none;}
+.page-band{
+  display:none; position:absolute; left:0; right:0; z-index:8; justify-content:center; background:var(--read-bg);
+  font-family:var(--ui-font); font-size:12px; color:var(--read-muted); font-variant-numeric:tabular-nums; user-select:none; -webkit-user-select:none;
+}
+[data-mode="page"] .page-band{display:flex;}
+.page-band span{max-width:min(600px, calc(100% - 48px)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+#pageTop{top:0; align-items:center; padding-top:env(safe-area-inset-top);}
+@media (pointer:coarse){ #pageTop{padding-bottom:12px;} }      /* its words level with those of the bar over it */
+/* min-height is the room kept for it (pages.js reads it); above that it
+   covers what the page doesn't use */
+#pageBottom{bottom:0; align-items:flex-end; min-height:calc(var(--band-h) + env(safe-area-inset-bottom)); padding-bottom:env(safe-area-inset-bottom);}
+#pageBottom span{line-height:var(--band-h);}
+
+/* what comes after the last line. The room under the text is for writing in,
+   so a note there and this may overlap: this is over the text's own box and
+   under the ink. */
+.read-end{
+  position:relative; z-index:1; max-width:min(680px, calc(100% - 32px)); margin:-40px auto 0; padding:0 6px calc(var(--nav-room) + 24px);
+  font-family:var(--ui-font); color:var(--rt);
+}
+.next-card, .end-card{width:100%; min-height:64px; border-radius:var(--r-lg);}
+.next-card{
+  display:flex; align-items:center; gap:16px; padding:12px 16px; text-align:left;
+  border:1px solid var(--read-rule); background:var(--read-soft); color:inherit;
+  transition:background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.next-card:active{background:var(--read-rule);}
+@media (hover:hover) and (pointer:fine){ .next-card:hover{border-color:var(--read-muted);} }
+.next-card .icon{width:20px; height:20px; color:var(--read-muted);}
+.next-text{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px;}
+.next-k{font-size:12px; line-height:1.4; color:var(--read-muted);}
+.next-title{font-size:16px; font-weight:600; line-height:1.4; word-break:keep-all; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;}
+.end-card{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px;}
+.end-card .next-k{font-size:13px;}
+.end-acts{display:flex; gap:8px;}
+/* the page's own colours, whatever the app around it is in */
+.end-card .btn, .end-card .btn:active:not(:disabled){background:var(--read-soft); color:var(--rt);}
+@media (hover:hover) and (pointer:fine){ .end-card .btn:hover:not(:disabled){background:var(--read-rule);} }
 
 /* the editor's preview is the one place .read-inner renders without a
    reader theme, so it needs the app's own colours instead of the light

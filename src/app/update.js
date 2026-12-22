@@ -1,6 +1,6 @@
+import { editorOpen } from "../editor/editor.js";
 import { saveProgress } from "../reader/progress.js";
-import { toast } from "../ui/toast.js";
-import { setUi } from "../ui/ui-state.js";
+import { setUi, ui } from "../ui/ui-state.js";
 
 /* ---------------- version check ------------------------------------------
    The installed app, on a phone or on this computer, is this page. A new
@@ -15,7 +15,6 @@ export const ANDROID_PACKAGE = "io.github.eunchaipark.studyshelf";
 // The package installed before the address carried a version number.
 export const ANDROID_BASELINE_CODE = 2;
 export let remoteVersion = null;
-export let workerUpdateReady = false;
 export let lastUpdateCheck = 0;
 export function rememberAndroidShell(){
   const ref = document.referrer || "";
@@ -54,7 +53,6 @@ export function installedAndroidCode(){
   return inAndroidApp() ? ANDROID_BASELINE_CODE : 0;
 }
 export function webIsBehind(){
-  if(workerUpdateReady) return true;
   return !!(remoteVersion && Number(remoteVersion.web) > Number(APP_VERSION));
 }
 export function apkIsBehind(){
@@ -70,7 +68,7 @@ export function apkHref(){
 export function offerToken(){
   const web = remoteVersion && remoteVersion.web || "";
   const apk = remoteVersion && remoteVersion.android ? remoteVersion.android.versionCode : "";
-  return web + ":" + apk + ":" + (workerUpdateReady ? "1" : "0");
+  return web + ":" + apk;
 }
 export function paintUpdateBanner(force){
   const web = webIsBehind();
@@ -79,23 +77,22 @@ export function paintUpdateBanner(force){
   let dismissed = false;
   try{ dismissed = localStorage.getItem("update.dismissed") === offerToken(); }catch(e){}
   if(!force && dismissed){ setUi({ update: null }); return; }
-  const text = web && apk
-    ? "새 버전이 있어요. 업데이트는 앱을 지우지 않고 최신 화면으로 바꾸고, 설치 파일은 그 앱 위에 다시 깔 수 있어요."
-    : web
-      ? "새 버전이 있어요. 앱을 지우지 않고 최신본으로 바꿀 수 있어요."
-      : "새 설치 파일이 있어요. 앱을 지우지 말고 파일을 열면 지금 앱 위에 업데이트돼요.";
-  setUi({ update: { text, web, apk } });
+  setUi({ update: { text: web ? "새 버전이 있어요" : "새 설치 파일이 있어요. 지금 앱 위에 설치돼요", web, apk } });
 }
 export function dismissUpdate(){
   try{ localStorage.setItem("update.dismissed", offerToken()); }catch(e){}
   setUi({ update: null });
 }
 export async function applyWebUpdate(){
+  if(ui.updating) return;
+  setUi({ updating: true });      // fetching it can take a while; the reload ends it
   try{ await saveProgress(); }catch(e){}
   try{
     const reg = await navigator.serviceWorker.getRegistration();
     if(reg) await reg.update();
   }catch(e){}
+  // it took a while, and something is being written meanwhile: another time
+  if(editorOpen()){ setUi({ updating: false }); return; }
   location.reload();
 }
 export async function fetchRemoteVersion(){
@@ -105,28 +102,26 @@ export async function fetchRemoteVersion(){
   if(!data || typeof data.web !== "string") throw new Error("bad version");
   return data;
 }
-export async function checkForUpdate(opts){
-  const quiet = !!(opts && opts.quiet);
-  if(quiet && Date.now() - lastUpdateCheck < 30 * 60 * 1000) return;
+// Says what it found — "latest", "behind" or "offline" — for 설정 to show
+// beside the button that asked. quiet: nobody asked, and it is not done more
+// than twice an hour, unless there is a reason to look now.
+export async function checkForUpdate({ quiet = false, now = false } = {}){
+  if(quiet && !now && Date.now() - lastUpdateCheck < 30 * 60 * 1000) return;
   if(quiet && navigator.onLine === false) return;
   try{
     remoteVersion = await fetchRemoteVersion();
   }catch(e){
     if(quiet) lastUpdateCheck = Date.now();
-    if(!quiet) toast("인터넷에 연결되면 최신 버전인지 확인할 수 있어요.");
-    return;
+    return "offline";
   }
   lastUpdateCheck = Date.now();
   if(!webIsBehind() && !apkIsBehind()){
     setUi({ update: null });
-    if(!quiet) toast("이미 최신 버전이에요. 앱을 지웠다 다시 깔 필요는 없어요.");
-    return;
+    return "latest";
   }
   paintUpdateBanner(!quiet);
+  return "behind";
 }
-
-// Other modules read these directly and change them through here.
-export function setWorkerUpdateReady(v){ return (workerUpdateReady = v); }
 
 // Ran as the page loaded; boot.js calls it once the elements are there.
 export function initUpdate(){

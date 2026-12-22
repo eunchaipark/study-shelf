@@ -1,9 +1,15 @@
 /* ============ READER SCREEN ============
-   The top bar carries the way back, the contents panel, the title, and
-   the four things done to a book while reading: 책갈피, 펜, 글자(Aa) and
+   The top bar carries the way back, the contents panel, the books that are
+   open, and the things done to one while reading: 책갈피, 펜, 글자(Aa) and
    ⋯ for the rest. How far along you are is a hairline under it. The
-   chapter controls float at the bottom of the page. */
-#readerScreen{ background:var(--bg-app); }
+   chapter controls float at the bottom of the page; on a phone they are a
+   bar across it, with the contents and Aa at its ends. */
+#readerScreen{
+  background:var(--bg-app); color:var(--text-primary);
+  --nav-room:72px;      /* what the controls at the bottom take, with the space under them */
+  --band-h:56px;        /* the same in 쪽 넘김, where they have a band of their own */
+  --end-h:calc(var(--nav-room) + 52px);     /* the card that leads on to the next chapter, and that */
+}
 .topbar{
   position:relative; z-index:20; flex:0 0 auto;
   display:flex; align-items:center; gap:4px;
@@ -13,15 +19,58 @@
   -webkit-backdrop-filter:blur(20px) saturate(180%); backdrop-filter:blur(20px) saturate(180%);
   border-bottom:1px solid var(--border);
 }
+/* without color-mix there would be nothing behind the bars, and the page would show through */
+@supports not (color:color-mix(in srgb, red 50%, blue)){ .topbar, .chapternav.across{background:var(--bg-surface) !important;} }
 .back-btn{color:var(--text-secondary); padding:0 10px 0 6px; gap:4px;}
-.topbar .title{
-  flex:1; min-width:0; text-align:center; font-size:13px; font-weight:500; line-height:1.3;
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-primary); font-family:var(--ui-font);
-  padding:0 8px;
+/* ---- the books that are open ---- */
+.tab-strip{flex:1; min-width:0; display:flex; align-items:center; gap:4px; margin:0 8px 0 4px;}
+.tabs{position:relative; flex:0 1 auto; min-width:0; display:flex; gap:4px; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none;}
+.tabs::-webkit-scrollbar{display:none;}
+.tab{
+  flex:0 1 auto; width:200px; min-width:112px; display:flex; align-items:center; height:32px; border-radius:var(--r-sm); color:var(--text-secondary);
+  transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.tab.on{background:var(--bg-active); color:var(--text-primary);}
+.tab-name{flex:1; min-width:0; height:100%; padding:0 4px 0 12px; border:none; background:none; color:inherit; font-size:13px; text-align:left;}
+.tab-name span{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.tab.on .tab-name{font-weight:500;}
+.tab-x{
+  flex:0 0 auto; display:flex; align-items:center; justify-content:center; width:24px; height:24px; margin-right:4px; padding:0;
+  border:none; border-radius:var(--r-xs); background:none; color:var(--text-secondary);
+  transition:background-color var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease);
+}
+.tab-x .icon{width:14px; height:14px;}
+.tab-x:active{background:var(--bg-active);}
+@media (hover:hover) and (pointer:fine){
+  .tab:not(.on):hover{background:var(--bg-hover); color:var(--text-primary);}
+  .tab-x:hover{background:var(--bg-active); color:var(--text-primary);}
+  .tab:not(.on) .tab-x{opacity:0;}
+  .tab:hover .tab-x, .tab-x:focus-visible{opacity:1;}
+}
+/* a finger closes the one on screen here, and the others from their menu:
+   a small × in every tab would be pressed by mistake */
+@media (pointer:coarse){
+  .tab{height:40px;}
+  .tab-x{width:32px; height:40px; margin-right:0;}
+  .tab-x .icon{width:16px; height:16px;}
+  .tab:not(.on) .tab-x{display:none;}
+  .tab:not(.on) .tab-name{padding-right:12px;}
+}
+/* on a phone the title stands for them, with how many there are */
+.title-btn{
+  flex:1; min-width:0; display:flex; align-items:center; gap:8px; height:40px; padding:0 8px 0 4px; text-align:left;
+  border:none; border-radius:var(--r-sm); background:none; color:var(--text-primary); transition:background-color var(--dur-fast) var(--ease);
+}
+.title-btn:active, .title-btn[data-state="open"]{background:var(--bg-active);}
+.title-btn .title{min-width:0; font-size:14px; font-weight:500; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.tab-count{
+  flex:0 0 auto; min-width:20px; height:20px; padding:0 4px; border:1.5px solid currentColor; border-radius:var(--r-sm);
+  font-size:11px; font-weight:600; line-height:17px; text-align:center; color:var(--text-secondary); font-variant-numeric:tabular-nums;
 }
 .topbar .progress-pct{font-size:12px; color:var(--text-secondary); font-variant-numeric:tabular-nums; min-width:36px; text-align:right; margin-right:4px;}
 .topbar .bm-btn.on{color:var(--accent-text);}
-.topbar .bm-btn.on .icon{fill:currentColor;}
+.topbar .bm-btn .icon{fill:currentColor; fill-opacity:0; transition:fill-opacity var(--dur) var(--ease);}
+.topbar .bm-btn.on .icon{fill-opacity:1;}
 /* how far through the book: a hairline along the bar's lower edge */
 .read-progress{position:absolute; left:0; right:0; bottom:-1px; height:2px; pointer-events:none;}
 .read-progress i{display:block; height:100%; width:0%; background:var(--text-secondary); transition:width var(--dur) var(--ease);}
@@ -57,8 +106,7 @@
 }
 .read-inner.turn-next{animation:chap-in-next var(--turn-dur) cubic-bezier(.25,.55,.2,1) both; will-change:transform, opacity;}
 .read-inner.turn-prev{animation:chap-in-prev var(--turn-dur) cubic-bezier(.25,.55,.2,1) both; will-change:transform, opacity;}
-/* Opening a book lifts the page up off the shelf. Closing settles it back.
-   The page-turn setting also covers this: "끄기" leaves the swap instant. */
+/* Opening a book lifts the page up off the shelf. Closing settles it back. */
 #readerScreen.screen-enter{z-index:2; animation:book-enter var(--dur-slow) var(--ease) both;}
 #readerScreen.screen-leave{z-index:2; pointer-events:none; animation:book-leave var(--dur) var(--ease) both;}
 @keyframes book-enter{
@@ -69,28 +117,41 @@
   from{opacity:1; transform:none;}
   to{opacity:0; transform:translate3d(0,8px,0);}
 }
-:root[data-turn="off"] #readerScreen.screen-enter,
-:root[data-turn="off"] #readerScreen.screen-leave{animation:none;}
-/* How a page turn should feel is a matter of taste, so it is a setting
-   rather than a number picked for everyone. The default follows the
-   system's reduced-motion preference; choosing explicitly overrides it. */
-:root[data-turn="off"] .read-inner.turn-next,
-:root[data-turn="off"] .read-inner.turn-prev{animation:none;}
 
-/* Reading is the one activity where every pixel of height matters. A tap
-   on the page hides the bar and the chapter controls; another brings them
-   back. Touch only — on a desktop nothing is fighting for the height. */
-#readerScreen.chrome-hidden .topbar,
-#readerScreen.chrome-hidden .chapternav{display:none;}
-
+/* Reading is the one activity where every pixel of height matters. On a
+   touch screen the top bar lies over the page, which keeps clear of it by
+   its own padding, and slides away as the reader goes on (bars.js): nothing
+   on the page moves when it does. With a mouse it has a row to itself. */
+@media (pointer:coarse){
+  #readerScreen .topbar{position:absolute; top:0; left:0; right:0; transition:transform var(--dur) var(--ease);}
+  #readerScreen.bars-hidden .topbar{transform:translateY(calc(-100% - 2px)); pointer-events:none;}
+  #readScroll{padding-top:calc(var(--bar-h) + env(safe-area-inset-top));}
+  /* no text under the clock and the battery */
+  .reader-main::after{content:""; position:absolute; top:0; left:0; right:0; z-index:9; height:env(safe-area-inset-top); background:var(--read-bg);}
+}
 
 /* the chapter controls: a pill floating over the bottom of the page */
 .chapternav{
   position:absolute; left:50%; bottom:calc(24px + env(safe-area-inset-bottom)); z-index:20; transform:translateX(-50%);
   display:flex; align-items:center; gap:4px; max-width:calc(100% - 32px); padding:4px;
   border-radius:var(--r-full); background:var(--bg-surface); box-shadow:var(--shadow-lg);
+  transition:transform var(--dur) var(--ease), opacity var(--dur) var(--ease), visibility var(--dur);
 }
-#readerScreen.pen-on .chapternav{display:none;}
+#readerScreen:is(.bars-hidden, .pen-on) .chapternav{opacity:0; transform:translate(-50%, 16px); pointer-events:none;}
+/* a phone: all across, where the thumb is */
+.chapternav.across{
+  left:0; right:0; bottom:0; transform:none; max-width:none; height:calc(48px + env(safe-area-inset-bottom));
+  padding:0 calc(4px + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(4px + env(safe-area-inset-left));
+  border-radius:0; border-top:1px solid var(--border); box-shadow:none;
+  background:color-mix(in srgb, var(--bg-surface) 80%, transparent);
+  -webkit-backdrop-filter:blur(20px) saturate(180%); backdrop-filter:blur(20px) saturate(180%);
+}
+#readerScreen:is(.bars-hidden, .pen-on) .chapternav.across{opacity:1; transform:translateY(100%);}
+.across .chapter-indicator{flex:1; text-align:center;}
+#readerScreen.pen-on .chapternav{visibility:hidden;}
+/* 쪽 넘김: inside the band under the page, never over the text */
+[data-mode="page"] .chapternav:not(.across), [data-mode="page"] .ink-bar, [data-mode="page"] .ink-pill{bottom:calc(8px + env(safe-area-inset-bottom));}
+@media (pointer:coarse){ [data-mode="page"] .chapternav:not(.across), [data-mode="page"] .ink-bar{bottom:calc(4px + env(safe-area-inset-bottom));} }
 .navbtn{
   flex:0 0 auto; width:32px; height:32px; padding:0; border:none; border-radius:var(--r-full);
   display:flex; align-items:center; justify-content:center; background:transparent; color:var(--text-primary);
@@ -107,7 +168,7 @@
 }
 .chapter-indicator b{font-weight:500; color:var(--text-primary);}
 
-.reader-body{display:flex; flex:1; min-height:0; position:relative;}
+.reader-body{display:flex; flex:1; min-height:0; position:relative; overflow:hidden; background:var(--read-bg);}
 .reader-main{flex:1; min-width:0; display:flex; flex-direction:column; position:relative;}
 
 .drawer{
@@ -141,7 +202,7 @@
 .read-inner > .bm-flash{animation:bm-flash 1.6s var(--ease);}
 /* no closing frame: it fades back to whatever the block's own colour is */
 @keyframes bm-flash{ 0%, 35%{background-color:color-mix(in srgb, var(--read-accent) 14%, transparent);} }
-.toc-list{flex:1; overflow-y:auto; padding:4px 8px 16px;}
+.toc-list{position:relative; flex:1; overflow-y:auto; padding:4px 8px 16px;}
 .toc-item{
   display:flex; align-items:baseline; gap:8px; width:100%; min-height:32px; padding:6px 8px; text-align:left;
   background:transparent; border:none; border-radius:var(--r-sm); color:var(--text-primary); font-size:13px; line-height:1.4;
@@ -154,24 +215,39 @@
 @media (hover:hover) and (pointer:fine){ .toc-item:not(.active):hover{background:var(--bg-hover);} }
 @media (pointer:coarse){ .toc-item{min-height:44px; font-size:14px; padding:10px 8px;} }
 
-/* 글자와 배경 (Aa): a popover under its button; a sheet from the bottom on a phone */
+/* 글자와 읽기 방식 (Aa): a popover under its button; a sheet from the bottom on a phone */
 .pop{
   position:relative; z-index:80; width:304px; display:flex; flex-direction:column; gap:16px;
   background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--r-lg); padding:16px;
-  box-shadow:var(--shadow-lg); animation:fade-in var(--dur-fast) var(--ease);
+  box-shadow:var(--shadow-lg);
   /* taller than a sideways phone: it scrolls rather than run off the bottom */
   max-height:var(--radix-popper-available-height); overflow-y:auto; overscroll-behavior:contain;
 }
 .pop:focus{outline:none;}
 .pop.sheet{
-  position:fixed; z-index:71; left:0; right:0; bottom:0; width:auto; max-height:min(70dvh, 560px);
-  border:none; border-radius:var(--r-xl) var(--r-xl) 0 0; padding:8px 16px calc(24px + env(safe-area-inset-bottom));
-  animation:sheet-in var(--dur-slow) var(--ease);
+  position:fixed; z-index:71; left:0; right:0; bottom:var(--keyboard, 0px); width:auto; max-height:min(70dvh, 560px);
+  border:none; border-radius:var(--r-xl) var(--r-xl) 0 0; padding:0 16px calc(24px + env(safe-area-inset-bottom));
 }
-.pop.sheet::before{content:""; align-self:center; width:36px; height:4px; border-radius:var(--r-full); background:var(--bg-active); flex:0 0 auto;}
-@keyframes sheet-in{from{transform:translateY(100%);}}
+.pop-groups{display:flex; flex-direction:column; gap:16px;}
 .pop-group{display:flex; flex-direction:column; gap:8px;}
 .pop h5{margin:0; font-size:12px; font-weight:500; color:var(--text-secondary);}
+.pop-note{margin:0; font-size:12px; line-height:1.5; color:var(--text-secondary); word-break:keep-all;}
+/* another book: the open ones, and the shelf */
+.pop.docs{width:360px; gap:4px; padding:12px 8px 8px; overflow:hidden;}
+.pop.sheet.docs{width:auto; height:min(76dvh, 600px, calc(100dvh - var(--keyboard, 0px) - 24px)); max-height:none; padding:0 8px;}
+.docs .doc-search{flex:0 0 auto; margin:0 4px;}
+.doc-list{flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; gap:2px;}
+.sheet .doc-list{padding-bottom:calc(16px + env(safe-area-inset-bottom));}
+.doc-list h5{padding:12px 8px 4px;}
+.doc-row{display:flex; align-items:center; flex:0 0 auto; border-radius:var(--r-sm); transition:background-color var(--dur-fast) var(--ease);}
+.doc-row.on, .doc-row:active{background:var(--bg-active);}
+@media (hover:hover) and (pointer:fine){ .doc-row:not(.on):hover{background:var(--bg-hover);} }
+.doc-go{flex:1; min-width:0; display:flex; align-items:center; gap:12px; min-height:48px; padding:4px 8px; border:none; border-radius:inherit; background:none; color:var(--text-primary); text-align:left;}
+.doc-row .book-cover{width:24px; height:32px; flex:0 0 auto;}
+.doc-name{flex:1; min-width:0; font-size:14px; line-height:1.4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.doc-row.on .doc-name{font-weight:500;}
+.doc-pct{flex:0 0 auto; font-size:12px; color:var(--text-secondary); font-variant-numeric:tabular-nums;}
+.doc-none{margin:0; padding:24px 8px; font-size:13px; line-height:1.5; color:var(--text-secondary); word-break:keep-all; overflow-wrap:anywhere;}
 .seg .dot{width:12px; height:12px; border-radius:50%; flex:0 0 auto; box-shadow:inset 0 0 0 1px rgba(128,128,128,.45);}
 .font-row{align-items:center;}
 .font-row button{flex:1 1 0;}

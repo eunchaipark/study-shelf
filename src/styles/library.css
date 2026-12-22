@@ -1,11 +1,16 @@
 /* ============ LIBRARY SCREEN ============
    A sidebar — 서재, 하이라이트 and the folders, with the account, the sync
    state and 설정 at its foot — and beside it a column: the top bar with the
-   search and the two ways to add a book, over the shelf. The sidebar
-   opens and closes from one panel icon that is always at the top-left;
-   on a phone it slides out over the shelf instead. */
+   search and the two ways to add a book, over the shelf. One panel icon,
+   always at the top-left, folds the sidebar to a strip of icons and back. A
+   phone has the same icons along the bottom instead (Places.jsx). */
 #libraryScreen{background:var(--bg-app);}
-.library{position:absolute; inset:0; display:flex; flex-direction:column;}
+.library{
+  position:absolute; inset:0; display:flex; flex-direction:column;
+  /* the room beside and above the books; on a very wide screen they stand in
+     the middle of it, and the search starts on the same line as they do */
+  --side:32px; --above:32px; --inset:max(var(--side), calc((100% - 1440px) / 2));
+}
 .lib-body{flex:1; display:flex; min-height:0; position:relative;}
 .lib-col{flex:1; min-width:0; min-height:0; display:flex; flex-direction:column;}
 
@@ -13,12 +18,11 @@
   position:relative; z-index:5; flex:0 0 auto;
   display:flex; align-items:center; gap:8px;
   height:calc(var(--bar-h) + env(safe-area-inset-top));
-  padding:env(safe-area-inset-top) 16px 0 32px;
+  padding:env(safe-area-inset-top) 16px 0 var(--inset);
   border-bottom:1px solid var(--border);
   background:color-mix(in srgb, var(--bg-surface) 80%, transparent);
   -webkit-backdrop-filter:blur(20px) saturate(180%); backdrop-filter:blur(20px) saturate(180%);
 }
-.lib-topbar .rail-toggle{margin-left:-24px;}
 .lib-brand{
   display:flex; align-items:center; gap:8px; flex:0 1 auto; min-width:0;
   font-size:14px; font-weight:600; color:var(--text-primary); white-space:nowrap;
@@ -26,7 +30,6 @@
 .lib-logo{width:20px; height:20px; flex:0 0 auto;}
 .lib-logo-shelf{fill:var(--text-primary);}
 .lib-search{flex:1 1 280px; max-width:360px; display:flex; min-width:0;}
-.lib-spacer{flex:1;}
 .lib-actions{display:flex; align-items:center; gap:8px; margin-left:auto; flex:0 0 auto;}
 
 .search-field{position:relative; flex:1; display:flex; align-items:center; min-width:0;}
@@ -52,9 +55,17 @@
   padding:env(safe-area-inset-top) 8px 0; padding-left:calc(8px + env(safe-area-inset-left));
   border-right:1px solid var(--border); background:var(--bg-app);
 }
-/* the column folds to nothing rather than squeezing its rows */
-.folder-rail > *{min-width:calc(var(--sidebar-w) - 17px);}
-.rail-top{flex:0 0 auto; display:flex; align-items:center; gap:8px; height:var(--bar-h);}
+/* its two faces, one over the other: the rows keep their width while the
+   strip narrows over them, and the icons theirs */
+.rail-faces{position:relative; flex:1; min-height:0;}
+.rail-face{position:absolute; top:0; bottom:0; left:0; display:flex; flex-direction:column;}
+.rail-face.full{width:calc(var(--sidebar-w) - 17px);}
+.rail-face.icons{width:calc(var(--rail-w) - 17px + 8px); left:-4px;}
+.rail-face[inert]{opacity:0; visibility:hidden;}
+/* the toggle stands where the folded strip has its middle, so it is in the
+   same place whichever way it was last pressed */
+.rail-top{flex:0 0 auto; display:flex; align-items:center; gap:8px; height:var(--bar-h); padding-left:calc((var(--rail-w) - 32px) / 2 - 8px);}
+@media (pointer:coarse){ .rail-top{padding-left:calc((var(--rail-w) - 40px) / 2 - 8px);} }
 .rail-scroll{flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:16px; padding:8px 0 16px;}
 .rail-sec{display:flex; flex-direction:column; gap:2px;}
 .rail-head{
@@ -70,15 +81,18 @@
 }
 .rail-item > .icon, .tree-item > .icon{width:16px; height:16px; color:var(--text-secondary); flex:0 0 auto;}
 .rail-name, .tree-name{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.rail-item .count, .tree-item .count{margin-left:auto; padding-left:4px; font-size:12px; color:var(--text-secondary); font-variant-numeric:tabular-nums; flex:0 0 auto;}
 .rail-item.active, .tree-item.active{background:var(--bg-active); font-weight:500;}
-.rail-item.active > .icon, .tree-item.active > .icon, .rail-item.active .count, .tree-item.active .count{color:var(--text-primary);}
+.rail-item.active > .icon, .tree-item.active > .icon{color:var(--text-primary);}
 .rail-item:active, .tree-item:active{background:var(--bg-active);}
 .rail-item.drag-over, .tree-item.drag-over{border-color:var(--accent); background:var(--accent-soft);}
 @media (hover:hover) and (pointer:fine){ .rail-item:not(.active):hover, .tree-item:not(.active):hover{background:var(--bg-hover);} }
-.folder-tree{display:flex; flex-direction:column; gap:2px;}
+/* a folder's own folders, let down and drawn up under it */
+.tree-kids{display:grid; grid-template-rows:0fr; margin-top:-2px; opacity:0; visibility:hidden; transition:grid-template-rows var(--dur) var(--ease), margin-top var(--dur) var(--ease), opacity var(--dur) var(--ease), visibility var(--dur);}
+.tree-kids.open{grid-template-rows:1fr; margin-top:0; opacity:1; visibility:visible;}
+.tree-kids > div{min-height:0; overflow:hidden; display:flex; flex-direction:column; gap:2px;}
+:is(.rail-item, .tree-item):focus-visible{outline-offset:-2px;}
 .tree-item{padding-left:calc(8px + var(--depth, 0) * 16px);}
-/* a folder's ⋯ shows where its count is, when the row is pointed at */
+/* a folder's ⋯ shows when the row is pointed at */
 .tree-more{display:flex; flex:0 0 auto;}
 .tree-kebab-btn{
   width:28px; height:28px; margin:-2px -2px -2px 0; border-radius:var(--r-sm); border:none; background:transparent; color:var(--text-secondary);
@@ -91,13 +105,33 @@
   .tree-more{position:absolute; right:2px; top:50%; transform:translateY(-50%);}
   .tree-kebab-btn{margin:0; opacity:0;}
   .tree-item:hover .tree-kebab-btn, .tree-kebab-btn:focus-visible, .tree-kebab-btn[data-state="open"]{opacity:1;}
-  .tree-item:hover .count, .tree-item:has(.tree-kebab-btn:focus-visible, .tree-kebab-btn[data-state="open"]) .count{visibility:hidden;}
   .tree-kebab-btn:hover{background:var(--bg-hover); color:var(--text-primary);}
 }
 .tree-caret{width:16px; height:16px; margin:0 -4px; flex:0 0 auto; display:flex; align-items:center; justify-content:center; color:var(--text-secondary); transition:transform var(--dur-fast) var(--ease);}
 .tree-caret.empty{visibility:hidden;}
 .tree-caret.open{transform:rotate(90deg);}
 .tree-caret .icon{width:12px; height:12px;}
+
+/* ---- a place to go: an icon over its name ---- */
+.place{
+  position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+  min-width:0; padding:0; border:none; border-radius:var(--r-md); background:transparent;
+  color:var(--text-secondary); font-size:11px; font-weight:500; line-height:1.2; white-space:nowrap;
+  transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.place .icon{width:20px; height:20px;}
+.place.active{color:var(--text-primary); font-weight:600;}
+.place:active{background:var(--bg-active);}
+.place.danger:not(:disabled){color:var(--danger-text);}
+/* folded to a strip of them */
+.folder-rail.mini{flex-basis:calc(var(--rail-w) + env(safe-area-inset-left)); width:calc(var(--rail-w) + env(safe-area-inset-left));}
+.mini .lib-brand{opacity:0; visibility:hidden;}
+.icons .rail-scroll{gap:4px; scrollbar-width:none;}
+.icons .rail-scroll::-webkit-scrollbar{display:none;}
+.icons .place{flex:0 0 auto; width:100%; height:52px;}
+.icons .place.active{background:var(--bg-active);}
+.icons .rail-foot{flex-direction:column; align-items:center; gap:4px; padding-top:4px;}
+@media (hover:hover) and (pointer:fine){ .icons .place:not(.active):hover{background:var(--bg-hover); color:var(--text-primary);} }
 
 /* the foot: who is signed in and how the sync is going, then 설정 */
 .rail-foot{
@@ -120,7 +154,12 @@
 .account-signin-btn:active{background:var(--bg-active);}
 @media (hover:hover) and (pointer:fine){ .account-signin-btn:hover{background:var(--bg-hover);} }
 .account-error-dot{position:absolute; left:18px; top:4px; width:8px; height:8px; border-radius:50%; background:var(--danger); border:2px solid var(--bg-app);}
-.account-avatar-wrap{position:relative; display:block; width:28px; height:28px; border-radius:50%; border:none; background:none; padding:0;}
+.account-signin-btn.small{width:40px; height:40px; padding:0; justify-content:center;}
+.account-signin-btn.small .icon{width:20px; height:20px;}
+.account-signin-btn.small .account-error-dot{left:24px; top:6px;}
+.account-avatar-wrap{display:flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:50%; border:none; background:none; padding:0;}
+.account-avatar-wrap.small{width:40px; height:40px;}
+.account-face{position:relative; display:block;}
 .account-avatar{width:28px; height:28px; border-radius:50%; display:block; background:var(--bg-sunken-2); object-fit:cover;}
 .account-sync-dot{position:absolute; right:-2px; bottom:-2px; width:10px; height:10px; border-radius:50%; background:var(--text-tertiary); border:2px solid var(--bg-app);}
 .account-sync-dot.synced{background:#34A853;}
@@ -133,8 +172,8 @@
 .menu-sync-line.error{color:var(--danger-text);}
 
 /* ---- the shelf ---- */
-.lib-main{flex:1; min-width:0; min-height:0; overflow-y:auto; padding:32px 32px 112px;}
-.lib-main > *{max-width:1120px; margin-left:auto; margin-right:auto;}
+.lib-main{flex:1; min-width:0; min-height:0; overflow-y:auto; padding:var(--above) var(--side) 112px var(--inset);}
+.lib-main > *{max-width:1440px;}
 .app-update{
   display:flex; align-items:center; justify-content:space-between; gap:12px 16px;
   margin-bottom:24px; padding:12px 12px 12px 16px;
@@ -144,34 +183,30 @@
 .app-update-actions{display:flex; flex-wrap:wrap; gap:8px; flex:0 0 auto;}
 .lib-h{margin:0; font-size:20px; font-weight:600; line-height:1.3; color:var(--text-primary); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .sec-label{margin:0 0 12px; font-size:13px; font-weight:600; line-height:1.3; color:var(--text-secondary);}
-.resume-sec{margin-bottom:32px;}
-/* one row, side by side. Extra cards scroll sideways instead of wrapping
-   underneath, which used to paint the next title on this card. */
-.resume-row{
-  display:flex; flex-wrap:nowrap; gap:16px; overflow-x:auto; overflow-y:hidden;
-  padding:2px; margin:-2px; scrollbar-width:none; scroll-snap-type:x proximity;
-}
-.resume-row::-webkit-scrollbar{display:none;}
-@media (hover:hover) and (pointer:fine){
-  .resume-row{cursor:grab;}
-  .resume-row.dragging{cursor:grabbing; user-select:none;}
-  .resume-row .resume-card{cursor:grab;}
-  .resume-row.dragging .resume-card{cursor:grabbing;}
-}
+.sec-label .count{margin-left:4px; font-weight:400; font-variant-numeric:tabular-nums;}
+/* As many as fit, up to three: a fourth, or half of one at the edge, is one
+   more thing to look at before the books themselves. */
+.resume-sec{container-type:inline-size; margin-bottom:32px;}
+.resume-row{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:16px;}
+@supports not (container-type:inline-size){ .resume-row{grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));} }
+@container (max-width:759px){ .resume-row{grid-template-columns:repeat(2, minmax(0, 1fr));} .resume-card:nth-child(n+3){display:none;} }
+@container (max-width:479px){ .resume-row{grid-template-columns:minmax(0, 1fr);} .resume-card:nth-child(n+2){display:none;} }
 .resume-card{
-  display:flex; align-items:center; gap:12px; flex:1 0 280px; min-width:0; max-width:420px; padding:16px; text-align:left;
-  scroll-snap-align:start; background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--r-lg);
+  display:flex; align-items:center; gap:12px; min-width:0; padding:8px 16px 8px 8px; text-align:left;
+  background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--r-lg);
   color:inherit; cursor:pointer; transition:border-color var(--dur-fast) var(--ease);
 }
 @media (hover:hover) and (pointer:fine){ .resume-card:hover{border-color:var(--border-strong);} }
-.resume-card .book-cover{width:40px; height:54px; flex:0 0 auto;}
-.resume-info{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px;}
+.resume-card .book-cover{width:36px; height:48px; flex:0 0 auto;}
+.resume-info{flex:1; min-width:0; display:flex; flex-direction:column; gap:10px;}
 .resume-title{font-size:14px; font-weight:500; line-height:1.4; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.resume-where{font-size:12px; color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.resume-bar{display:flex; align-items:center; gap:8px; margin-top:6px;}
-.resume-bar .pct{font-size:12px; color:var(--text-secondary); font-variant-numeric:tabular-nums;}
+.resume-card .pbar{flex:none;}
+.resume-sec[inert], .folder-tiles[inert]{opacity:.4;}
+.resume-sec, .folder-tiles{transition:opacity var(--dur-fast) var(--ease);}
 .pbar{flex:1; display:block; height:2px; border-radius:var(--r-full); background:var(--bg-active); overflow:hidden;}
 .pbar i{display:block; height:100%; border-radius:var(--r-full); background:var(--text-secondary);}
+/* the book being read now */
+.current .pbar i, .resume-card:first-child .pbar i{background:var(--accent);}
 
 .shelf-head{position:relative; display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-height:32px; margin-bottom:16px;}
 .shelf-head .lib-h{flex:0 1 auto;}
@@ -179,98 +214,90 @@
 .shelf-count:empty{display:none;}
 .shelf-up{margin-left:-8px;}
 .shelf-tools{display:flex; align-items:center; gap:8px; margin-left:auto;}
-.sort-btn{color:var(--text-secondary);}
+/* While picking, how many and the way out stay in sight however far down.
+   What sticks does so inside the padding, which the books scroll through. */
+.shelf-head.picking{position:sticky; top:calc(-1 * var(--above)); z-index:4; margin:-8px -8px 8px; padding:8px; background:var(--bg-app);}
+/* 전체 · 읽는 중 · 다 읽음, where the sidebar that lists them isn't open */
+.filters{flex:0 1 auto;}
+.filters > .seg-btn{flex:0 1 auto; padding:0 12px;}
 .btn[data-state="open"]{background:var(--bg-active); color:var(--text-primary);}
-.sort-icon{display:none;}
 .density-toggle{flex:0 0 auto;}
-.density-toggle > .density-btn{flex:0 0 auto; width:28px; padding:0;}
-@media (pointer:coarse){ .density-toggle > .density-btn{width:36px;} }
+.density-toggle > .seg-btn{flex:0 0 auto; width:28px; padding:0;}
 
-.subfolders{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:24px;}
-.folder-chip{
-  display:inline-flex; align-items:center; gap:8px; height:32px; padding:0 12px 0 10px; flex:0 0 auto;
-  background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--r-sm);
-  color:var(--text-primary); font-size:13px; font-weight:400;
-  transition:border-color var(--dur-fast) var(--ease);
+/* ---- the folders on this level ---- */
+.folder-tiles{position:relative; display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:12px; margin-bottom:24px;}
+.folder-tile{
+  position:relative; display:flex; align-items:center; gap:8px; min-width:0; height:48px; padding:0 8px 0 12px;
+  background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--r-lg); -webkit-touch-callout:none;
+  transition:border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
-.folder-chip .icon{width:16px; height:16px; color:var(--text-secondary);}
-.folder-chip .count{color:var(--text-secondary); font-variant-numeric:tabular-nums;}
-@media (hover:hover) and (pointer:fine){ .folder-chip:hover{border-color:var(--border-strong);} }
-@media (pointer:coarse){ .folder-chip{height:40px;} }
+.folder-tile .icon{color:var(--text-secondary);}
+.folder-tile .name{flex:1; min-width:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.folder-tile .count{flex:0 0 auto; font-size:12px; color:var(--text-secondary); font-variant-numeric:tabular-nums;}
+.folder-tile.drag-over{border-color:var(--accent); background:var(--accent-soft);}
+.folder-tile .hit{position:absolute; inset:0; z-index:1; padding:0; border:none; border-radius:inherit; background:transparent;}
+.folder-tile .hit:active{background:var(--bg-hover);}
+.folder-tile .more-btn{
+  position:relative; z-index:2; flex:0 0 auto; width:28px; height:28px; padding:0; border:none; border-radius:var(--r-sm);
+  display:flex; align-items:center; justify-content:center; background:transparent;
+}
+.folder-tile .more-btn:active, .folder-tile .more-btn[data-state="open"]{background:var(--bg-active);}
+@media (hover:hover) and (pointer:fine){
+  .folder-tile:hover{border-color:var(--border-strong);}
+  .folder-tile .more-btn:hover{background:var(--bg-hover);}
+}
+@media (pointer:coarse){
+  .folder-tile{height:56px; padding:0 4px 0 16px;}
+  .folder-tile > .icon{width:20px; height:20px;}
+  .folder-tile .more-btn{width:40px; height:40px;}
+}
 
 /* ---- covers ----
-   Each book gets one of eight quiet tones (picked from its id, so it is
-   the same on every device and a rename doesn't repaint it), a spine
-   shaded down its left edge, its title and the kind of file it came from.
-   How far it has been read is written under it, not painted on it. */
-.cv-0{--cv-bg:#E7E1D8; --cv-ink:#5B4A36;}
-.cv-1{--cv-bg:#DCE4DE; --cv-ink:#3B5444;}
-.cv-2{--cv-bg:#DDE2EA; --cv-ink:#3A4A5E;}
-.cv-3{--cv-bg:#E6DEE6; --cv-ink:#57405B;}
-.cv-4{--cv-bg:#E9E2CC; --cv-ink:#5E4C18;}
-.cv-5{--cv-bg:#D8E5E3; --cv-ink:#2D5856;}
-.cv-6{--cv-bg:#EBDDD4; --cv-ink:#6A4330;}
-.cv-7{--cv-bg:#E1E3E8; --cv-ink:#3A3D47;}
-:root[data-ui="dark"] .cv-0{--cv-bg:#3A332B; --cv-ink:#E9D9C4;}
-:root[data-ui="dark"] .cv-1{--cv-bg:#2C362F; --cv-ink:#D3E3D6;}
-:root[data-ui="dark"] .cv-2{--cv-bg:#2D333D; --cv-ink:#D2DCEA;}
-:root[data-ui="dark"] .cv-3{--cv-bg:#372E38; --cv-ink:#E6D6E8;}
-:root[data-ui="dark"] .cv-4{--cv-bg:#39342A; --cv-ink:#EADFC0;}
-:root[data-ui="dark"] .cv-5{--cv-bg:#283634; --cv-ink:#CCE3E0;}
-:root[data-ui="dark"] .cv-6{--cv-bg:#3B302A; --cv-ink:#EED3C3;}
-:root[data-ui="dark"] .cv-7{--cv-bg:#303238; --cv-ink:#DADDE4;}
-.book-cover{
-  position:relative; display:block; overflow:hidden;
-  background:var(--cv-bg); border-radius:var(--r-md);
-  box-shadow:inset 4px 0 0 rgba(0,0,0,.06);
-}
-:root[data-ui="dark"] .book-cover{box-shadow:inset 4px 0 0 rgba(0,0,0,.22);}
+   White paper, the title, and one shape in two tones of one of the logo's
+   four colours (Cover.jsx). The edge is drawn over the shape, not under it. */
+.cv-0{--cv:#C97A45;}
+.cv-1{--cv:#7D9A7E;}
+.cv-2{--cv:#5E7A99;}
+.cv-3{--cv:var(--cover-ink);}
+.book-cover{position:relative; display:block; overflow:hidden; background:var(--bg-surface); border-radius:var(--r-sm);}
+.book-cover::after{content:""; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 0 0 1px var(--border); transition:box-shadow var(--dur-fast) var(--ease);}
+.book-cover.mini{border-radius:var(--r-xs);}
+.cv-art{position:absolute; inset:0; width:100%; height:100%;}
+.cv-art .hi{fill:var(--cv);}
+.cv-art .lo{fill:color-mix(in oklab, var(--cv) 26%, var(--bg-surface));}
+@supports not (color:color-mix(in oklab, red 50%, blue)){ .cv-art .lo{fill:var(--cv); fill-opacity:.26;} }
 .cv-title{
-  position:absolute; left:16px; right:12px; top:16px;
-  font-size:14px; font-weight:600; line-height:1.3;
-  color:var(--cv-ink); word-break:keep-all; overflow-wrap:anywhere;
-  display:-webkit-box; -webkit-line-clamp:5; -webkit-box-orient:vertical; overflow:hidden;
+  position:relative; z-index:1; padding:14px 14px 0; font-size:14px; font-weight:600; line-height:1.38; letter-spacing:-.01em; color:var(--text-primary);
+  word-break:keep-all; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden;
 }
-.cv-format{position:absolute; left:16px; bottom:12px; font-size:11px; font-weight:500; letter-spacing:.04em; color:var(--cv-ink);}
-.book-cover.mini{border-radius:var(--r-xs); box-shadow:inset 3px 0 0 rgba(0,0,0,.06);}
-:root[data-ui="dark"] .book-cover.mini{box-shadow:inset 3px 0 0 rgba(0,0,0,.22);}
 
-.cover-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(148px, 1fr)); gap:32px 24px;}
+.cover-grid{position:relative; display:grid; grid-template-columns:repeat(auto-fill, minmax(148px, 1fr)); gap:16px 24px;}
 .file-card{position:relative; min-width:0; -webkit-touch-callout:none;}
-.cover-card{display:flex; flex-direction:column; gap:8px;}
-/* ⋯ and the tick sit in the empty lower corner, clear of the title */
-.cover-box{position:relative;}
-.cover-card .book-cover{
-  width:100%; aspect-ratio:3 / 4; outline:2px solid transparent; outline-offset:2px;
-  transition:box-shadow var(--dur) var(--ease), outline-color var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease);
-}
-@media (hover:hover) and (pointer:fine){
-  .cover-card:hover .book-cover{box-shadow:inset 4px 0 0 rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.08);}
-}
-.cover-foot{display:flex; flex-direction:column; gap:8px; min-height:18px;}
-.cover-foot .meta{font-size:12px; color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.cover-foot .pbar{flex:0 0 auto; width:100%;}
+.cover-card .book-cover{aspect-ratio:1 / 1.38; outline:2px solid transparent; outline-offset:2px; transition:outline-color var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease);}
+@media (hover:hover) and (pointer:fine){ .cover-card:hover .book-cover::after{box-shadow:inset 0 0 0 1px var(--border-strong);} }
+/* under the cover: how far it has been read, and ⋯ at the other end */
+.cover-foot{display:flex; align-items:center; height:24px; padding-top:4px;}
+.cover-foot .pbar{flex:0 0 48px;}
+.book-done{flex:0 0 auto; width:14px; height:14px; color:var(--text-secondary);}
 .file-card .more-btn{
-  position:absolute; z-index:2; bottom:8px; right:8px; width:28px; height:28px; padding:0; border:none; border-radius:var(--r-sm);
-  background:color-mix(in srgb, var(--bg-surface) 88%, transparent); color:var(--text-primary);
+  position:absolute; z-index:2; bottom:-4px; right:-6px; width:28px; height:28px; padding:0; border:none; border-radius:var(--r-sm);
+  background:transparent; color:var(--text-secondary);
   display:flex; align-items:center; justify-content:center; flex:0 0 auto;
   transition:opacity var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
 .file-card .more-btn .icon{width:16px; height:16px;}
-/* always there for a finger, so it is only a mark on the cover */
-@media (hover:none){ .cover-card .more-btn{background:transparent; color:var(--cv-ink);} }
 @media (hover:hover) and (pointer:fine){
   .cover-card .more-btn{opacity:0;}
   .cover-card:hover .more-btn, .cover-card:focus-within .more-btn, .cover-card .more-btn[data-state="open"]{opacity:1;}
-  .file-card .more-btn:hover{background:var(--bg-surface);}
+  .file-card .more-btn:hover{background:var(--bg-hover); color:var(--text-primary);}
 }
 .file-card .hit{position:absolute; inset:0; z-index:1; background:transparent; border:none; padding:0; border-radius:var(--r-md); cursor:pointer;}
 
 /* picking several books at once: a round tick on each cover */
 .sel-check{
-  display:flex; position:absolute; z-index:3; bottom:12px; right:12px; width:20px; height:20px; border-radius:50%;
+  display:flex; position:absolute; z-index:3; bottom:32px; right:8px; width:20px; height:20px; border-radius:50%;
   align-items:center; justify-content:center; pointer-events:none;
-  background:color-mix(in srgb, var(--bg-surface) 88%, transparent); box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.24); color:#fff;
+  background:color-mix(in srgb, var(--bg-surface) 88%, transparent); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--text-primary) 36%, transparent); color:#fff;
 }
 .sel-check svg{width:12px; height:12px; opacity:0;}
 .file-card.selected .sel-check{background:var(--accent); box-shadow:none;}
@@ -278,14 +305,14 @@
 .cover-card.selected .book-cover{outline-color:var(--accent);}
 .selecting.has-sel .cover-card:not(.selected) .book-cover{opacity:.72;}
 
-.file-rows{background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--r-lg); padding:4px;}
+.file-rows{position:relative; background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--r-lg); padding:4px;}
 .list-card{display:flex; align-items:center; gap:12px; min-height:48px; padding:0 4px 0 12px; border-radius:var(--r-sm); transition:background-color var(--dur-fast) var(--ease);}
 @media (hover:hover) and (pointer:fine){ .list-card:hover{background:var(--bg-hover);} }
 .list-card .book-cover{width:24px; height:32px; flex:0 0 auto;}
 .list-card .info{flex:1; min-width:0; display:flex; flex-direction:column;}
 .list-card .name{font-size:14px; font-weight:400; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .list-card .meta{font-size:12px; color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.list-prog{flex:0 0 140px; display:flex; align-items:center; gap:8px;}
+.list-prog{flex:0 0 140px; display:flex; align-items:center; justify-content:flex-end; gap:8px;}
 .list-prog .pct{flex:0 0 auto; min-width:40px; margin-left:auto; text-align:right; font-size:12px; color:var(--text-secondary); font-variant-numeric:tabular-nums;}
 .list-card .more-btn{position:relative; bottom:auto; right:auto; z-index:2; width:32px; height:32px; background:transparent; color:var(--text-secondary);}
 .list-card .sel-check{position:relative; bottom:auto; right:auto; order:-1; border-radius:var(--r-xs); width:18px; height:18px; margin-right:-2px;}
@@ -307,23 +334,15 @@
 /* the actions for the books picked, floating over the bottom of the shelf */
 .sel-bar{
   position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom)); z-index:45; transform:translateX(-50%);
-  display:flex; align-items:center; gap:2px; padding:4px 4px 4px 16px; max-width:calc(100vw - 24px);
+  display:flex; align-items:center; gap:2px; padding:4px; max-width:calc(100vw - 24px);
   border-radius:var(--r-full); background:var(--bg-surface); box-shadow:var(--shadow-lg); white-space:nowrap;
 }
-.sel-bar .sel-n{margin-right:8px; font-size:13px; font-weight:500; font-variant-numeric:tabular-nums;}
-.sel-bar .sel-sep{width:1px; height:20px; margin-right:4px; background:var(--border); flex:0 0 auto;}
 .sel-bar .btn{border-radius:var(--r-full);}
-.sel-bar .lbl-short{display:none;}
-@media (max-width:559px){
-  .sel-bar .lbl-full{display:none;}
-  .sel-bar .lbl-short{display:inline;}
-}
-
-.lib-fab{display:none;}
 
 .drag-overlay{
-  position:absolute; inset:0; z-index:40; display:none; align-items:center; justify-content:center;
+  position:absolute; inset:0; z-index:40; display:flex; align-items:center; justify-content:center; pointer-events:none;
   background:color-mix(in srgb, var(--bg-app) 94%, transparent); border:2px dashed var(--accent); margin:12px; border-radius:var(--r-xl);
+  opacity:0; visibility:hidden; transition:opacity var(--dur) var(--ease), visibility var(--dur);
 }
-.drag-overlay.show{display:flex;}
+.drag-overlay.show{opacity:1; visibility:visible;}
 .drag-overlay .msg{text-align:center; color:var(--accent-text); font-size:14px; font-weight:500;}

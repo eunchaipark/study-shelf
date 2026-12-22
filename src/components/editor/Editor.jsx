@@ -1,4 +1,5 @@
 import { ArrowLeft, ImagePlus } from "lucide-react";
+import { askToCloseEditor } from "../../editor/editor.js";
 import { saveEditorFile } from "../../editor/save.js";
 import { Button } from "../ui/Button.jsx";
 import { IconButton } from "../ui/Button.jsx";
@@ -8,9 +9,9 @@ export function Editor(){
   return (
     <section id="editorScreen" className="screen hidden">
       <header className="topbar">
-        <IconButton icon={ArrowLeft} label="닫기" id="editorBackBtn" />
+        <IconButton icon={ArrowLeft} label="닫기" id="editorBackBtn" onClick={askToCloseEditor} />
         <input type="text" id="editorTitleInput" className="editor-title-input" placeholder="제목" aria-label="제목" />
-        <div className="lib-spacer" />
+        <span className="bar-gap" />
         <Button kind="plain" icon={ImagePlus} id="editorImageBtn" aria-label="이미지 넣기"><span className="btn-label">이미지</span></Button>
         <input type="file" id="editorImageInput" accept="image/*" multiple className="hidden" aria-hidden="true" tabIndex={-1} />
         <Button id="editorPreviewBtn">미리보기</Button>

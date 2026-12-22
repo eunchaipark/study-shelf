@@ -106,17 +106,24 @@ export function docPlainish(t){
     .replace(/\s+/g, " ")
     .trim();
 }
+/* The words around what was found, from the start of its paragraph or else
+   of a word. SEAM holds the place of the word itself while its surroundings
+   are tidied, so a space stays between them only where the book has one. */
+const SEAM = "\u0001";
 export function makeSnippet(text, at, len, clean){
   clean = clean || plainish;
-  const start = Math.max(0, at - 45);
+  const para = text.lastIndexOf("\n\n", at);
+  let start = para < 0 ? 0 : para + 2;
+  const cut = at - start > 45;
+  if(cut){
+    start = at - 45;
+    start += text.slice(start, at).search(/\s/) + 1;
+  }
   const end = Math.min(text.length, at + len + 70);
-  const lead = clean(text.slice(start, at));
-  const hit = text.slice(at, at + len);
-  const tail = clean(text.slice(at + len, end));
   return {
-    lead: (start > 0 && lead ? "…" : "") + (lead ? lead + " " : ""),
-    hit,
-    tail: (tail ? " " + tail : "") + (end < text.length ? "…" : ""),
+    lead: (cut ? "…" : "") + clean(text.slice(start, at) + SEAM).replace(SEAM, ""),
+    hit: text.slice(at, at + len),
+    tail: clean(SEAM + text.slice(at + len, end)).replace(SEAM, "") + (end < text.length ? "…" : ""),
   };
 }
 export async function runContentSearch(q){

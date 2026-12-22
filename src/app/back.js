@@ -1,5 +1,5 @@
-import { readerScreenVisible, isTabletUp } from "./screens.js";
-import { editorScreen, closeEditor, editorIsDirty } from "../editor/editor.js";
+import { editorScreenVisible, readerScreenVisible, isTabletUp } from "./screens.js";
+import { askToCloseEditor } from "../editor/editor.js";
 import { penMode } from "../ink/ink.js";
 import { setPenMode } from "../ink/tools.js";
 import { closeDrawer } from "../reader/contents-panel.js";
@@ -7,8 +7,7 @@ import { imgZoomEl, closeImageZoom } from "../reader/image-zoom.js";
 import { leaveReader } from "../reader/navigation.js";
 import { drawer } from "../reader/reader.js";
 import { closeTopLayer, layersOpen } from "../ui/layers.js";
-import { closeLibDrawer, libDrawerOpen } from "../ui/overlays.js";
-import { stopPicking } from "../ui/shelf-nav.js";
+import { shelfBack, shelfIsHome, stopPicking } from "../ui/shelf-nav.js";
 import { ui } from "../ui/ui-state.js";
 
 /* ---------------- the hardware back button ------------------------------
@@ -18,11 +17,12 @@ import { ui } from "../ui/ui-state.js";
 
    One sentinel entry is kept on the history stack for as long as anything
    is open that back should close (a modal, the tool sheet, pen mode, the
-   TOC, the editor, the reader itself). Consuming it closes the topmost of
-   those, and if something is still open the sentinel is pushed again, so
-   the next press closes the next thing. When the last one closes — by
-   back or by its own button — the sentinel is taken back off, so from the
-   shelf a single press leaves the app the way it always did. */
+   TOC, the editor, the reader itself, a folder or a search on the shelf).
+   Consuming it closes the topmost of those, and if something is still open
+   the sentinel is pushed again, so the next press closes the next thing.
+   When the last one closes — by back or by its own button — the sentinel
+   is taken back off, so from 전체 a single press leaves the app the way it
+   always did. */
 export let backGuardArmed = false;   // is our sentinel on the stack right now
 export let backGuardSkip = false;    // we called history.back() ourselves: ignore that popstate
 // whatever is open, topmost first, each with the way to close it
@@ -30,15 +30,12 @@ export function backTargets(){
   const out = [];
   if(imgZoomEl) out.push(closeImageZoom);
   if(layersOpen()) out.push(closeTopLayer);
-  if(libDrawerOpen()) out.push(closeLibDrawer);
   if(penMode) out.push(()=> setPenMode(false));
   if(drawer.classList.contains("show") && !isTabletUp()) out.push(closeDrawer);
-  if(!editorScreen.classList.contains("hidden")) out.push(()=>{
-    if(editorIsDirty() && !confirm("저장하지 않은 내용이 있어요. 나가시겠어요?")) return;
-    closeEditor();
-  });
+  if(editorScreenVisible()) out.push(askToCloseEditor);
   else if(readerScreenVisible()) out.push(leaveReader);
   else if(ui.picking) out.push(stopPicking);
+  else if(!shelfIsHome()) out.push(shelfBack);
   return out;
 }
 export function syncBackGuard(){

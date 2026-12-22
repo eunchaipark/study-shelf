@@ -3,6 +3,7 @@
    phone's night setting onto a desktop at noon. index.html applies both
    before the first paint. */
 import { readerScreen } from "../reader/reader.js";
+import { recolour } from "../ui/motion.js";
 import { notify } from "../ui/store.js";
 
 export const ACCENTS = [
@@ -17,15 +18,17 @@ export const darkQuery = window.matchMedia ? window.matchMedia("(prefers-color-s
 export function resolvedUi(){
   return uiTheme === "auto" ? (darkQuery && darkQuery.matches ? "dark" : "light") : uiTheme;
 }
-// A book read on the night page takes the bars, menus and panels around it
-// into the dark too, whatever the app is set to, and only while it is open.
-function readingAtNight(){
+// While a book is open the menus and panels over it are light or dark as its
+// page is, whatever the app is set to. The reader's own bars are from the
+// start; the rest waits until the reader covers the shelf, which would
+// otherwise change colour in full view underneath it.
+function pageUi(){
   const c = readerScreen && readerScreen.classList;
-  return !!c && readerScreen.dataset.theme === "night" && !c.contains("hidden") && !c.contains("screen-leave");
+  return c && !["hidden", "screen-enter", "screen-leave"].some(x=> c.contains(x)) ? readerScreen.dataset.ui : "";
 }
 let applied = "";
 export function applyUiTheme(){
-  const resolved = readingAtNight() ? "dark" : resolvedUi();
+  const resolved = pageUi() || resolvedUi();
   if(resolved === applied) return;
   applied = resolved;
   document.documentElement.dataset.ui = resolved;
@@ -34,20 +37,18 @@ export function applyUiTheme(){
 }
 export function setUiTheme(value){
   uiTheme = value;
-  try{ localStorage.setItem("uiTheme", uiTheme); }catch(e){}
-  applyUiTheme();
-  notify();
+  try{ localStorage.setItem("uiTheme", value); }catch(e){}
+  recolour("ui", ()=>{ applyUiTheme(); notify(); });
 }
 export function setUiAccent(hex){
   uiAccent = hex;
   try{ localStorage.setItem("uiAccent", hex); }catch(e){}
-  document.documentElement.style.setProperty("--accent", hex);
-  notify();
+  recolour("accent", ()=>{ document.documentElement.style.setProperty("--accent", hex); notify(); });
 }
 
 // opening, closing and re-colouring the reader all show on its own element
 export function watchReaderTheme(){
-  new MutationObserver(applyUiTheme).observe(readerScreen, { attributes: true, attributeFilter: ["class", "data-theme"] });
+  new MutationObserver(applyUiTheme).observe(readerScreen, { attributes: true, attributeFilter: ["class", "data-ui"] });
 }
 
 export function initTheme(){
@@ -57,6 +58,6 @@ export function initTheme(){
     if(ACCENTS.some(x=> x.hex === a)) uiAccent = a;
   }catch(e){}
   if(darkQuery && darkQuery.addEventListener){
-    darkQuery.addEventListener("change", ()=>{ if(uiTheme === "auto"){ applyUiTheme(); notify(); } });
+    darkQuery.addEventListener("change", ()=>{ if(uiTheme === "auto") recolour("ui", ()=>{ applyUiTheme(); notify(); }); });
   }
 }

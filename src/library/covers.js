@@ -1,14 +1,18 @@
 import { DONE_AT, bookPct } from "./view.js";
 
-/* ---------------- covers ---------------- */
-// one of eight tones, from the id: the same on every device, and a
-// rename doesn't repaint the book
-export function coverTone(f){
+/* ---------------- covers ----------------
+   One of the logo's four colours and one of eight shapes, both out of the
+   book's id: the same on every device, and a rename doesn't change them. */
+function hash(f){
   const s = String(f.id || f.title || "");
   let h = 0;
   for(let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-  return h % 8;
+  return h;
 }
+export const coverTone = (f)=> hash(f) % 4;
+// the high bits of another mix, so books of one colour still differ in shape
+export const coverShape = (f)=> Math.imul(hash(f), 0x9E3779B1) >>> 29;
+
 export const FORMAT_LABEL = { md:"MD", markdown:"MD", txt:"TXT", pdf:"PDF", docx:"DOCX", hwp:"HWP", hwpx:"HWP" };
 export function coverFormat(f){
   const m = /\.([a-z0-9]{1,5})$/i.exec(String(f.name || ""));

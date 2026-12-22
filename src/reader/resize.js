@@ -1,52 +1,80 @@
 import { readerScreenVisible } from "../app/screens.js";
 import { resizeInkCanvas } from "../ink/ink.js";
+import { fitEnd, flowRelaid } from "./flow.js";
+import { flowing, paging } from "./mode.js";
+import { repaginate } from "./pages.js";
+import { measureInset, restoreHold } from "./place.js";
+import { updateProgress } from "./progress.js";
 import {
-  readScroll, drawer, activeFile, setFontSize, screenClass, fontFor, fontScreen, setFontScreen
+  readScroll, readInner, activeFile, pageDrawn, setFontSize, screenClass, fontFor, fontScreen, setFontScreen
 } from "./reader.js";
 import { applyFont, applyReadStyle } from "./type.js";
 
-// A rotation reflows the chapter to a different height, and the same
-// scrollTop is then a different place in the text; the fraction read is
-// what to keep. Height-only changes (the keyboard, the browser's own
-// bars) leave the reflow alone and only refresh the ink surface. Both
-// wait for the burst of resize events a rotation fires to settle.
-export let readerLastFrac = 0, readerLastWidth = window.innerWidth, resizeSettleTimer = null;
+/* Everything that follows from the pane having another size, or its text
+   another shape: turned sideways, the contents panel opened beside it, the
+   type changed, a picture or a typeface arrived. The same words stay on the
+   same line, the pages are counted again, and the ink is laid out for the
+   new width. */
+export function relaid(){
+  if(!pageDrawn()) return;
+  measureInset();
+  if(flowing()) fitEnd();
+  if(paging()) repaginate(); else restoreHold();
+  inkSoon();
+  updateProgress();
+}
+// The first of a burst at once, the rest when it is over: a panel sliding
+// open changes the width every frame, and the ink surface is as large as
+// several screens.
+let inkTimer = null, inkBusy = 0;
+function inkSoon(){
+  const now = Date.now(), quiet = now - inkBusy > 200;
+  inkBusy = now;
+  clearTimeout(inkTimer);
+  if(quiet) layInk(); else inkTimer = setTimeout(layInk, 120);
+}
+function layInk(){
+  if(!pageDrawn()) return;
+  resizeInkCanvas();
+  if(flowing()) flowRelaid();
+}
 
-// Other modules read these directly and change them through here.
-export function setReaderLastFrac(v){ return (readerLastFrac = v); }
-export function setReaderLastWidth(v){ return (readerLastWidth = v); }
+// A phone turned sideways, or a window dragged across 720 or 1280, is a
+// different screen, with a type size and line spacing of its own.
+export function fitScreen(){
+  const next = screenClass();
+  if(next === fontScreen || !readerScreenVisible()) return;
+  setFontScreen(next);
+  if(activeFile) setFontSize(fontFor(activeFile.progress, next));
+  applyFont();
+  applyReadStyle();
+}
+
+let sizes = null;
+const seen = new WeakMap();      // element -> the size last acted on
+// What it measures now is noted at once: a picture in a chapter that was just
+// put above the reader can be in by the time of the first report, which would
+// pass for the size it came with — and the page stayed moved by as much.
+export function watchSize(el){
+  if(!sizes) return;
+  if(el.offsetHeight) seen.set(el, el.offsetWidth + "x" + el.offsetHeight);
+  sizes.observe(el, { box: "border-box" });
+}
+export function unwatchSize(el){ if(sizes) sizes.unobserve(el); }
 
 // Ran as the page loaded; boot.js calls it once the elements are there.
 export function initResize(){
-  window.addEventListener("resize", ()=>{
-    if(!readerScreenVisible()) return;
-    clearTimeout(resizeSettleTimer);
-    resizeSettleTimer = setTimeout(()=>{
-      if(!readerScreenVisible()) return;
-      // a phone turned sideways, or a window dragged across 720 or 1280,
-      // is a different screen: its own type size and line spacing, then the
-      // reflow below keeps the place in the chapter
-      const nextScreen = screenClass();
-      if(nextScreen !== fontScreen){
-        setFontScreen(nextScreen);
-        if(activeFile) setFontSize(fontFor(activeFile.progress, nextScreen));
-        applyFont();
-        applyReadStyle();
-      }
-      // the ink surface first: until it is laid out for the new width it
-      // can still be holding the page at the old height
-      resizeInkCanvas();
-      if(window.innerWidth !== readerLastWidth){
-        readerLastWidth = window.innerWidth;
-        const max = Math.max(0, readScroll.scrollHeight - readScroll.clientHeight);
-        readScroll.scrollTo({ top: Math.round(readerLastFrac * max), behavior: "instant" });
-      }
-    }, 120);
+  sizes = new ResizeObserver((entries)=>{
+    let changed = false;
+    for(const { target } of entries){
+      const size = target.offsetWidth + "x" + target.offsetHeight, was = seen.get(target);
+      seen.set(target, size);
+      // the first report of one that wasn't on show yet is no change
+      if(was !== undefined && was !== size) changed = true;
+    }
+    if(changed) relaid();
   });
-  // tablet: the TOC panel's width animates (open/close), which reflows how
-  // much room the reading column actually has — resync the ink canvas once
-  // that animation settles rather than mid-transition.
-  drawer.addEventListener("transitionend", (e)=>{
-    if(e.propertyName === "width" && readerScreenVisible()) resizeInkCanvas();
-  });
+  watchSize(readScroll);
+  watchSize(readInner);
+  window.addEventListener("resize", fitScreen);
 }

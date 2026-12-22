@@ -10,7 +10,7 @@ export const STORE = "kv";
 export let dbPromise = null;
 export function openDB(){
   if(dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject)=>{
+  const opening = new Promise((resolve, reject)=>{
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = ()=>{
       if(!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE);
@@ -18,10 +18,25 @@ export function openDB(){
     req.onsuccess = ()=> resolve(req.result);
     req.onerror = ()=> reject(req.error);
   });
-  return dbPromise;
+  // It may not open this once, and the browser may drop it while the app is
+  // in the background: either way the next use opens another.
+  const lost = ()=>{ if(dbPromise === opening) dbPromise = null; };
+  opening.then(db=>{ db.onclose = lost; }, lost);
+  return (dbPromise = opening);
+}
+// Runs something on the connection, and once more on a new one if that turns
+// out to be gone.
+async function onDB(run){
+  const used = openDB(), db = await used;
+  try{ return await run(db); }
+  catch(e){
+    if(!e || !/^(InvalidState|Unknown)Error$/.test(e.name)) throw e;
+    if(dbPromise === used) dbPromise = null;
+    return run(await openDB());
+  }
 }
 export function idbGet(key){
-  return openDB().then(db => new Promise((resolve, reject)=>{
+  return onDB(db => new Promise((resolve, reject)=>{
     const tx = db.transaction(STORE, "readonly");
     const req = tx.objectStore(STORE).get(key);
     req.onsuccess = ()=> resolve(req.result);
@@ -33,7 +48,7 @@ export function idbGet(key){
 // pending for good: a sync stuck "in progress" for the rest of the
 // session, and every later sync queued up behind it.
 export function idbWrite(op){
-  return openDB().then(db => new Promise((resolve, reject)=>{
+  return onDB(db => new Promise((resolve, reject)=>{
     const tx = db.transaction(STORE, "readwrite");
     const req = op(tx.objectStore(STORE));
     tx.oncomplete = ()=> resolve();
@@ -45,7 +60,7 @@ export function idbWrite(op){
 export function idbSet(key, value){ return idbWrite(store => store.put(value, key)); }
 export function idbDel(key){ return idbWrite(store => store.delete(key)); }
 export function idbKeys(prefix){
-  return openDB().then(db => new Promise((resolve, reject)=>{
+  return onDB(db => new Promise((resolve, reject)=>{
     const range = prefix ? IDBKeyRange.bound(prefix, prefix + "￿") : undefined;
     const req = db.transaction(STORE, "readonly").objectStore(STORE).getAllKeys(range);
     req.onsuccess = ()=> resolve(req.result || []);
@@ -53,7 +68,7 @@ export function idbKeys(prefix){
   }));
 }
 export function idbCount(key){
-  return openDB().then(db => new Promise((resolve, reject)=>{
+  return onDB(db => new Promise((resolve, reject)=>{
     const req = db.transaction(STORE, "readonly").objectStore(STORE).count(key);
     req.onsuccess = ()=> resolve(req.result || 0);
     req.onerror = ()=> reject(req.error);
@@ -77,6 +92,10 @@ export const S = {
   async getJSON(key, fallback){
     try{ const v = await idbGet(key); return v===undefined ? fallback : v; }catch(e){ return fallback; }
   },
+  // The same, but throws when the store can't be read. For what is written
+  // back, or sent to the other devices, as it was read: taken for "nothing
+  // there", it would erase what is.
+  async read(key, fallback){ const v = await idbGet(key); return v===undefined ? fallback : v; },
   async setJSON(key, val){ try{ await idbSet(key, val); }catch(e){ storageFailed(e); } },
   async getText(key){
     try{ const v = await idbGet(key); return v===undefined ? null : v; }catch(e){ return null; }

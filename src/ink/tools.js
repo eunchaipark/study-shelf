@@ -1,11 +1,15 @@
 import { syncBackGuard } from "../app/back.js";
 import { isTabletUp } from "../app/screens.js";
 import {
-  inkCanvas, inkStrokes, setInkStrokes, setInkColor, setInkSize, setInkTool, assignPenMode, penMode, setInkToolsFolded, inkToolsFolded, setInkPressClosedFlyout,
-  setInkRedoStack, saveInkForChapter, resizeInkCanvas, redrawInk, updateInkUndoButtons, hideInkCursor
+  inkCanvas, setInkColor, setInkSize, setInkTool, assignPenMode, penMode, setInkToolsFolded, inkToolsFolded, setInkPressClosedFlyout,
+  showInk, wipeInk, hideInkCursor
 } from "./ink.js";
+import { firstTime } from "../core/hints.js";
+import { showBars } from "../reader/bars.js";
 import { closeDrawer } from "../reader/contents-panel.js";
-import { activeFile, chapterIdx, setReaderChrome, readerScreen } from "../reader/reader.js";
+import { openForClearing, penMoved } from "../reader/flow.js";
+import { flowing, paging } from "../reader/mode.js";
+import { readerScreen } from "../reader/reader.js";
 import { closeSettings } from "../ui/overlays.js";
 import { toast } from "../ui/toast.js";
 import { notify } from "../ui/store.js";
@@ -14,9 +18,9 @@ export function setPenMode(on){
   assignPenMode(on);
   readerScreen.classList.toggle("pen-on", on);
   if(inkCanvas) inkCanvas.classList.toggle("inactive", !penMode);
-  if(on){ setReaderChrome(true); closeSettings(); if(!isTabletUp()) closeDrawer(); openInkPop(); showPenGestureHint(); }
+  if(on){ showBars(true); closeSettings(); if(!isTabletUp()) closeDrawer(); openInkPop(); showPenGestureHint(); }
   else { closeInkPop(); hideInkCursor(); }
-  resizeInkCanvas();
+  if(flowing()) penMoved(); else showInk();
   syncBackGuard();
 }
 // no shared #overlay here on purpose: it sits above the ink canvas
@@ -27,11 +31,8 @@ export function setPenMode(on){
 // time the pen comes out on a touch screen.
 export function showPenGestureHint(){
   if(!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches)) return;
-  let seen = false;
-  try{ seen = !!localStorage.getItem("hint.penGestures"); }catch(e){}
-  if(seen) return;
-  try{ localStorage.setItem("hint.penGestures", "1"); }catch(e){}
-  toast("본문을 톡 치면 도구가 접혀요 · 두 손가락으로 옆으로 밀면 장이 넘어가요");
+  if(!firstTime("penGestures")) return;
+  toast("본문을 톡 치면 도구가 접혀요 · 두 손가락으로 " + (flowing() ? "밀면 화면이 움직여요" : "옆으로 밀면 " + (paging() ? "쪽이" : "장이") + " 넘어가요"));
 }
 export let inkFly = null;            // null | color | size: the flyout that is open
 export function openInkPop(){ setInkToolsFolded(false); notify(); }
@@ -55,27 +56,10 @@ export function pickSize(size){ setInkSize(size); inkFly = null; notify(); }
 // One tap used to destroy every mark on the chapter with nothing to undo
 // it — and sync then carried that to the other devices. Offer the way back
 // instead of adding a confirm dialog in front of the common case.
-export function clearInk(){
-  if(!inkStrokes.length) return;
-  const cleared = inkStrokes;
-  const fromFile = activeFile && activeFile.id, fromChapter = chapterIdx;
-  setInkStrokes([]);
-  setInkRedoStack([]);
-  saveInkForChapter();
-  redrawInk();
-  updateInkUndoButtons();
-  toast("이 챕터의 필기를 모두 지웠어요", "되돌리기", ()=>{
-    // only if you are still looking at the chapter it came from
-    if(!activeFile || activeFile.id !== fromFile || chapterIdx !== fromChapter){
-      toast("필기를 지운 챕터를 벗어나서 되돌릴 수 없어요");
-      return;
-    }
-    // anything written since the clear stays, on top of what comes back
-    setInkStrokes(cleared.concat(inkStrokes));
-    saveInkForChapter();
-    redrawInk();
-    updateInkUndoButtons();
-  });
+export async function clearInk(){
+  if(flowing()) openForClearing();
+  const back = await wipeInk();
+  if(back) toast("이 챕터의 필기를 모두 지웠어요", "되돌리기", back);
 }
 
 export function initTools(){

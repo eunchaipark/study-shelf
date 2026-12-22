@@ -1,13 +1,13 @@
 import { syncBackGuard } from "../app/back.js";
-import { $ } from "../core/dom.js";
+import { later } from "../core/clock.js";
 import { files, persistFiles } from "../core/state.js";
 import { S } from "../core/storage.js";
 import { labelTitle, genId } from "../core/text.js";
 import {
-  editorScreen, editorTitleInput, editorTextarea, editingFileId, setEditingFileId,
+  editorOpen, lowerEditor, editorTitleInput, editorTextarea, editingFileId, setEditingFileId,
   editorOriginalTitle, setEditorOriginalTitle, editorOriginalText, setEditorOriginalText,
   editorReturnScreen, editorPendingAssets, editorOpenedContentTs, editorSaving, setEditorSaving,
-  closeEditor, editorIsDirty, applyEditorPreviewState, scheduleEditorPreviewRefresh
+  applyEditorPreviewState, scheduleEditorPreviewRefresh
 } from "./editor.js";
 import { mdRefersTo } from "../import/upload.js";
 import { newBookFolderId } from "../library/folders.js";
@@ -70,7 +70,7 @@ export function matchChapters(oldChunks, newChunks){
 // now holds its words, and its ink to the chapter that took most of its
 // text — or leaves both where they were when that slot is still free.
 export async function moveChapterMarks(f, oldChunks, newChunks, map){
-  const now = Date.now(), oldCount = oldChunks.length, newCount = newChunks.length;
+  const oldCount = oldChunks.length, newCount = newChunks.length;
   if(!newCount) return;
   const plainNew = newChunks.map(c=> plainish(c.text));
   for(const kind of ["hl", "ink"]){
@@ -79,7 +79,7 @@ export async function moveChapterMarks(f, oldChunks, newChunks, map){
     const held = [...new Set([...Object.keys(tsMap).map(Number), ...(f[field] || [])])].filter(i=> i < oldCount);
     const lists = new Map();
     for(const i of held){
-      const list = await S.getJSON(kind + ":" + f.id + ":" + i, []);
+      const list = await S.read(kind + ":" + f.id + ":" + i, []);
       if(Array.isArray(list) && list.length) lists.set(i, list);
     }
     if(![...lists.keys()].some(i=> map.get(i) !== i)) continue;   // nothing moves
@@ -110,7 +110,7 @@ export async function moveChapterMarks(f, oldChunks, newChunks, map){
     // clocks first, so a download of one of these chapters checking in
     // between knows it has been overtaken (see saveHighlights)
     for(const j of changed){
-      nextTs[j] = now;
+      nextTs[j] = later(nextTs[j]);
       if(dest.get(j) && dest.get(j).length) chapters.add(j); else chapters.delete(j);
     }
     f[kind + "Ts"] = nextTs;
@@ -179,7 +179,7 @@ export async function saveEditorFileNow(){
   // used to close the editor as though it had worked — the text was gone —
   // and advance the clock, so sync then sent the old body as the new one.
   const failed = ()=> toast("저장하지 못했어요 · 기기 저장 공간을 확인해주세요");
-  const now = Date.now();
+  const now = existing ? later(Math.max(fileContentTs(existing), existing.updatedTs || 0)) : Date.now();
   if(existing && !changedElsewhere){
     const f = existing;
     // The clock moves the moment the write starts, not after it: a
@@ -233,7 +233,7 @@ export async function saveEditorFileNow(){
   const returnToReader = editorReturnScreen==="reader" && activeFile && savedId && activeFile.id===savedId;
   setEditorOriginalTitle(editorTitleInput.value);
   setEditorOriginalText(editorTextarea.value);
-  editorScreen.classList.add("hidden");
+  lowerEditor();
   setEditingFileId(null);
   if(returnToReader){
     await openBook(savedId); // re-reads the just-saved content into the reader
@@ -251,11 +251,7 @@ export function initSave(){
   window.addEventListener("resize", ()=>{
     clearTimeout(editorResizeTimer);
     editorResizeTimer = setTimeout(()=>{
-      if(!editorScreen.classList.contains("hidden")) applyEditorPreviewState();
+      if(editorOpen()) applyEditorPreviewState();
     }, 150);
-  });
-  $("editorBackBtn").addEventListener("click", ()=>{
-    if(editorIsDirty() && !confirm("저장하지 않은 내용이 있어요. 나가시겠어요?")) return;
-    closeEditor();
   });
 }

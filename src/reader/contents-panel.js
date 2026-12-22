@@ -1,14 +1,38 @@
 import { readerScreenVisible, isTabletUp } from "../app/screens.js";
 import { $ } from "../core/dom.js";
-import { penMode, resizeInkCanvas } from "../ink/ink.js";
+import { penMode } from "../ink/ink.js";
+import { showBars, touchFirst } from "./bars.js";
+import { paging } from "./mode.js";
 import { setDrawerDragActive } from "./navigation.js";
 import { readScroll, drawer } from "./reader.js";
+import { DUR_SLOW, glideFrom } from "../ui/motion.js";
 import { syncOverlay, showOverlay } from "../ui/overlays.js";
 import { renderFileList, notify } from "../ui/store.js";
 
 export function drawerOpen(){ return !!drawer && drawer.classList.contains("show"); }
-export function openDrawer(){ drawer.classList.add("show"); syncOverlay(); notify(); }
-export function closeDrawer(){ drawer.classList.remove("show"); syncOverlay(); notify(); }
+/* Beside the page, the panel slides in from the edge and the page glides to
+   the middle of what is left. The page takes its new width at once: narrowed
+   frame by frame, a long chapter had all its lines broken again for every
+   frame, and stuttered. */
+let gliding = null;
+function show(open){
+  const beside = isTabletUp() && readerScreenVisible() && drawerOpen() !== open;
+  const middle = ()=>{ const r = readScroll.getBoundingClientRect(); return r.left + r.width / 2; };
+  const from = beside ? middle() : 0;
+  if(gliding){ gliding.cancel(); gliding = null; }
+  const had = drawer.contains(document.activeElement);
+  drawer.classList.toggle("show", open);
+  if(beside) gliding = glideFrom(readScroll.parentElement, from - middle(), 0, DUR_SLOW);
+  syncOverlay();
+  notify();
+  // over the page, the panel has the keys while it is there
+  if(open && !isTabletUp()) requestAnimationFrame(()=>{ const to = drawerOpen() && (drawer.querySelector(".toc-item.active") || drawer.querySelector(".drawer-inner button")); if(to) to.focus({ preventScroll: true }); });
+  else if(!open && had) readScroll.focus({ preventScroll: true });
+}
+// on a touch screen the panel beside the page starts under the bar, which
+// has to be there then
+export function openDrawer(){ if(isTabletUp()) showBars(true); show(true); }
+export function closeDrawer(){ show(false); }
 export function toggleDrawer(){ if(drawerOpen()) closeDrawer(); else openDrawer(); rememberToc(); }
 // Crossing 720px (a phone turned sideways, a window dragged wider) turns
 // the drawer from an overlay into a side panel or back. The dimming layer
@@ -47,15 +71,16 @@ export function initContentsPanel(){
   // Gated on the drawer actually being open so it never fights normal
   // double-click-to-select-a-word while reading.
   readScroll.addEventListener("dblclick", ()=>{
-    if(penMode) return;   // two quick taps of the pen are writing, not a request
+    // two quick taps of the pen are writing, and on a page two turns
+    if(penMode || (paging() && touchFirst())) return;
     if(drawer.classList.contains("show")){ closeDrawer(); rememberToc(); }
   });
   // Touch-drag for the TOC drawer (phones + tablets): swipe in from the left
   // screen edge to open it, drag it left to close — not just tap-to-toggle.
-  // Mobile animates transform (overlay drawer); tablet animates width (in-
-  // flow panel) — see the .drawer CSS. Direction is locked from the first
-  // real move so this never steals a vertical scroll inside the TOC list,
-  // the same disambiguation the chapter page-turn swipe above already uses.
+  // The panel follows the finger over the page; beside the page, the page
+  // makes room once the finger has let go. Direction is locked from the
+  // first real move so this never steals a vertical scroll inside the TOC
+  // list, the same disambiguation the chapter page-turn swipe already uses.
   (function setupDrawerSwipe(){
     const EDGE_ZONE = 24;
     const VERTICAL_TOLERANCE = 1.5;
@@ -65,10 +90,8 @@ export function initContentsPanel(){
     function drawerMaxWidth(){ return isTabletUp() ? 300 : Math.min(300, window.innerWidth * 0.82); }
     function setDragPx(px){
       const clamped = Math.max(0, Math.min(maxW, px));
-      if(isTabletUp()){
-        drawer.style.width = clamped + "px";
-      } else {
-        drawer.style.transform = "translateX(" + (clamped - maxW) + "px)";
+      drawer.style.transform = "translateX(" + (clamped - maxW) + "px)";
+      if(!isTabletUp()){
         showOverlay();
         $("overlay").style.opacity = String(clamped / maxW);
       }
@@ -81,15 +104,10 @@ export function initContentsPanel(){
       drawer.getBoundingClientRect();
       requestAnimationFrame(()=>{
         drawer.style.transition = "";
-        drawer.style.width = "";
         drawer.style.transform = "";
         $("overlay").style.opacity = "";
         if(open) openDrawer(); else { closeDrawer(); }
         rememberToc();
-        // a drag that ends exactly open or shut leaves no width left to
-        // animate, so no transitionend comes to resize the ink surface for
-        // the column the panel now leaves
-        if(isTabletUp()) setTimeout(()=>{ if(readerScreenVisible()) resizeInkCanvas(); }, 360);
       });
     }
     function onStart(e){
