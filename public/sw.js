@@ -1,8 +1,9 @@
 // 서재 — app-shell service worker.
-// Precaches the shell (HTML/CSS-in-HTML/JS/icons/vendor lib) so the reader still
-// opens offline; book content itself lives in IndexedDB, not here.
-const SHELL_CACHE = "seojae-shell-v85";
-const RUNTIME_CACHE = "seojae-runtime-v85";
+// Precaches the shell (page, scripts, styles, icons, vendor libraries) so the
+// reader still opens offline; book content itself lives in IndexedDB, not here.
+// A template: vite.config.js fills in the version and the built files.
+const SHELL_CACHE = "seojae-shell-v__VERSION__-__BUILD__";
+const RUNTIME_CACHE = "seojae-runtime-v__VERSION__";
 // The Firebase SDK is fetched from a versioned URL, so a copy never goes
 // stale — but it lived in the runtime cache, which every deploy deletes.
 // The first offline launch after an update then had no SDK, and sync stayed
@@ -15,9 +16,13 @@ const SDK_CACHE = "seojae-sdk";
 const FONT_CACHE = "seojae-fonts";
 const CURRENT_CACHES = [SHELL_CACHE, RUNTIME_CACHE, SDK_CACHE, FONT_CACHE];
 
+// The scripts and styles this build made: the page names them, by names that
+// change with their content.
+const BUILD_FILES = [/* __BUILD_FILES__ */];
 const SHELL_URLS = [
   "./",
   "./index.html",
+  ...BUILD_FILES,
   "./manifest.json",
   "./vendor/marked.min.js",
   "./vendor/purify.min.js",
@@ -43,6 +48,7 @@ const SHELL_URLS = [
   "./vendor/hljs-languages/typescript.min.js",
   "./vendor/hljs-languages/xml.min.js",
   "./vendor/hljs-languages/yaml.min.js",
+  "./vendor/jszip/jszip.min.js",
   "./vendor/katex/katex.min.css",
   "./vendor/katex/katex.min.js",
   "./vendor/katex/fonts/KaTeX_AMS-Regular.woff2",
@@ -82,8 +88,15 @@ self.addEventListener("install", (event) => {
         // cache.addAll() could precache stale copies for up to 10 minutes
         // after a deploy instead of what was just pushed.
         // a missing file fails the install rather than being cached as a 404
-        SHELL_URLS.map((url) => fetch(url, { cache: "reload" }).then((res) => {
+        SHELL_URLS.map((url) => fetch(url, { cache: "reload" }).then(async (res) => {
           if (!res.ok) throw new Error("shell asset " + url + " -> " + res.status);
+          // While a deploy spreads, this file and the page can come from
+          // different builds. A page kept beside scripts it doesn't ask for
+          // would open to nothing offline: fail, and install on a later visit.
+          if (url === "./" || url === "./index.html") {
+            const page = await res.clone().text();
+            if (!BUILD_FILES.every((f) => page.includes(f))) throw new Error("the page is from another build");
+          }
           return cache.put(url, res);
         }))
       ))
@@ -187,12 +200,10 @@ const NAV_TIMEOUT_MS = 3500;
 async function handleNavigation(request) {
   const cache = await caches.open(SHELL_CACHE);
   const cached = cache.match("./index.html");
-  // the fetch keeps going after a timeout, so a late arrival still lands
-  // in the cache for the next open
-  const network = fetch(request, { cache: "reload" }).then((res) => {
-    if (res && res.ok) cache.put("./index.html", res.clone());
-    return res;
-  });
+  // The page is only ever cached by an install, together with the scripts and
+  // styles it names. Stored from here, a newer page could sit in the cache
+  // without them, and the next launch offline would open to nothing.
+  const network = fetch(request, { cache: "reload" });
   network.catch(() => {});
   try {
     const res = await Promise.race([
@@ -206,10 +217,8 @@ async function handleNavigation(request) {
   }
 }
 
-// handleNavigation stores whatever it fetches as the app shell, so it must
-// only ever see the app itself. Any other page in scope (the old, since removed md-book-reader.html)
-// used to overwrite the cached shell, and the next offline or slow launch
-// opened that page instead of the library.
+// Only the app's own page is answered from the shell. Any other page in scope
+// goes to the network as if there were no worker.
 function isAppShellNavigation(url) {
   const base = new URL("./", self.location.href).pathname;
   return url.origin === self.location.origin &&

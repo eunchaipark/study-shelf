@@ -1,5 +1,5 @@
 // Zero-dependency PNG icon generator for the 서재 PWA.
-// Draws the app's three-books mark (same geometry as .lib-logo in index.html)
+// Draws the app's three-books mark (same geometry as .lib-logo in src/components/ui/Logo.jsx)
 // on a warm cream background, encodes raw RGBA -> PNG manually (no canvas/deps).
 import { deflateSync } from "node:zlib";
 import { writeFileSync, mkdirSync } from "node:fs";
@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const ICONS_DIR = join(__dirname, "..", "icons");
+const ICONS_DIR = join(__dirname, "..", "public", "icons");
 mkdirSync(ICONS_DIR, { recursive: true });
 
 /* ---------- palette (mirrors :root tokens + .lib-logo fills) ---------- */

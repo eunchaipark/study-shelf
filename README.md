@@ -7,11 +7,11 @@
 | 항목 | 내용 |
 |------|------|
 | 웹 앱 | [eunchaipark.github.io/study-shelf](https://eunchaipark.github.io/study-shelf/) |
-| Android | [study-shelf.apk](./downloads/study-shelf.apk) (versionCode 3) |
+| Android | [study-shelf.apk](./public/downloads/study-shelf.apk) (versionCode 3) |
 | 개발 기간 | 2026.07 ~ 진행 중 |
 | 개발 인원 | 1인 개발 |
 | 형태 | 설치형 웹 앱(PWA) + Android 앱 |
-| 주요 기술 | HTML, CSS, JavaScript, Service Worker, IndexedDB, Firebase Auth, Firestore |
+| 주요 기술 | React, Radix UI, Vite, JavaScript, CSS, Service Worker, IndexedDB, Firebase Auth, Firestore |
 
 ---
 
@@ -36,7 +36,7 @@
 ```mermaid
 flowchart LR
     subgraph Device["기기 (브라우저 / 설치 앱 / Android)"]
-        UI["index.html<br/>서재 · 리더 · 에디터 · 필기"]
+        UI["React 화면<br/>서재 · 리더 · 에디터 · 필기"]
         SW["Service Worker<br/>앱 셸 · SDK · 폰트 캐시"]
         IDB[("IndexedDB<br/>책 본문 · 이미지 · 필기")]
         UI --> IDB
@@ -44,19 +44,25 @@ flowchart LR
     end
     UI -->|"선택형 동기화"| AUTH["Firebase Auth<br/>Google 로그인"]
     UI -->|"users/{uid} 하위만 읽기·쓰기"| FS[("Cloud Firestore")]
-    GH["GitHub Pages"] -->|"배포"| SW
+    GH["GitHub Actions<br/>빌드 후 GitHub Pages"] -->|"배포"| SW
 ```
 
 | 구성 | 역할 |
 |------|------|
-| `index.html` | 서재, 리더, 마크다운 에디터, 필기 레이어가 들어 있는 단일 페이지 앱 |
-| `sw.js` | 앱 셸, Firebase SDK, 폰트를 각각 캐시해 오프라인에서도 앱이 열리도록 함. 책 내용은 IndexedDB에 저장 |
+| `src/components/` | 화면 부품 (React). 서재, 리더, 에디터, 설정과 창, 그리고 버튼·메뉴 같은 공통 부품 `ui/` |
+| `src/hooks/` | 화면 크기, 길게 누르기, 뒤로 가기 등 부품들이 함께 쓰는 동작 |
+| `src/styles/` | CSS. 색·간격·둥글기 토큰은 `tokens.css` 한곳에서 관리 |
+| `src/core/`, `src/sync/` | 기기 저장소(IndexedDB)와 클라우드 동기화 |
+| `src/library/`, `src/reader/`, `src/ink/`, `src/editor/` | 책과 폴더, 읽기, 필기, 편집의 동작 |
+| `src/import/` | Word, PDF, 한글 파일을 책으로 바꾸는 변환 |
+| `src/app/`, `src/ui/` | 앱 시작, 업데이트, 설치, 뒤로 가기와 화면 상태 |
+| `public/sw.js` | 앱 셸, Firebase SDK, 폰트를 각각 캐시해 오프라인에서도 앱이 열리도록 함. 책 내용은 IndexedDB에 저장. 캐시할 파일 목록은 빌드가 채움 |
+| `public/version.json` | 웹 버전과 Android 버전 정보. 배포할 때 `web`만 올리면 앱과 서비스 워커에 함께 반영됨 |
+| `public/manifest.json` | 설치형 앱 이름, 아이콘, 표시 방식 설정 |
+| `public/vendor/` | 문서 변환과 코드 하이라이트에 쓰는 라이브러리 (fflate, cfb, highlight.js 등) |
+| `public/downloads/` | Android 설치 파일 |
 | `firestore.rules` | 로그인한 사용자가 자기 `users/{uid}` 하위만 읽고 쓸 수 있도록 제한 |
-| `manifest.json` | 설치형 앱 이름, 아이콘, 표시 방식 설정 |
-| `version.json` | 웹 버전과 Android 버전 정보. 설치된 앱이 업데이트 확인에 사용 |
-| `vendor/` | 문서 변환과 코드 하이라이트에 쓰는 라이브러리 (fflate, cfb, highlight.js 등) |
 | `scripts/generate-icons.mjs` | 앱 아이콘 생성 스크립트 |
-| `downloads/` | Android 설치 파일 |
 
 ### 동기화 데이터 범위
 
@@ -95,11 +101,14 @@ xychart-beta
 
 ## 실행 방법
 
-빌드 과정이 없는 정적 웹 앱입니다. 저장소 루트를 정적 서버로 열면 바로 실행됩니다.
+Node.js 24가 필요합니다.
 
 ```bash
 git clone https://github.com/eunchaipark/study-shelf.git
 cd study-shelf
-python3 -m http.server 8000
-# http://localhost:8000 접속
+npm install
+npm run dev      # 고치면서 바로 보기
+npm run build    # dist/ 에 배포용으로 빌드
 ```
+
+`main`에 올리면 GitHub Actions가 빌드해서 GitHub Pages에 배포합니다. 저장소 파일이 아니라 `dist/`가 사이트가 됩니다.

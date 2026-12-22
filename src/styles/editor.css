@@ -1,0 +1,46 @@
+/* ============ EDITOR SCREEN ============ */
+#editorScreen{background:var(--bg-app);}
+.editor-title-input{
+  flex:0 1 360px; min-width:0; height:32px; background:transparent; border:1px solid transparent; color:var(--text-primary);
+  font-size:14px; font-weight:500; font-family:var(--ui-font); padding:0 8px; border-radius:var(--r-sm);
+  transition:background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.editor-title-input:focus{outline:none; background:var(--bg-surface); border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft);}
+#editorScreen .topbar{gap:8px;}
+.editor-title-input::placeholder{color:var(--text-tertiary); font-weight:400;}
+.editor-body{flex:1; min-height:0; display:flex; position:relative;}
+.editor-body.drag-over::after{
+  content:"이미지를 여기에 놓으면 첨부됩니다"; position:absolute; inset:8px; z-index:10;
+  display:flex; align-items:center; justify-content:center; text-align:center; padding:24px;
+  border:2px dashed var(--accent); border-radius:var(--r-xl); background:var(--accent-soft);
+  color:var(--accent-text); font-size:14px; font-weight:500; pointer-events:none;
+}
+.editor-textarea{
+  flex:1; width:100%; height:100%; border:none; resize:none; background:var(--bg-surface); color:var(--text-primary);
+  padding:24px 32px; font-family:var(--ui-font); font-size:16px; line-height:1.7;
+  word-break:keep-all; overflow-wrap:anywhere;
+}
+.editor-textarea:focus{outline:none;}
+.editor-textarea::placeholder{color:var(--text-tertiary);}
+#editorPreviewScroll{flex:1; height:100%;}
+.editor-split-handle{display:none;}
+/* desktop: room for source and rendered preview side by side, updating
+   live as you type, instead of a toggle between the two — see
+   isEditorSplitView()/applyEditorPreviewState(). The handle between them
+   is draggable to change the split ratio (setupEditorSplitDrag). */
+@media (min-width:960px){
+  #editorPreviewBtn{display:none;}
+  .editor-split-handle{
+    display:block; width:9px; margin:0 -4px; flex:0 0 auto; cursor:col-resize;
+    position:relative; z-index:2; background:transparent;
+  }
+  .editor-split-handle::before{
+    content:""; position:absolute; left:4px; top:0; bottom:0; width:1px; background:var(--border);
+  }
+  .editor-split-handle:hover::before, .editor-split-handle.dragging::before{
+    background:var(--accent); width:2px; left:3.5px;
+  }
+}
+/* the preview starts on the same line as the text it is made from */
+#editorPreviewPane{padding-top:24px;}
+#editorPreviewPane > :first-child > :first-child{margin-top:0;}

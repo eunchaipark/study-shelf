@@ -1,0 +1,98 @@
+/* Design tokens. Every colour, size, radius, shadow and duration the
+   chrome uses comes from here: the accent is the one value that changes
+   the app's character (settings > 화면 > 강조 색 sets it), and it is kept
+   for selection, the one primary button, focus and links. The older names
+   (--surface, --line, --text-700…) are the same tokens under the names
+   the rest of the sheet already used. */
+:root{
+  --accent:#A85F30;
+  --accent-soft:color-mix(in srgb, var(--accent) 12%, transparent);
+  --accent-text:var(--accent);
+
+  --bg-app:#F7F7F8;
+  --bg-surface:#FFFFFF;
+  --bg-subtle:#F2F2F4;
+  --bg-hover:rgba(0,0,0,.04);
+  --bg-active:rgba(0,0,0,.07);
+  --border:rgba(0,0,0,.08);
+  --border-strong:rgba(0,0,0,.14);
+  --text-primary:#1D1D1F;
+  --text-secondary:#6E6E73;
+  --text-tertiary:#A1A1A6;     /* placeholders and decoration only: 2.6:1 on white */
+  --seg-on:#FFFFFF;
+
+  --bg-sunken:var(--bg-subtle);
+  --bg-sunken-2:#E8E8EB;
+  --surface:var(--bg-surface);
+  --line:var(--border);
+  --line-strong:var(--border-strong);
+  --text-900:var(--text-primary);
+  --text-700:var(--text-primary);
+  --text-500:var(--text-secondary);
+  --text-400:var(--text-tertiary);
+  --accent-300:#E3A576;
+  --accent-400:var(--accent);
+  --accent-500:var(--accent-text);
+  --accent-wash:var(--accent-soft);
+  --danger:#D70015;
+  --danger-text:#D70015;
+  --danger-wash:rgba(215,0,21,.08);
+  --toast-bg:#1D1D1F;
+  --toast-text:#F5F5F7;
+  --code-bg:rgba(0,0,0,0.06);
+  --rule:rgba(0,0,0,0.15);
+
+  --sans-font:'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+  --ui-font:var(--sans-font);
+  --read-font-serif:'Noto Serif KR', serif;
+  --read-font:var(--sans-font);
+  --mono-font:'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, var(--sans-font), monospace;
+  --read-line:1.85;
+  --turn-dur:.48s;   /* replaced at runtime from the 페이지 전환 setting */
+  --read-size:18px;
+
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px; --sp-7:48px;
+  --r-xs:4px; --r-sm:6px; --r-md:10px; --r-lg:12px; --r-xl:16px; --r-full:999px;
+  --ease:cubic-bezier(.2,0,0,1);
+  --dur-fast:120ms; --dur:200ms; --dur-slow:280ms;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.04);
+  --shadow-md:0 4px 16px rgba(0,0,0,.06), 0 1px 3px rgba(0,0,0,.04);
+  --shadow-lg:0 12px 32px rgba(0,0,0,.08), 0 2px 6px rgba(0,0,0,.04);
+  --sidebar-w:240px;
+  --bar-h:48px;
+}
+/* The reader has had a night theme from the start while the shelf and the
+   editor stayed white — the wrong half to leave bright, since the reading
+   is what happens at night and every trip back to the shelf flashed. The
+   palette is fully tokenised, so the dark app is a token swap. Resolved
+   before first paint by the inline script in <head>, and pinned or left on
+   the system by the toolbar control. Reader themes are a separate, per-book
+   choice and are deliberately not touched here. */
+/* dark: surfaces step up in lightness instead of casting shadows, so a
+   floating panel is told apart by its edge */
+:root[data-ui="dark"]{
+  --accent-soft:color-mix(in srgb, var(--accent) 24%, transparent);
+  --accent-text:color-mix(in srgb, var(--accent) 55%, #FFFFFF);
+  --bg-app:#1C1C1E;
+  --bg-surface:#2C2C2E;
+  --bg-subtle:#3A3A3C;
+  --bg-hover:rgba(255,255,255,.06);
+  --bg-active:rgba(255,255,255,.1);
+  --border:rgba(255,255,255,.1);
+  --border-strong:rgba(255,255,255,.18);
+  --text-primary:#F5F5F7;
+  --text-secondary:#A1A1A6;
+  --text-tertiary:#6E6E73;
+  --seg-on:#636366;
+  --bg-sunken-2:#48484A;
+  --accent-300:#EBB98F;
+  --danger-text:#FF6961;
+  --danger-wash:rgba(255,105,97,.14);
+  --toast-bg:#3A3A3C;
+  --toast-text:#F5F5F7;
+  --code-bg:rgba(255,255,255,0.07);
+  --rule:rgba(255,255,255,0.16);
+  --shadow-sm:none;
+  --shadow-md:0 0 0 1px rgba(255,255,255,.1);
+  --shadow-lg:0 0 0 1px rgba(255,255,255,.12), 0 12px 32px rgba(0,0,0,.4);
+}

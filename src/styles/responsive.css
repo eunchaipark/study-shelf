@@ -1,0 +1,172 @@
+/* Last on purpose: a media query adds no weight of its own, so these have
+   to come after everything they adjust. */
+/* ============ tablet / desktop ============ */
+@media (min-width:720px){
+  /* the sidebar folds away; its toggle then waits at the top-left of the
+     bar, the same spot it sits in when the sidebar is open */
+  .folder-rail{transition:flex-basis var(--dur-slow) var(--ease), width var(--dur-slow) var(--ease), padding var(--dur-slow) var(--ease), border-color var(--dur-slow) var(--ease);}
+  .library.rail-collapsed .folder-rail{flex-basis:0; width:0; padding-left:0; padding-right:0; border-right-width:0;}
+
+  /* reader: the contents become a side panel beside the page rather than
+     a drawer over it. Its width animates, so opening and closing read as
+     a slide; the inside keeps a fixed width so nothing reflows mid-way. */
+  .drawer{
+    position:relative; top:auto; left:auto; height:auto; width:0;
+    transform:none; flex:0 0 auto; box-shadow:none; background:var(--read-panel, var(--bg-app));
+    transition:width var(--dur-slow) var(--ease);
+  }
+  .drawer.show{width:300px; box-shadow:none;}
+  .drawer-inner{width:300px;}
+  /* mouse-draggable divider on the panel's own right edge — laptops have
+     no swipe gesture, so dragging this line is the equivalent of the
+     touch drag on phones/tablets. */
+  .drawer-resize-handle{
+    display:block; position:absolute; top:0; right:0; bottom:0; width:8px;
+    cursor:col-resize; z-index:2; background:transparent;
+    transition:background-color var(--dur-fast) var(--ease);
+  }
+  .drawer-resize-handle:hover, .drawer-resize-handle.dragging{ background:var(--accent-soft); }
+  .read-inner{max-width:min(720px, calc(100% - 64px));}
+  #readInner{padding-top:48px;}
+  /* in the flow beside the page here, so it sits under the dimming layer
+     like the rest of the screen when a popover is open */
+  .drawer{z-index:1;}
+  /* the edge line is drawn inside the panel rather than as a border: a
+     border kept the closed panel 1px wide, a hairline down the left of
+     the page, while an inset line simply has nothing to draw at 0px */
+  .drawer, .drawer.show{border-right:none; box-shadow:inset -1px 0 0 var(--border);}
+}
+@media (min-width:960px){
+  .lib-main{padding:32px 48px 112px;}
+  .lib-topbar{padding-left:48px;}
+  .lib-topbar .rail-toggle{margin-left:-40px;}
+}
+/* A fixed card width lands on a hairline of the next card at some tablet
+   widths. Size two cards to the column and keep a clear glimpse of the
+   one after them, up through an iPad held sideways. */
+@media (min-width:720px) and (max-width:1279px){
+  .resume-card{flex:0 0 calc((100% - 16px - 72px) / 2); max-width:340px;}
+  .resume-row{scroll-padding-inline:2px;}
+}
+@media (min-width:720px) and (max-width:900px){
+  .lib-search{flex-basis:160px;}
+  #newFileBtn .btn-label{display:none;}
+  #newFileBtn{width:32px; padding:0;}
+}
+@media (min-width:720px) and (pointer:coarse){
+  .rail-item, .tree-item{min-height:40px;}
+  .lib-topbar .btn{height:36px;}
+  .search-field input{height:36px;}
+  .file-card .more-btn{width:36px; height:36px;}
+}
+
+/* ============ phones ============ */
+@media (max-width:719px){
+  .lib-topbar{padding:env(safe-area-inset-top) 12px 0 4px; gap:4px;}
+  .lib-topbar .rail-toggle{margin-left:0;}
+  .lib-search{flex:1 1 auto; max-width:none;}
+  /* 16px: smaller and iOS zooms the page in on focus */
+  .search-field input{height:40px; font-size:16px;}
+  #newFileBtn, #uploadBtn{display:none;}
+  /* the sidebar slides out over the shelf */
+  .folder-rail{
+    position:fixed; top:0; bottom:0; left:0; z-index:51; width:min(288px, 84vw); flex-basis:auto;
+    padding:env(safe-area-inset-top) 8px 0; background:var(--bg-surface); border-right:none;
+    transform:translateX(-102%); visibility:hidden;
+    transition:transform var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease), visibility 0s linear var(--dur-slow);
+  }
+  .folder-rail > *{min-width:0;}
+  .folder-rail.open{transform:none; visibility:visible; box-shadow:var(--shadow-lg); transition:transform var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease);}
+  .rail-top{margin-left:-4px;}
+  .lib-brand{font-size:16px;}
+  .rail-item, .tree-item{min-height:44px; font-size:14px; padding-left:12px;}
+  .tree-item{padding-left:calc(12px + var(--depth, 0) * 16px);}
+  .rail-head{padding-left:12px;}
+  .lib-main{padding:16px 16px 112px;}
+  .resume-sec{margin-bottom:24px;}
+  /* The row reaches the screen edges so the next card can slide in, but
+     the snap position stays with the heading. */
+  .resume-row{gap:12px; scroll-snap-type:x mandatory; margin:0 -16px; padding:2px 16px 8px; scroll-padding-inline:16px;}
+  .resume-card{flex:0 0 min(260px, 74vw); padding:12px;}
+  .shelf-head{gap:4px; margin-bottom:12px;}
+  .shelf-tools{gap:4px;}
+  .shelf-tools .btn-label, .sort-chev{display:none;}
+  .sort-icon{display:block;}
+  #selectBtn, .sort-btn{width:40px; padding:0;}
+  .cover-grid{grid-template-columns:repeat(3, minmax(0, 1fr)); gap:24px 12px;}
+  .cover-card{gap:6px;}
+  .cv-title{font-size:13px; left:12px; right:8px; top:12px;}
+  .cv-format{left:12px; bottom:8px;}
+  .cover-foot .meta{font-size:12px;}
+  .list-card{padding:0 0 0 8px;}
+  .list-prog{flex:0 0 auto;}
+  .list-prog .pbar{display:none;}
+  .app-update{flex-direction:column; align-items:stretch;}
+  .app-update-actions{width:100%;}
+  .app-update .btn{flex:1;}
+  .lib-fab{
+    display:flex; position:absolute; right:16px; bottom:calc(24px + env(safe-area-inset-bottom)); z-index:30;
+    align-items:center; justify-content:center; width:56px; height:56px; padding:0; border:none; border-radius:var(--r-xl);
+    background:var(--accent); color:#fff; box-shadow:var(--shadow-lg);
+    transition:transform var(--dur-fast) var(--ease);
+  }
+  .lib-fab .icon{width:24px; height:24px;}
+  .lib-fab:active{transform:scale(.96);}
+  .library.selecting .lib-fab{display:none;}
+
+  /* reader */
+  .topbar{padding:env(safe-area-inset-top) 4px 0 4px; gap:0;}
+  .back-btn{width:40px; padding:0; justify-content:center;}
+  .back-btn .btn-label{display:none;}
+  .topbar .title{text-align:left; padding:0 4px;}
+  .topbar .progress-pct{display:none;}
+  #readInner{padding-top:24px;}
+}
+/* ============ landscape phones ============
+   Turned sideways, an iPhone's notch and rounded corners sit over the left
+   or right edge of the page (viewport-fit=cover hands that strip to us),
+   and the back button, the folder list and the contents panel all start
+   right there. The insets are 0 everywhere else, so this changes nothing
+   on a phone held upright, a tablet or a computer. Phones turned sideways
+   are all wider than 720px, hence the breakpoint. */
+@media (min-width:720px){
+  .lib-topbar{padding-right:calc(16px + env(safe-area-inset-right));}
+  .lib-main{padding-right:calc(32px + env(safe-area-inset-right));}
+  .topbar{padding-left:calc(8px + env(safe-area-inset-left)); padding-right:calc(12px + env(safe-area-inset-right));}
+  .drawer-inner{padding-left:env(safe-area-inset-left);}
+  .editor-textarea{padding-left:calc(32px + env(safe-area-inset-left));}
+}
+@media (min-width:960px){
+  .lib-main{padding-right:calc(48px + env(safe-area-inset-right));}
+}
+/* The same sideways phone is wide enough for the tablet layout but has
+   only ~390px of height. Short screens get slimmer bars back. */
+@media (min-width:720px) and (max-height:500px){
+  .lib-topbar, .topbar{height:calc(44px + env(safe-area-inset-top));}
+  .rail-top{height:44px;}
+  .lib-main{padding-top:16px;}
+  #readInner{padding-top:24px;}
+  .chapternav, .ink-bar, .ink-pill{bottom:calc(12px + env(safe-area-inset-bottom));}
+}
+
+/* Installed desktop app: Windows draws minimize / maximize / close on top
+   of the page. titlebar-area-* is the strip they leave free. The bar stays
+   full width so its background still sits under those buttons. */
+@media (display-mode: window-controls-overlay){
+  .lib-topbar, .topbar, .rail-top{
+    -webkit-app-region:drag;
+    app-region:drag;
+  }
+  .lib-topbar, .topbar{
+    padding-right:calc(12px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+  }
+  .rail-top{padding-left:env(titlebar-area-x, 0px);}
+  .topbar{padding-left:calc(8px + env(titlebar-area-x, 0px));}
+  .lib-topbar :is(button, input, select, a, .lib-search, .lib-account),
+  .rail-top :is(button, a),
+  .topbar :is(button, input, select, a, .title){
+    -webkit-app-region:no-drag;
+    app-region:no-drag;
+  }
+  .img-zoom-close{right:calc(8px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));}
+}

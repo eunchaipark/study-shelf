@@ -1,0 +1,117 @@
+/* 마루 부리 (Naver, SIL OFL), from Naver's own font host. Declared here
+   rather than through its stylesheet, which names each weight as a family
+   of its own, so bold text gets the real bold instead of a smeared one.
+   Nothing downloads until a book is set in it. */
+@font-face{font-family:'MaruBuri'; font-weight:400; font-style:normal; font-display:swap;
+  src:url(https://hangeul.pstatic.net/hangeul_static/webfont/MaruBuri/MaruBuri-Regular.woff2) format("woff2");}
+@font-face{font-family:'MaruBuri'; font-weight:700; font-style:normal; font-display:swap;
+  src:url(https://hangeul.pstatic.net/hangeul_static/webfont/MaruBuri/MaruBuri-Bold.woff2) format("woff2");}
+
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+html,body{height:100%; overscroll-behavior:none;}
+body{
+  margin:0; font-family:var(--ui-font); background:var(--bg-app); color:var(--text-primary); overflow:hidden;
+  font-size:14px; line-height:1.5;
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+}
+button{cursor:pointer;}
+button:disabled{cursor:default;}
+/* form controls take the page's face too: left alone, the sort menu and
+   text boxes came up in the system's own */
+button, input, select, textarea{font-family:inherit;}
+::selection{background:color-mix(in srgb, var(--accent) 28%, transparent);}
+svg{display:block;}
+.icon{width:16px; height:16px; flex:0 0 auto;}
+/* Lucide-style line icons: drawn with a 1.5 stroke, whatever the markup says */
+svg.icon[stroke], svg.icon [stroke]{stroke-width:1.5;}
+
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:var(--r-sm);}
+
+/* ---- shared controls ----
+   Buttons are 32px with 13px/500 labels: primary (the accent, one per
+   screen), secondary (a grey fill) and plain (only a hover wash). Icon
+   buttons are 32px squares. A finger gets 40px of each. */
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:8px; flex:0 0 auto;
+  height:32px; padding:0 12px; border:none; border-radius:var(--r-sm);
+  font-size:13px; font-weight:500; line-height:1; white-space:nowrap; text-decoration:none;
+  background:transparent; color:var(--text-primary);
+  transition:background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.btn .icon{width:16px; height:16px;}
+.btn:active:not(:disabled){transform:scale(.98);}
+.btn:disabled{opacity:.4;}
+.btn-primary{background:var(--accent); color:#fff;}
+.btn-primary:active:not(:disabled){background:color-mix(in srgb, var(--accent) 82%, #000);}
+.btn-ghost{background:var(--bg-subtle); color:var(--text-primary);}
+.btn-ghost:active:not(:disabled){background:var(--bg-active);}
+.btn-plain{background:transparent; color:var(--text-primary);}
+.btn-plain.muted{color:var(--text-secondary);}
+.btn-plain:active:not(:disabled){background:var(--bg-active);}
+.btn-danger{background:var(--danger); color:#fff;}
+.btn-danger:active:not(:disabled){background:color-mix(in srgb, var(--danger) 82%, #000);}
+.btn-plain.danger{color:var(--danger-text);}
+@media (hover:hover) and (pointer:fine){
+  .btn-primary:hover:not(:disabled){background:color-mix(in srgb, var(--accent) 90%, #000);}
+  .btn-ghost:hover:not(:disabled){background:var(--bg-active);}
+  .btn-plain:hover:not(:disabled){background:var(--bg-hover);}
+  .btn-danger:hover:not(:disabled){background:color-mix(in srgb, var(--danger) 90%, #000);}
+}
+.icon-btn{
+  display:flex; align-items:center; justify-content:center; flex:0 0 auto;
+  width:32px; height:32px; padding:0; border:none; border-radius:var(--r-sm);
+  background:transparent; color:var(--text-primary);
+  transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+.icon-btn .icon{width:16px; height:16px;}
+.icon-btn:active:not(:disabled){background:var(--bg-active); transform:scale(.98);}
+.icon-btn:disabled{opacity:.4;}
+.icon-btn.muted{color:var(--text-secondary);}
+.icon-btn[data-state="open"]:not(.active){background:var(--bg-active);}
+.icon-btn.active{background:var(--accent-soft); color:var(--accent-text);}
+@media (hover:hover) and (pointer:fine){ .icon-btn:hover:not(:disabled):not(.active){background:var(--bg-hover);} }
+@media (pointer:coarse){
+  .btn{height:40px; padding:0 14px; font-size:14px;}
+  .icon-btn{width:40px; height:40px;}
+  .icon-btn .icon{width:20px; height:20px;}
+}
+/* segmented control: a grey track, the chosen one lifted onto white */
+.seg{display:flex; gap:2px; padding:2px; border-radius:calc(var(--r-sm) + 2px); background:var(--bg-subtle);}
+.seg > button, .seg-btn{
+  flex:1 1 0; min-width:0; height:28px; padding:0 8px; border:none; border-radius:var(--r-sm);
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  background:transparent; color:var(--text-secondary); font-size:13px; font-weight:400; white-space:nowrap;
+  transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.seg > button .icon{width:16px; height:16px;}
+.seg > button.active, .seg-btn.active, .seg .seg-btn.active{background:var(--seg-on); color:var(--text-primary); font-weight:500; box-shadow:var(--shadow-sm);}
+:root[data-ui="dark"] .seg > button.active, :root[data-ui="dark"] .seg-btn.active{box-shadow:none;}
+@media (hover:hover) and (pointer:fine){ .seg > button:not(.active):hover, .seg-btn:not(.active):hover{color:var(--text-primary);} }
+@media (pointer:coarse){ .seg > button, .seg-btn{height:36px;} }
+/* the name of a control that shows only an icon (components/ui/Tip.jsx) */
+.tip{
+  z-index:95; padding:4px 8px; border-radius:var(--r-sm); background:#1D1D1F; color:#F5F5F7;
+  font-size:12px; line-height:1.4; white-space:nowrap; pointer-events:none; user-select:none;
+  animation:fade-in var(--dur-fast) var(--ease);
+}
+:root[data-ui="dark"] .tip{background:#48484A;}
+@keyframes fade-in{from{opacity:0;}}
+.sr-only{position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0;}
+.link{padding:0; border:none; background:none; color:var(--accent-text); font:inherit; font-weight:500; text-decoration:underline; text-underline-offset:.2em;}
+/* Chrome motion steps aside for reduced motion. 1ms, not 0: a panel's
+   transitionend is what resizes the ink surface, and a 0s transition
+   never sends one. Page turns keep their own setting (페이지 전환). */
+@media (prefers-reduced-motion:reduce){
+  *, *::before, *::after{transition-duration:1ms !important;}
+  .tip, .menu-pop, .scrim, .modal, .pop, .toast{animation:none !important;}
+}
+
+/* thin scrollbars for desktop */
+.lib-main, .read-scroll, .toc-list, .rail-scroll{scrollbar-width:thin; scrollbar-color:var(--border-strong) transparent;}
+.lib-main::-webkit-scrollbar, .toc-list::-webkit-scrollbar, .rail-scroll::-webkit-scrollbar{width:7px; height:7px;}
+.lib-main::-webkit-scrollbar-thumb, .toc-list::-webkit-scrollbar-thumb, .rail-scroll::-webkit-scrollbar-thumb{background:var(--border-strong); border-radius:99px;}
+.lib-main::-webkit-scrollbar-track, .toc-list::-webkit-scrollbar-track, .rail-scroll::-webkit-scrollbar-track{background:transparent;}
+
+#app{position:fixed; inset:0; display:flex; flex-direction:column;}
+.screen{position:absolute; inset:0; display:flex; flex-direction:column;}
+.hidden{display:none !important;}

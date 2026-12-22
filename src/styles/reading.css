@@ -1,0 +1,190 @@
+/* ============ THE PAGE ITSELF ============
+   Rendered markdown: the reader's page and the editor's preview. */
+.read-scroll{flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; background:var(--read-bg, var(--bg-app)); scroll-behavior:smooth;}
+/* The column's width is taken from the pane it sits in, not the screen:
+   sized off the viewport, a tablet with the contents panel open (or the
+   editor's half-width preview) gave the text the whole pane and left it
+   6px from the panel's edge. */
+/* Every colour the page draws besides its text is taken from the text
+   colour itself, so the four themes, a custom pair and the editor's
+   preview all get rules, panels and muted greys that belong to them —
+   the fixed rgba(0,0,0,…) ones vanished on the night page. */
+.read-inner{
+  --rt:var(--read-text, #1d1e21);
+  --read-rule:color-mix(in srgb, var(--rt) 14%, transparent);
+  --read-soft:color-mix(in srgb, var(--rt) 5.5%, transparent);
+  --read-muted:color-mix(in srgb, var(--rt) 58%, transparent);
+  --read-accent:var(--read-accent-theme, color-mix(in srgb, #C97A45 72%, var(--rt)));
+  position:relative; max-width:min(680px, calc(100% - 32px)); margin:0 auto; padding:44px 6px 96px;
+  font-family:var(--read-font); font-size:var(--read-size); line-height:var(--read-line); color:var(--rt);
+  overflow-wrap:anywhere;
+  /* Korean wraps between words, the way it is printed: "운영체 / 제로부터"
+     and "스레 / 드라고" were splitting words at every line end */
+  word-break:keep-all;
+  font-kerning:normal;
+}
+/* Without color-mix (Safari before 16.2, Chrome before 111) every colour
+   above would be dropped — rules, code panels, and with them the drawn
+   checkboxes. Plain values that read on light and dark pages alike. */
+@supports not (color: color-mix(in srgb, red 50%, blue)){
+  .read-inner{
+    --read-rule:rgba(128,128,128,.32); --read-soft:rgba(128,128,128,.12); --read-muted:rgba(128,128,128,.95);
+    --read-accent:var(--read-accent-theme, #C97A45);
+  }
+  .read-inner blockquote{background:rgba(201,122,69,.1);}
+  .read-inner a{text-decoration-color:currentColor;}
+}
+/* no last line left holding a single word; headings break evenly */
+.read-inner p, .read-inner li, .read-inner blockquote{text-wrap:pretty;}
+.read-inner h1, .read-inner h2, .read-inner h3, .read-inner h4{text-wrap:balance;}
+/* code keeps its own horizontal scroll box instead of wrapping mid-token */
+.read-inner pre{overflow-wrap:normal; word-break:normal;}
+/* headings are the text's own face, bolder and larger: one face to a page */
+.read-inner h1,.read-inner h2,.read-inner h3,.read-inner h4,.read-inner h5,.read-inner h6{
+  font-weight:600; line-height:1.4; margin:2em 0 .7em; color:inherit; letter-spacing:-.02em;
+}
+.read-inner > :first-child{margin-top:0;}
+/* a chapter that is only its title: a title page, centred in the pane */
+.read-inner.cover{min-height:100%; display:flex; flex-direction:column; justify-content:center; padding-bottom:18vh;}
+.read-inner.cover > h1{border:none; margin:0; padding:0; text-align:center; font-size:1.85em; line-height:1.35;}
+/* drawn on the column rather than the heading, so the heading's box —
+   what handwriting on it is measured against — is the title alone */
+.read-inner.cover::before{content:""; align-self:center; width:34px; height:3px; border-radius:2px; background:var(--read-accent); margin-bottom:1.5em;}
+.read-inner.cover[data-sub]::after{
+  content:attr(data-sub); text-align:center; margin-top:1.4em;
+  font-size:.75em; font-weight:500; letter-spacing:.02em; color:var(--read-muted);
+}
+.read-inner h1{font-size:1.6em; line-height:1.3; border-bottom:1px solid var(--read-rule); padding-bottom:.5em; margin-bottom:1em;}
+.read-inner h2{font-size:1.32em;}
+.read-inner h3{font-size:1.14em;}
+/* the smallest headings used to fall to the browser's own sizes, smaller
+   than the text they head */
+.read-inner h4{font-size:1em; color:var(--read-accent);}
+.read-inner h5,.read-inner h6{font-size:.92em; color:var(--read-muted); letter-spacing:0;}
+.read-inner h2 + h3, .read-inner h3 + h4{margin-top:1em;}
+.read-inner p{margin:0 0 1.15em;}
+.read-inner strong{font-weight:600;}
+.read-inner ul,.read-inner ol{margin:0 0 1.15em; padding-left:1.45em;}
+.read-inner li{margin-bottom:.35em; padding-left:.1em;}
+.read-inner li::marker{color:var(--read-muted);}
+.read-inner ol > li::marker{font-variant-numeric:tabular-nums;}
+.read-inner li > ul, .read-inner li > ol{margin:.35em 0 .1em;}
+.read-inner li > p{margin-bottom:.4em;}
+/* upright: 한글 has no italic, and a whole slanted paragraph of it is the
+   browser shearing the letters */
+.read-inner blockquote{
+  margin:0 0 1.2em; padding:.75em 1.1em; border-left:3px solid var(--read-accent);
+  background:color-mix(in srgb, var(--read-accent) 8%, transparent); border-radius:0 10px 10px 0;
+}
+.read-inner blockquote > :last-child{margin-bottom:0;}
+.read-inner code{font-family:var(--mono-font); font-size:.86em; background:var(--read-soft); padding:.12em .38em; border-radius:5px;}
+.read-inner pre{background:var(--read-soft); padding:14px 16px; border-radius:10px; overflow-x:auto; margin:0 0 1.3em; line-height:1.6;}
+.read-inner pre code{background:none; padding:0; font-size:.84em; word-break:normal;}
+.read-inner img{max-width:100%; border-radius:8px; display:block; margin:1.2em auto;}
+/* a diagram squeezed into a 380px column is unreadable on a phone, and the
+   page itself cannot be pinched while the app owns the whole viewport */
+@media (hover:hover) and (pointer:fine){ .read-inner img{cursor:zoom-in;} }
+.img-zoom{
+  position:fixed; inset:0; z-index:70; background:rgba(18,16,15,.95);
+  display:flex; align-items:center; justify-content:center; overflow:hidden;
+  touch-action:none; opacity:0; transition:opacity .18s var(--ease);
+}
+.img-zoom.show{opacity:1;}
+.img-zoom img{
+  max-width:100%; max-height:100%; transform-origin:0 0; will-change:transform;
+  user-select:none; -webkit-user-drag:none; display:block;
+}
+.img-zoom-close{
+  position:absolute; top:calc(8px + env(safe-area-inset-top)); right:8px;
+  width:40px; height:40px; border-radius:50%; border:none; color:#fff;
+  background:rgba(255,255,255,.16); display:flex; align-items:center; justify-content:center;
+}
+.img-zoom-close .icon{width:19px; height:19px;}
+.img-zoom-hint{
+  position:absolute; left:0; right:0; bottom:calc(12px + env(safe-area-inset-bottom));
+  text-align:center; color:rgba(255,255,255,.6); font-size:12px; pointer-events:none;
+}
+/* A table wide enough to exceed the column scrolls inside its own box,
+   the way pre and .katex-display already do. Without this the table
+   dragged the whole reading pane sideways — headings, paragraphs and all
+   — and that drag was also what the page-turn swipe was reading. */
+.table-scroll{overflow-x:auto; -webkit-overflow-scrolling:touch; max-width:100%; margin:0 0 1.3em;}
+/* a markdown table is a framed box ruled only between rows: the full
+   grid made every cell a separate little box */
+.read-inner .table-scroll:not(:has(> table.doc-table)){border:1px solid var(--read-rule); border-radius:10px;}
+/* width:max-content rather than 100%: at 100% a table with more columns
+   than fit does not overflow, it *compresses*, wrapping every cell down to
+   roughly one character per line — which is unreadable and gives the
+   reader nothing to scroll. Sizing to content lets it stay legible and
+   spill into the scroll box above, while min-width keeps a narrow table
+   stretched across the column exactly as before. */
+.read-inner table{border-collapse:collapse; width:max-content; min-width:100%; margin:0; font-size:.9em; line-height:1.6;}
+.read-inner th,.read-inner td{border:none; border-bottom:1px solid var(--read-rule); padding:9px 13px; text-align:left; vertical-align:top;}
+.read-inner tr:last-child > td{border-bottom:none;}
+.read-inner thead th{background:var(--read-soft); font-weight:600; white-space:nowrap;}
+/* tables from Word, PDF and 한글 merge cells, which only a full grid can show */
+.read-inner table.doc-table th, .read-inner table.doc-table td{border:1px solid var(--read-rule);}
+.read-inner table.doc-table thead th{white-space:normal;}
+/* Tables brought in from Word, PDF and 한글 are prose in cells, not short
+   values: they take the column's width and wrap, rather than run off the
+   side of a phone. One that still can't fit scrolls in its box as before. */
+.read-inner table.doc-table{width:100%; min-width:0;}
+/* narrow columns keep Korean words whole ("직계존속", not "직 / 계존속") */
+.read-inner table.doc-table td, .read-inner table.doc-table th{word-break:keep-all; overflow-wrap:anywhere;}
+/* tables brought in from Word carry paragraphs and lists in their cells */
+.read-inner td > p, .read-inner th > p, .read-inner td > ul, .read-inner td > ol{margin:0 0 .4em;}
+.read-inner td > :last-child, .read-inner th > :last-child{margin-bottom:0;}
+.read-inner td img{margin:.3em 0;}
+.read-inner hr{border:none; border-top:1px solid var(--read-rule); margin:2.4em 0;}
+.read-inner a{color:var(--read-accent); text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:.24em; text-decoration-color:color-mix(in srgb, var(--read-accent) 45%, transparent);}
+
+/* GFM task lists: marked doesn't add a task-list-item class, so target the
+   structural shape (li whose first child is the checkbox) directly and
+   drop the bullet that would otherwise sit next to it */
+.read-inner li:has(> input[type="checkbox"]:first-child){list-style:none; margin-left:-1.45em;}
+/* drawn rather than left to the browser, whose read-only box is a grey
+   "disabled" one; a ticked item fades back as done */
+.read-inner input[type="checkbox"]{
+  -webkit-appearance:none; appearance:none; width:1.02em; height:1.02em; margin:0 .5em 0 0; vertical-align:-.16em;
+  border:1.5px solid var(--read-muted); border-radius:.26em; background:transparent; opacity:1;
+}
+.read-inner input[type="checkbox"]:checked{
+  border-color:var(--read-accent); background:var(--read-accent) no-repeat center / 78% url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+.read-inner li:has(> input[type="checkbox"]:checked:first-child){color:var(--read-muted);}
+
+/* math (KaTeX) */
+.read-inner .katex-display{overflow-x:auto; overflow-y:hidden; padding:.3em 0; margin:0 0 1.2em;}
+.read-inner .katex{font-size:1.05em;}
+
+/* code syntax highlighting (highlight.js), tuned to the app palette */
+.read-inner pre code.hljs{display:block; overflow-x:auto; background:none; padding:0;}
+.hljs-comment,.hljs-quote{color:var(--text-500);}
+.hljs-keyword,.hljs-selector-tag,.hljs-literal,.hljs-subst{color:var(--accent-500); font-weight:600;}
+.hljs-string,.hljs-doctag,.hljs-regexp{color:#3b7a57;}
+.hljs-number,.hljs-symbol{color:#7c8fa6;}
+.hljs-title,.hljs-title.function_,.hljs-section,.hljs-selector-id{color:#8b5fbf; font-weight:600;}
+.hljs-type,.hljs-class .hljs-title,.hljs-built_in{color:#b4574e;}
+.hljs-attr,.hljs-attribute,.hljs-variable,.hljs-template-variable{color:#a85f30;}
+.hljs-tag{color:var(--text-500);}
+.hljs-name{color:var(--accent-500);}
+.hljs-meta{color:var(--text-400);}
+.hljs-deletion{background:rgba(219,124,114,.15);}
+.hljs-addition{background:rgba(143,203,138,.18);}
+.hljs-emphasis{font-style:italic;}
+.hljs-strong{font-weight:600;}
+[data-theme="night"] .hljs-comment,[data-theme="night"] .hljs-quote{color:#8b93a1;}
+[data-theme="night"] .hljs-keyword,[data-theme="night"] .hljs-selector-tag,[data-theme="night"] .hljs-literal{color:var(--accent-300);}
+[data-theme="night"] .hljs-string,[data-theme="night"] .hljs-doctag{color:#8fcb8a;}
+[data-theme="night"] .hljs-number{color:#8fb6e3;}
+[data-theme="night"] .hljs-title,[data-theme="night"] .hljs-title.function_{color:#c9a3e8;}
+[data-theme="night"] .hljs-type,[data-theme="night"] .hljs-built_in{color:#ee9dbb;}
+
+[data-theme="light"] .read-scroll{ --read-bg:#faf9f6; --read-text:#24211d; --read-accent-theme:#A85F30; }
+[data-theme="sepia"] .read-scroll{ --read-bg:#f1e6d3; --read-text:#3b3226; --read-accent-theme:#96512A; }
+[data-theme="night"] .read-scroll{ --read-bg:#111318; --read-text:#e4e2dc; --read-accent-theme:#E2A571; }
+
+/* the editor's preview is the one place .read-inner renders without a
+   reader theme, so it needs the app's own colours instead of the light
+   defaults baked into the reading styles */
+:root[data-ui="dark"] #editorPreviewScroll{--read-bg:var(--bg-app); --read-text:var(--text-primary);}

@@ -1,0 +1,189 @@
+/* ============ READER SCREEN ============
+   The top bar carries the way back, the contents panel, the title, and
+   the four things done to a book while reading: 책갈피, 펜, 글자(Aa) and
+   ⋯ for the rest. How far along you are is a hairline under it. The
+   chapter controls float at the bottom of the page. */
+#readerScreen{ background:var(--bg-app); }
+.topbar{
+  position:relative; z-index:20; flex:0 0 auto;
+  display:flex; align-items:center; gap:4px;
+  height:calc(var(--bar-h) + env(safe-area-inset-top));
+  padding:env(safe-area-inset-top) 12px 0 8px;
+  background:color-mix(in srgb, var(--bg-surface) 80%, transparent);
+  -webkit-backdrop-filter:blur(20px) saturate(180%); backdrop-filter:blur(20px) saturate(180%);
+  border-bottom:1px solid var(--border);
+}
+.back-btn{color:var(--text-secondary); padding:0 10px 0 6px; gap:4px;}
+.topbar .title{
+  flex:1; min-width:0; text-align:center; font-size:13px; font-weight:500; line-height:1.3;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-primary); font-family:var(--ui-font);
+  padding:0 8px;
+}
+.topbar .progress-pct{font-size:12px; color:var(--text-secondary); font-variant-numeric:tabular-nums; min-width:36px; text-align:right; margin-right:4px;}
+.topbar .bm-btn.on{color:var(--accent-text);}
+.topbar .bm-btn.on .icon{fill:currentColor;}
+/* how far through the book: a hairline along the bar's lower edge */
+.read-progress{position:absolute; left:0; right:0; bottom:-1px; height:2px; pointer-events:none;}
+.read-progress i{display:block; height:100%; width:0%; background:var(--text-secondary); transition:width var(--dur) var(--ease);}
+
+/* Turning a page used to happen in complete silence: the text was simply
+   different, with nothing to say which way you had gone or where you had
+   landed — and nothing at all when you were already at an end. */
+.chapter-flash{
+  position:absolute; left:50%; top:50%; z-index:30; pointer-events:none;
+  transform:translate(-50%,-50%) scale(.96); opacity:0;
+  display:flex; align-items:center; gap:8px; max-width:82%;
+  background:var(--toast-bg); color:var(--toast-text);
+  border-radius:var(--r-full); padding:8px 16px; font-size:13px; font-weight:500;
+  box-shadow:var(--shadow-lg);
+  transition:opacity var(--dur-slow) var(--ease), transform var(--dur-slow) var(--ease);
+}
+.chapter-flash.show{opacity:1; transform:translate(-50%,-50%) scale(1);}
+.chapter-flash .cf-n{color:rgba(245,245,247,.7); font-variant-numeric:tabular-nums; flex:0 0 auto;}
+.chapter-flash .cf-title{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.chapter-flash.edge{background:var(--bg-surface); color:var(--text-secondary); box-shadow:var(--shadow-lg);}
+/* Comes in from the side it was reached from and settles, rather than
+   nudging: a long deceleration, and starting from fully transparent so
+   there is never a frame of half-legible text sliding past. */
+@keyframes chap-in-next{
+  from{opacity:0; transform:translate3d(46px,0,0);}
+  55% {opacity:1;}
+  to  {opacity:1; transform:none;}
+}
+@keyframes chap-in-prev{
+  from{opacity:0; transform:translate3d(-46px,0,0);}
+  55% {opacity:1;}
+  to  {opacity:1; transform:none;}
+}
+.read-inner.turn-next{animation:chap-in-next var(--turn-dur) cubic-bezier(.25,.55,.2,1) both; will-change:transform, opacity;}
+.read-inner.turn-prev{animation:chap-in-prev var(--turn-dur) cubic-bezier(.25,.55,.2,1) both; will-change:transform, opacity;}
+/* Opening a book lifts the page up off the shelf. Closing settles it back.
+   The page-turn setting also covers this: "끄기" leaves the swap instant. */
+#readerScreen.screen-enter{z-index:2; animation:book-enter var(--dur-slow) var(--ease) both;}
+#readerScreen.screen-leave{z-index:2; pointer-events:none; animation:book-leave var(--dur) var(--ease) both;}
+@keyframes book-enter{
+  from{opacity:0; transform:translate3d(0,12px,0);}
+  to{opacity:1; transform:none;}
+}
+@keyframes book-leave{
+  from{opacity:1; transform:none;}
+  to{opacity:0; transform:translate3d(0,8px,0);}
+}
+:root[data-turn="off"] #readerScreen.screen-enter,
+:root[data-turn="off"] #readerScreen.screen-leave{animation:none;}
+/* How a page turn should feel is a matter of taste, so it is a setting
+   rather than a number picked for everyone. The default follows the
+   system's reduced-motion preference; choosing explicitly overrides it. */
+:root[data-turn="off"] .read-inner.turn-next,
+:root[data-turn="off"] .read-inner.turn-prev{animation:none;}
+
+/* Reading is the one activity where every pixel of height matters. A tap
+   on the page hides the bar and the chapter controls; another brings them
+   back. Touch only — on a desktop nothing is fighting for the height. */
+#readerScreen.chrome-hidden .topbar,
+#readerScreen.chrome-hidden .chapternav{display:none;}
+
+
+/* the chapter controls: a pill floating over the bottom of the page */
+.chapternav{
+  position:absolute; left:50%; bottom:calc(24px + env(safe-area-inset-bottom)); z-index:20; transform:translateX(-50%);
+  display:flex; align-items:center; gap:4px; max-width:calc(100% - 32px); padding:4px;
+  border-radius:var(--r-full); background:var(--bg-surface); box-shadow:var(--shadow-lg);
+}
+#readerScreen.pen-on .chapternav{display:none;}
+.navbtn{
+  flex:0 0 auto; width:32px; height:32px; padding:0; border:none; border-radius:var(--r-full);
+  display:flex; align-items:center; justify-content:center; background:transparent; color:var(--text-primary);
+  transition:background-color var(--dur-fast) var(--ease);
+}
+.navbtn .icon{width:16px; height:16px;}
+.navbtn:disabled{opacity:.4;}
+.navbtn:active:not(:disabled){background:var(--bg-active);}
+@media (hover:hover) and (pointer:fine){ .navbtn:not(:disabled):hover{background:var(--bg-hover);} }
+@media (pointer:coarse){ .navbtn{width:40px; height:40px;} .navbtn .icon{width:20px; height:20px;} }
+.chapter-indicator{
+  min-width:0; padding:0 8px; font-size:13px; color:var(--text-secondary);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums;
+}
+.chapter-indicator b{font-weight:500; color:var(--text-primary);}
+
+.reader-body{display:flex; flex:1; min-height:0; position:relative;}
+.reader-main{flex:1; min-width:0; display:flex; flex-direction:column; position:relative;}
+
+.drawer{
+  position:absolute; top:0; left:0; height:100%; width:min(300px, 82vw);
+  background:var(--bg-surface); z-index:55; transform:translateX(-100%);
+  transition:transform var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease);
+  overflow:hidden;
+}
+/* the shadow only while it is out: parked off the left edge, its blur
+   lay over the page as a grey band down the side of every phone */
+.drawer.show{transform:translateX(0); box-shadow:var(--shadow-lg);}
+.drawer-inner{display:flex; flex-direction:column; height:100%; width:100%;}
+.drawer-resize-handle{display:none;}
+.drawer-head{display:flex; flex-direction:column; gap:12px; padding:16px 12px 8px;}
+.drawer-head .book-title{
+  font-family:var(--ui-font); font-weight:600; font-size:14px; line-height:1.3; color:var(--text-primary);
+  padding:0 4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.bm-row{display:flex; align-items:stretch; border-radius:var(--r-sm); transition:background-color var(--dur-fast) var(--ease);}
+@media (hover:hover) and (pointer:fine){ .bm-row:hover{background:var(--bg-hover);} }
+.bm-go{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; text-align:left; background:none; border:none; padding:8px 4px 8px 8px; color:var(--text-primary);}
+.bm-where{display:flex; gap:8px; align-items:baseline; font-size:12px; color:var(--text-secondary);}
+.bm-where .bm-ch{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; color:var(--text-primary);}
+.bm-where .bm-when{flex:0 0 auto; font-variant-numeric:tabular-nums;}
+.bm-text{font-size:13px; line-height:1.5; color:var(--text-secondary); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; word-break:keep-all; overflow-wrap:anywhere;}
+.bm-del{align-self:center; color:var(--text-secondary);}
+.bm-empty{padding:16px 12px; font-size:13px; line-height:1.5; color:var(--text-secondary); word-break:keep-all;}
+/* the paragraph a bookmark is on: a slim ribbon in the margin beside it,
+   drawn as a shadow so it adds nothing to the text's own layout */
+.read-inner > .bm-mark{box-shadow:-4px 0 0 0 var(--read-bg, #faf9f6), -13px 0 0 -6px var(--read-accent);}
+.read-inner > .bm-flash{animation:bm-flash 1.6s var(--ease);}
+/* no closing frame: it fades back to whatever the block's own colour is */
+@keyframes bm-flash{ 0%, 35%{background-color:color-mix(in srgb, var(--read-accent) 14%, transparent);} }
+.toc-list{flex:1; overflow-y:auto; padding:4px 8px 16px;}
+.toc-item{
+  display:flex; align-items:baseline; gap:8px; width:100%; min-height:32px; padding:6px 8px; text-align:left;
+  background:transparent; border:none; border-radius:var(--r-sm); color:var(--text-primary); font-size:13px; line-height:1.4;
+  transition:background-color var(--dur-fast) var(--ease);
+}
+.toc-item .n{color:var(--text-secondary); font-size:12px; font-variant-numeric:tabular-nums; flex:0 0 20px;}
+.toc-item .toc-title{flex:1; min-width:0;}
+.toc-item .toc-ink-dot{width:6px; height:6px; border-radius:50%; background:var(--text-secondary); flex:0 0 auto; align-self:center; margin-left:2px;}
+.toc-item.active{background:var(--bg-active); font-weight:500;}
+@media (hover:hover) and (pointer:fine){ .toc-item:not(.active):hover{background:var(--bg-hover);} }
+@media (pointer:coarse){ .toc-item{min-height:44px; font-size:14px; padding:10px 8px;} }
+
+/* 글자와 배경 (Aa): a popover under its button; a sheet from the bottom on a phone */
+.pop{
+  position:relative; z-index:80; width:304px; display:flex; flex-direction:column; gap:16px;
+  background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--r-lg); padding:16px;
+  box-shadow:var(--shadow-lg); animation:fade-in var(--dur-fast) var(--ease);
+  /* taller than a sideways phone: it scrolls rather than run off the bottom */
+  max-height:var(--radix-popper-available-height); overflow-y:auto; overscroll-behavior:contain;
+}
+.pop:focus{outline:none;}
+.pop.sheet{
+  position:fixed; z-index:71; left:0; right:0; bottom:0; width:auto; max-height:min(70dvh, 560px);
+  border:none; border-radius:var(--r-xl) var(--r-xl) 0 0; padding:8px 16px calc(24px + env(safe-area-inset-bottom));
+  animation:sheet-in var(--dur-slow) var(--ease);
+}
+.pop.sheet::before{content:""; align-self:center; width:36px; height:4px; border-radius:var(--r-full); background:var(--bg-active); flex:0 0 auto;}
+@keyframes sheet-in{from{transform:translateY(100%);}}
+.pop-group{display:flex; flex-direction:column; gap:8px;}
+.pop h5{margin:0; font-size:12px; font-weight:500; color:var(--text-secondary);}
+.seg .dot{width:12px; height:12px; border-radius:50%; flex:0 0 auto; box-shadow:inset 0 0 0 1px rgba(128,128,128,.45);}
+.font-row{align-items:center;}
+.font-row button{flex:1 1 0;}
+.font-row button .icon{width:16px; height:16px;}
+.font-row button:disabled{opacity:.4;}
+.font-row .val{flex:1 1 0; text-align:center; font-size:13px; font-weight:500; color:var(--text-primary); font-variant-numeric:tabular-nums;}
+.seg-btn.serif{font-family:var(--read-font-serif);}
+.seg-btn.maru{font-family:'MaruBuri', var(--read-font-serif);}
+.custom-theme-row{display:flex; gap:16px;}
+.color-pick-label{display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text-secondary);}
+.color-pick-label input[type="color"]{
+  width:28px; height:28px; border-radius:var(--r-sm); border:1px solid var(--border); padding:0; background:none; cursor:pointer;
+}
+.color-pick-label input[type="color"]::-webkit-color-swatch-wrapper{padding:2px;}
+.color-pick-label input[type="color"]::-webkit-color-swatch{border:none; border-radius:4px;}
