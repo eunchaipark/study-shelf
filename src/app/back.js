@@ -2,7 +2,9 @@ import { editorScreenVisible, readerScreenVisible, isTabletUp } from "./screens.
 import { askToCloseEditor } from "../editor/editor.js";
 import { penMode } from "../ink/ink.js";
 import { setPenMode } from "../ink/tools.js";
+import { touchFirst } from "../reader/bars.js";
 import { closeDrawer } from "../reader/contents-panel.js";
+import { endFind, find } from "../reader/find.js";
 import { imgZoomEl, closeImageZoom } from "../reader/image-zoom.js";
 import { leaveReader } from "../reader/navigation.js";
 import { drawer } from "../reader/reader.js";
@@ -23,17 +25,21 @@ import { ui } from "../ui/ui-state.js";
    When the last one closes — by back or by its own button — the sentinel
    is taken back off, so from 전체 a single press leaves the app the way it
    always did. */
-export let backGuardArmed = false;   // is our sentinel on the stack right now
-export let backGuardSkip = false;    // we called history.back() ourselves: ignore that popstate
+let backGuardArmed = false;   // is our sentinel on the stack right now
+let backGuardSkip = false;    // we called history.back() ourselves: ignore that popstate
 // whatever is open, topmost first, each with the way to close it
-export function backTargets(){
+function backTargets(){
   const out = [];
   if(imgZoomEl) out.push(closeImageZoom);
   if(layersOpen()) out.push(closeTopLayer);
   if(penMode) out.push(()=> setPenMode(false));
   if(drawer.classList.contains("show") && !isTabletUp()) out.push(closeDrawer);
   if(editorScreenVisible()) out.push(askToCloseEditor);
-  else if(readerScreenVisible()) out.push(leaveReader);
+  else if(readerScreenVisible()){
+    // the bar that goes from one place found to the next, before the book
+    if(find.at >= 0 && touchFirst()) out.push(endFind);
+    out.push(leaveReader);
+  }
   else if(ui.picking) out.push(stopPicking);
   else if(!shelfIsHome()) out.push(shelfBack);
   return out;
@@ -54,8 +60,8 @@ export function syncBackGuard(){
     takeSentinelBack();
   }
 }
-export let backGuardSkipToken = 0;
-export function takeSentinelBack(){
+let backGuardSkipToken = 0;
+function takeSentinelBack(){
   backGuardSkip = true;
   const token = ++backGuardSkipToken;
   try{ history.back(); }catch(e){ backGuardSkip = false; return; }

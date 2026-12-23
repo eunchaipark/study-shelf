@@ -7,7 +7,7 @@
 // Kept exactly as it was: every saved title passes through it at launch,
 // and if two versions of the app cleaned a title differently, they would
 // rewrite each other's library for good. New cleaning goes in cleanTitle.
-export function stripInlineMd(s){
+function stripInlineMd(s){
   return String(s == null ? "" : s)
     .replace(/`([^`]*)`/g, "$1")
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")

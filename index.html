@@ -17,41 +17,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Study Shelf">
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" crossorigin="anonymous">
 <!-- Pretendard: the one face the app is set in — shelf, menus, editor and
      the text itself, unless 명조 or 마루부리 is picked for reading. Loaded
      without holding up the first paint: a slow CDN must not keep the shelf
      blank, and the system's own Korean sans stands in until it lands. -->
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'" crossorigin="anonymous">
-<script defer src="/vendor/marked.min.js"></script>
-<script defer src="/vendor/purify.min.js"></script>
-<script defer src="/vendor/highlight.min.js"></script>
-<script defer src="/vendor/hljs-languages/javascript.min.js"></script>
-<script defer src="/vendor/hljs-languages/typescript.min.js"></script>
-<script defer src="/vendor/hljs-languages/python.min.js"></script>
-<script defer src="/vendor/hljs-languages/java.min.js"></script>
-<script defer src="/vendor/hljs-languages/c.min.js"></script>
-<script defer src="/vendor/hljs-languages/cpp.min.js"></script>
-<script defer src="/vendor/hljs-languages/csharp.min.js"></script>
-<script defer src="/vendor/hljs-languages/go.min.js"></script>
-<script defer src="/vendor/hljs-languages/rust.min.js"></script>
-<script defer src="/vendor/hljs-languages/xml.min.js"></script>
-<script defer src="/vendor/hljs-languages/css.min.js"></script>
-<script defer src="/vendor/hljs-languages/json.min.js"></script>
-<script defer src="/vendor/hljs-languages/bash.min.js"></script>
-<script defer src="/vendor/hljs-languages/sql.min.js"></script>
-<script defer src="/vendor/hljs-languages/markdown.min.js"></script>
-<script defer src="/vendor/hljs-languages/yaml.min.js"></script>
-<script defer src="/vendor/hljs-languages/plaintext.min.js"></script>
-<script defer src="/vendor/hljs-languages/php.min.js"></script>
-<script defer src="/vendor/hljs-languages/ruby.min.js"></script>
-<script defer src="/vendor/hljs-languages/swift.min.js"></script>
-<script defer src="/vendor/hljs-languages/kotlin.min.js"></script>
-<link rel="stylesheet" href="/vendor/katex/katex.min.css">
-<script defer src="/vendor/katex/katex.min.js"></script>
 <script>
   // Device-local on purpose: which screen you are looking at, and the light
   // in the room, are not properties of the library — syncing this would drag
@@ -71,9 +42,9 @@
   @keyframes boot-note{to{opacity:1;}}
 </style>
 <script>
-  // The version before this one kept each new page as soon as it saw it. Cut
-  // off right then, offline, this page can be here without its scripts; that
-  // version's own page, complete in one file, is still in its cache.
+  // Up to version 85 the app was one file, and its worker kept each new page as
+  // soon as it saw it. Cut off right then, a device still on one of those has
+  // this page without its scripts; its own page is still in its cache.
   addEventListener("error", function(e){
     var s = e.target;
     if(!s || s.tagName !== "SCRIPT" || s.type !== "module" || !window.caches) return;

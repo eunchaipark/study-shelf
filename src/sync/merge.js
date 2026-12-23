@@ -10,14 +10,14 @@ export function stableStr(v){
   }
   return JSON.stringify(v === undefined ? null : v);
 }
-export const byId = (a,b)=> String(a.id).localeCompare(String(b.id));
+const byId = (a,b)=> String(a.id).localeCompare(String(b.id));
 export function librarySig(folders, files){
   return stableStr({ folders: folders.slice().sort(byId), files: files.slice().sort(byId) });
 }
 // Which chapters hold marks is each device's account of itself, so two
 // devices whose lists differ are not disagreeing about the library — and
 // counting it, they would rewrite the document at each other forever.
-export const DEVICE_FIELDS = ["inkChapters", "hlChapters"];
+const DEVICE_FIELDS = ["inkChapters", "hlChapters"];
 // A title, likewise, counts as it reads once cleaned: one device cleans a
 // title with markup in it at launch without moving its clock (moved, it
 // made a delete elsewhere look older than an edit), and the other device's
@@ -37,7 +37,7 @@ export function publishedSig(folders, files){
 // the background, is enough). Past a burst of writes in a minute,
 // publishing waits.
 export const publishTimes = [];
-export const PUBLISH_BURST = 8;
+const PUBLISH_BURST = 8;
 export function publishAllowed(){
   const now = Date.now();
   while(publishTimes.length && now - publishTimes[0] > 60000) publishTimes.shift();
@@ -55,8 +55,8 @@ export function publishAllowed(){
        found again after an edit moves it), ts }                          */
 // cut to a length without leaving half of an emoji at the end
 export const clipText = (t, n)=> t.length <= n ? t : t.slice(0, n).replace(/[\uD800-\uDBFF]$/, "");
-export const BM_FIELDS = ["id", "ts", "del", "ch", "b", "o", "t"];
-export function cleanBookmark(m){
+const BM_FIELDS = ["id", "ts", "del", "ch", "b", "o", "t"];
+function cleanBookmark(m){
   if(!m || typeof m !== "object" || typeof m.id !== "string" || !m.id || m.id.length > 64) return null;
   const ts = Number(m.ts);
   if(!Number.isFinite(ts) || ts <= 0) return null;

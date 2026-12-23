@@ -15,10 +15,7 @@ export function encodeStrokes(strokes){
     return out;
   }));
 }
-export function decodeStrokes(str){
-  let raw;
-  try{ raw = JSON.parse(str); }catch(e){ return []; }
-  if(!Array.isArray(raw)) return [];
+export function decodeStrokes(raw){
   return raw.map(s=>{
     const pts = [];
     const flat = s.p || [];

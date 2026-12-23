@@ -13,7 +13,7 @@ export const coverTone = (f)=> hash(f) % 4;
 // the high bits of another mix, so books of one colour still differ in shape
 export const coverShape = (f)=> Math.imul(hash(f), 0x9E3779B1) >>> 29;
 
-export const FORMAT_LABEL = { md:"MD", markdown:"MD", txt:"TXT", pdf:"PDF", docx:"DOCX", hwp:"HWP", hwpx:"HWP" };
+const FORMAT_LABEL = { md:"MD", markdown:"MD", txt:"TXT", pdf:"PDF", docx:"DOCX", hwp:"HWP", hwpx:"HWP" };
 export function coverFormat(f){
   const m = /\.([a-z0-9]{1,5})$/i.exec(String(f.name || ""));
   const ext = m ? m[1].toLowerCase() : "md";

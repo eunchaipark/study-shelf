@@ -1,12 +1,26 @@
-import { files, libraryReady, persistFiles } from "../core/state.js";
+import { bookData, readBook } from "../core/books.js";
+import { later } from "../core/clock.js";
+import { picturesIn } from "../core/pictures.js";
+import { files, keepFiles, libraryReady, setFiles } from "../core/state.js";
 import { S } from "../core/storage.js";
 import { cleanTitle, labelTitle, genId } from "../core/text.js";
+import { editorOpen } from "../editor/editor.js";
 import { DOC_EXT_RE, convertDocument } from "./convert.js";
+import { decodeText } from "./text.js";
 import { newBookFolderId } from "../library/folders.js";
 import { chapterChunks } from "../reader/chapters.js";
+import { openBook } from "../reader/reader.js";
+import { fileContentTs } from "../sync/merge.js";
 import { renderAll } from "../ui/store.js";
 import { toast } from "../ui/toast.js";
 
+// What was shared with the app, opened with it or let go over an open book was
+// meant to be read: one book opens at once, though not over a note that is
+// being written.
+export async function takeIn(list, left){
+  const ids = await handleFileBatch(list, left);
+  if(ids.length === 1 && !editorOpen()) openBook(ids[0]);
+}
 export function readFileAsDataURL(file){
   return new Promise((resolve, reject)=>{
     const r = new FileReader();
@@ -20,15 +34,17 @@ export const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|svg)$/i;
 // reference by relative path (no folder upload, so images just ride along
 // in the same batch) — collect the images first, then thread them through
 // to each .md file so <img src="local.png"> can resolve to a data: URL.
-export async function handleFileBatch(fileList){
+// Answers with the books they became. left: takes the files that aren't on the
+// shelf now but may well be another time (no room, no connection).
+export async function handleFileBatch(fileList, left = []){
   const mdFiles = fileList.filter(f=> /\.(md|markdown)$/i.test(f.name));
   const docFiles = fileList.filter(f=> DOC_EXT_RE.test(f.name));
   const assetFiles = fileList.filter(f=> IMAGE_EXT_RE.test(f.name));
   if(mdFiles.length===0 && docFiles.length===0){
     if(fileList.length) toast(assetFiles.length
       ? "이미지는 마크다운 파일과 함께 올려주세요"
-      : "마크다운, 워드(docx), PDF, 한글(hwpx·hwp) 파일을 서재에 추가할 수 있어요");
-    return;
+      : "마크다운, 텍스트, 워드, PDF, 한글 파일을 올릴 수 있어요");
+    return [];
   }
   let assetMap = {};
   if(assetFiles.length && mdFiles.length){
@@ -36,60 +52,83 @@ export async function handleFileBatch(fileList){
       try{ assetMap[af.name] = await readFileAsDataURL(af); }catch(e){}
     }
   }
-  for(const mf of mdFiles) await handleFile(mf, assetMap);
-  for(const df of docFiles) await handleDocument(df);
+  const made = [];
+  for(const mf of mdFiles) made.push(await handleFile(mf, assetMap, left));
+  if(left.length) left.push(...assetFiles);
+  for(const df of docFiles) made.push(await handleDocument(df, left));
+  return made.filter(Boolean);
 }
-export function handleFile(file, assetMap){
-  if(!file) return Promise.resolve();
-  if(!/\.(md|markdown)$/i.test(file.name) && file.type !== "text/markdown" && file.type !== "text/plain") return Promise.resolve();
+function handleFile(file, assetMap, left){
   return new Promise((resolve)=>{
     const reader = new FileReader();
+    let id = null;
     reader.onload = async (e)=>{
       try{
         await libraryReady;
         const text = decodeText(e.target.result);
         const title = labelTitle(cleanTitle(firstH1(text))) || labelTitle(file.name.replace(/\.(md|markdown)$/i,"")) || "제목 없음";
-        await addBook(file.name, title, text, assetMap);
-      }finally{ resolve(); }
+        const book = await addBook(file.name, title, text, assetMap);
+        id = book.id;
+        if(!id) left.push(file);
+        else if(!book.had && editorOpen()) toast("\"" + file.name + "\"을 서재에 추가했어요");      // nobody sees it arrive
+      }finally{ resolve(id); }
     };
     // without this the promise never settles and every file queued behind
     // this one is dropped too
-    reader.onerror = ()=>{ toast("\""+file.name+"\" 파일을 읽지 못했어요"); resolve(); };
+    reader.onerror = ()=>{ toast("\""+file.name+"\" 파일을 읽지 못했어요"); resolve(null); };
     reader.readAsArrayBuffer(file);
   });
 }
 // Puts a book on the shelf: text, the pictures it names, and its record.
-// Returns whether it got there.
-export async function addBook(fileName, title, text, assetMap){
-  const id = genId();
-  const chapters = chapterChunks(text, title); // count-only; images resolved at read time
-  // a book whose text could not be stored must not go on the shelf: it
-  // could never be opened, and every sync would fail trying to upload it
-  try{ await S.put("file-content:"+id, text); }
-  catch(err){ toast("\""+fileName+"\"을 저장하지 못했어요 · 기기 저장 공간을 확인해주세요"); return false; }
-  if(assetMap && Object.keys(assetMap).length){
-    const used = {};
-    Object.keys(assetMap).forEach(name=>{ if(mdRefersTo(text, name)) used[name] = assetMap[name]; });
-    if(Object.keys(used).length){ try{ await S.put("assets:"+id, used); }catch(err){} }
+// { id } of it, had: true if it was there already; no id if there is no room.
+async function addBook(fileName, title, text, assetMap){
+  const pics = picturesIn(text, assetMap), noRoom = ()=>{ toast("\""+fileName+"\"을 저장하지 못했어요 · 기기 저장 공간을 확인해주세요"); return {}; };
+  // the same file, unchanged, is the same book
+  for(const f of files) if(f.name === fileName && await S.get("file-content:"+f.id) === text){
+    let added;
+    try{ added = pics && await addPictures(f, pics); }catch(e){ return noRoom(); }
+    const go = editorOpen() ? [] : ["열기", ()=> openBook(f.id), true];
+    toast(added ? "이미 있던 책에 사진을 넣었어요" : "이미 서재에 있는 책이에요", ...go);
+    return { id: f.id, had: true };
   }
-  const now = Date.now();
-  files.push({
-    id, name: fileName, title,
+  const now = Date.now(), rec = {
+    id: genId(), name: fileName, title,
     folderId: newBookFolderId(),
-    chapterCount: chapters.length,
+    chapterCount: chapterChunks(text, title).length,
     createdTs: now,
     updatedTs: now,
     contentTs: now,
     // no theme of its own yet, so it opens in the one that suits the
     // screen (night on a dark one) rather than always a white page
     progress: {chapterIdx:0, pct:0}
-  });
-  await persistFiles();
+  };
+  // a book that could not be stored must not stay on the shelf: it could
+  // never be opened, and every sync would fail trying to upload it
+  files.push(rec);
+  try{ await keepFiles(bookData(rec.id, text, pics)); }
+  catch(e){ setFiles(files.filter(x=> x !== rec)); return noRoom(); }
   renderAll();
-  return true;
+  return { id: rec.id };
+}
+// The text was taken in without its pictures, and comes again with them.
+async function addPictures(f, pics){
+  for(;;){
+    const { pics: had, at } = await readBook(f);
+    if(!Object.keys(pics).some(k=> had[k] !== pics[k])) return false;
+    if(fileContentTs(f) !== at) continue;
+    const { contentTs, updatedTs } = f, now = later(Math.max(at, updatedTs || 0));
+    f.contentTs = f.updatedTs = now;
+    try{ await keepFiles({ ["assets:"+f.id]: { ...had, ...pics } }); }
+    catch(e){
+      if(f.contentTs === now) f.contentTs = contentTs;
+      if(f.updatedTs === now) f.updatedTs = updatedTs;
+      throw e;
+    }
+    return true;
+  }
 }
 // Word, PDF and 한글 files are turned into a book here, once, at upload.
-export async function handleDocument(file){
+async function handleDocument(file, left){
   await libraryReady;
   const label = "\"" + file.name + "\"";
   toast(label + " 변환 중…");
@@ -98,6 +137,7 @@ export async function handleDocument(file){
     out = await convertDocument(file, (done, total)=> toast(label + " 변환 중… " + done + " / " + total + "쪽"));
   }catch(e){
     console.warn("convert failed", file.name, e);
+    if((e && e.again) || !navigator.onLine) left.push(file);
     toast(e && e.userMessage ? e.userMessage : label + "을 변환하지 못했어요");
     return;
   }
@@ -107,33 +147,15 @@ export async function handleDocument(file){
   // then the document's first heading names it instead.
   let title = labelTitle(file.name.replace(/\.[^.]+$/, ""));
   if(!title || /�/.test(title)) title = labelTitle(cleanTitle(firstH1(out.text))) || labelTitle(title.replace(/�+/g, "")) || "제목 없음";
-  if(await addBook(file.name, title, out.text, out.assets)){
-    toast(label + "을 서재에 추가했어요" + (out.note ? " · " + out.note : ""));
-  }
-}
-// Notes saved by older Windows tools are often CP949 rather than UTF-8,
-// and read as UTF-8 every Korean character came out as "�". A byte-order
-// mark decides first (Notepad's "Unicode" is UTF-16); then UTF-8, strictly;
-// and CP949 only when UTF-8 fails nearly everywhere there is non-ASCII
-// text — one stray byte in a UTF-8 note is one "�", not a CP949 file.
-export function decodeText(buf){
-  const b = new Uint8Array(buf);
-  if(b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder("utf-16le").decode(buf);
-  if(b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder("utf-16be").decode(buf);
-  try{ return new TextDecoder("utf-8", { fatal: true }).decode(buf); }catch(e){}
-  const loose = new TextDecoder("utf-8").decode(buf);
-  let nonAscii = 0;
-  for(let i = 0; i < b.length; i++) if(b[i] >= 0x80) nonAscii++;
-  const broken = (loose.match(/�/g) || []).length;
-  if(broken >= Math.max(2, nonAscii * 0.3)){
-    try{ return new TextDecoder("euc-kr").decode(buf); }catch(e){}
-  }
-  return loose;
+  const { id, had } = await addBook(file.name, title, out.text, out.assets);
+  if(!id) left.push(file);
+  else if(!had) toast(label + "을 서재에 추가했어요" + (out.note ? " · " + out.note : ""));
+  return id;
 }
 // The book's title: its first "# " heading outside a code block. A plain
 // pattern match also found "# install deps" inside a shell snippet, and
 // let a lone "#" take the next line as the title.
-export function firstH1(text){
+function firstH1(text){
   let fence = null;
   for(const line of text.split("\n")){
     const m = line.match(/^ {0,3}(`{3,}|~{3,})/);
@@ -147,13 +169,4 @@ export function firstH1(text){
     if(h) return h[1];
   }
   return "";
-}
-// Whether the markdown names this picture, either as typed or
-// percent-encoded: Obsidian writes "Pasted image 1.png" as
-// "Pasted%20image%201.png", and the reader already decodes that when it
-// looks the picture up — but the picture had been thrown away at upload.
-export function mdRefersTo(text, name){
-  if(text.includes(name)) return true;
-  try{ return text.includes(encodeURI(name)) || text.includes(encodeURIComponent(name)); }
-  catch(e){ return false; }
 }

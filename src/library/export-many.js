@@ -1,4 +1,4 @@
-import { loadScriptOnce } from "../import/convert.js";
+import { loadScript } from "../core/load.js";
 import { toast } from "../ui/toast.js";
 import { downloadBlob, exportFileAsMarkdown, markdownOf, safeName, stamp } from "./backup.js";
 
@@ -7,7 +7,7 @@ import { downloadBlob, exportFileAsMarkdown, markdownOf, safeName, stamp } from 
 export async function exportBooks(books){
   if(books.length === 1) return exportFileAsMarkdown(books[0]);
   try{
-    await loadScriptOnce("./vendor/jszip/jszip.min.js");
+    await loadScript("./vendor/jszip/jszip.min.js");
     const zip = new JSZip(), used = new Set();
     let missing = 0;
     for(const f of books){

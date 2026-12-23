@@ -6,7 +6,7 @@ import { openEditor } from "../../editor/editor.js";
 import { moveBooks } from "../../library/actions.js";
 import { exportFileAsMarkdown } from "../../library/backup.js";
 import { coverFormat, progressWords } from "../../library/covers.js";
-import { folderPathLabel } from "../../library/folders.js";
+import { byName, folderPathLabel } from "../../library/folders.js";
 import { startPicking } from "../../ui/shelf-nav.js";
 import { openDialog } from "../../ui/ui-state.js";
 
@@ -19,7 +19,7 @@ export function folderChoices(onPick, current){
   const at = (id)=> current === undefined ? undefined : (current || null) === id;
   return [
     ...folders.map(fo=> ({ label: folderPathLabel(fo.id), checked: at(fo.id), onSelect: ()=> onPick(fo.id) }))
-      .sort((a, b)=> a.label.localeCompare(b.label, "ko")),
+      .sort((a, b)=> byName(a.label, b.label)),
     { label: "미분류", checked: at(null), onSelect: ()=> onPick(null) },
   ];
 }

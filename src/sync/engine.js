@@ -3,8 +3,8 @@ import { $ } from "../core/dom.js";
 import {
   folders, setFolders, files, setFiles, setSortMode, sortMode, setDensity, density, setCustomBg,
   customBg, setCustomText, customText, setReadLine, readLine, readLineByScreen,
-  setReadLineByScreen, setReadFamily, readFamily, FAM_V, famMarked, famOf, prefsMarked,
-  setPrefsMarked
+  setReadLineByScreen, setReadFamily, famMarked, famOf, prefsMarked, setPrefsMarked, prefsRecord,
+  storeFiles
 } from "../core/state.js";
 import { S } from "../core/storage.js";
 import { settledTitle } from "../core/text.js";
@@ -15,23 +15,20 @@ import { chapterShown } from "../reader/flow.js";
 import { hlTsMap } from "../reader/highlights.js";
 import { refreshMarks } from "../reader/marks.js";
 import {
-  readerScreen, activeFile, setActiveFile, fontMap, mergeFontMaps, mergeKeyed, lineMap, openBook
+  readerScreen, activeFile, setActiveFile, followPlace, fontMap, mergeFontMaps, mergeKeyed, lineMap
 } from "../reader/reader.js";
 import { applyReadStyle } from "../reader/type.js";
 import {
   stableStr, librarySig, publishedSig, publishTimes, publishAllowed, mergeBookmarks, setBookmarks,
   fileContentTs, inkTsMap, tombTs, tombstoned, fileTombstoned
 } from "./merge.js";
-import {
-  pushContentToCloud, pullContentFromCloud, pushHlToCloud, pullHlFromCloud, pushInkToCloud,
-  pullInkFromCloud, deleteCloudPayloads
-} from "./payloads.js";
+import { pushContentToCloud, pullContentFromCloud, pushMarks, pullMarks, deleteCloudPayloads } from "./payloads.js";
 import { scheduleSync, scheduleRetry } from "./schedule.js";
 import {
   fb, prefsUpdatedTs, setPrefsUpdatedTs, syncInFlight, setSyncInFlight, setSyncQueued, syncQueued,
   syncRetryTimer, setSyncRetryDelay, setLastSyncTs, setLastPublishedAt, lastPublishedAt,
   setSeenCloudAt, seenCloudAt, remoteAtsDuringSync, libraryRev, pendingTombs, persistTombs,
-  unbackedClaims, UNBACKED_RECHECK_MS, revivedSent
+  unbackedClaims, UNBACKED_RECHECK_MS, revivedSent, inStep, outOfStep, setReadFrom, textsComing
 } from "./state.js";
 import { friendlySyncError, setSyncStatus } from "./status.js";
 import { renderAll } from "../ui/store.js";
@@ -47,12 +44,14 @@ export async function syncNow(){
   clearTimeout(syncRetryTimer);
   setSyncStatus("syncing");
   const uid = fb.currentUser.uid;
-  const contentChanged = new Set();      // books whose text this pass brought in
+  const startedAt = Date.now();
   let openMarksChanged = false;
   let failures = 0;
   let firstFailure = null;
   const revAtStart = libraryRev;
   let readAt = 0;
+  // the listener told of a library, meanwhile, that this pass hasn't read
+  const unseenRemote = ()=> [...remoteAtsDuringSync].some(at=> at !== readAt && at !== seenCloudAt && at !== lastPublishedAt);
   let publishHeldBack = false;
   const fail = (e, what, ...where)=>{ failures++; firstFailure = firstFailure || e; console.warn(what, ...where, e); };
   try{
@@ -87,21 +86,25 @@ export async function syncNow(){
       if(!l) folderMap.set(c.id, Object.assign({}, c));
       else if((c.updatedTs||0) > (l.updatedTs||0)) Object.assign(l, c); // in place: keeps references live
     });
-    const mergedFolders = Array.from(folderMap.values())
-      .filter(fo=> !tombstoned(folderTombs[fo.id], fo.updatedTs||0));
+    const mergedFolders = Array.from(folderMap.values()).filter(fo=>{
+      const tomb = folderTombs[fo.id], gone = tombstoned(tomb, fo.updatedTs||0);
+      // restored from a backup here since, as for a book below
+      if(gone && pendingTombs.revive[fo.id]){ fo.updatedTs = tombTs(tomb) + 1; return true; }
+      return !gone;
+    });
 
     // ---- files ----
     const localById = new Map(files.map(f=>[f.id, f]));
     const cloudById = new Map(cloudFiles.map(f=>[f.id, f]));
     const allIds = new Set([...localById.keys(), ...cloudById.keys()]);
 
-    const pullContent = [], pushContent = [], pullInk = [], pushInk = [], pullHl = [], pushHl = [];
+    const pullContent = [], pushContent = [], markPulls = [], markPushes = [];
     const cloudContentTs = {};  // id -> newest body timestamp the cloud holds
-    const cloudInkTs = {};      // id -> { chapterIdx: newest ink timestamp the cloud holds }
-    const cloudHlTs = {};       // the same, for text highlights
+    // id -> { chapterIdx: newest timestamp the cloud holds }, for handwriting and for text highlights
+    const cloudMarks = { ink: {}, hl: {} };
     const mergedFiles = [];
     const purged = [];
-    const contradicted = [];    // [id, claim] published as "no body" this pass
+    const contradicted = [];    // [id, { claim, said }] published as "no body" this pass
     const ghosts = [];          // cloud entries hidden here but published back unchanged
 
     for(const id of allIds){
@@ -207,27 +210,18 @@ export async function syncNow(){
       else if(lContent > cBody) pushContent.push({ rec, ts: lContent });
       cloudContentTs[id] = cBody;
 
-      const localInk = {}, cloudInk = {};
-      for(const k of new Set([...Object.keys(lInk), ...Object.keys(cInk)])){
-        const lt = lInk[k]||0, ct = cloudSays(lt, cInk[k]||0);
-        localInk[k] = lt;
-        cloudInk[k] = ct;
-        if(ct > lt) pullInk.push({ rec, idx:+k, ts:ct, lts:lt });
-        else if(lt > ct) pushInk.push({ rec, idx:+k, ts:lt });
+      for(const [kind, mine, theirs] of [["ink", lInk, cInk], ["hl", lHl, cHl]]){
+        const local = {}, cloud = {};
+        for(const k of new Set([...Object.keys(mine), ...Object.keys(theirs)])){
+          const lt = mine[k]||0, ct = cloudSays(lt, theirs[k]||0);
+          local[k] = lt;
+          cloud[k] = ct;
+          if(ct > lt) markPulls.push({ kind, rec, idx:+k, ts:ct, lts:lt });
+          else if(lt > ct) markPushes.push({ kind, rec, idx:+k, ts:lt });
+        }
+        rec[kind + "Ts"] = local;
+        cloudMarks[kind][id] = cloud;
       }
-      rec.inkTs = localInk;
-      cloudInkTs[id] = cloudInk;
-
-      const localHl = {}, cloudHl = {};
-      for(const k of new Set([...Object.keys(lHl), ...Object.keys(cHl)])){
-        const lt = lHl[k]||0, ct = cloudSays(lt, cHl[k]||0);
-        localHl[k] = lt;
-        cloudHl[k] = ct;
-        if(ct > lt) pullHl.push({ rec, idx:+k, ts:ct, lts:lt });
-        else if(lt > ct) pushHl.push({ rec, idx:+k, ts:lt });
-      }
-      rec.hlTs = localHl;
-      cloudHlTs[id] = cloudHl;
 
       mergedFiles.push(rec);
     }
@@ -240,61 +234,82 @@ export async function syncNow(){
 
     // the merge can leave cycles and orphans behind — see reconcileFolderTree
     reconcileFolderTree();
+    textsComing.clear();
+    for(const job of pullContent) textsComing.add(job.rec.id);
+    // where another device has read on to: not only when all of this is through
+    if(mergedFiles.includes(activeFile)) followPlace(true);
 
-    for(const p of purged){
-      dropCachedContent(p.id);
-      await S.del("file-content:"+p.id);
-      await S.del("assets:"+p.id);
-      for(const idx of p.ink) await S.del("ink:"+p.id+":"+idx);
-      for(const idx of p.hl) await S.del("hl:"+p.id+":"+idx);
-    }
+    for(const p of purged) dropCachedContent(p.id);
+    await S.del(...purged.flatMap(p=> ["file-content:"+p.id, "assets:"+p.id, ...p.ink.map(k=> "ink:"+p.id+":"+k), ...p.hl.map(k=> "hl:"+p.id+":"+k)]));
 
     // Every transfer is isolated. One book too large for a document, or a
     // blip on a single request, must not take the rest of the sync down
     // with it — least of all the library write below, whose failure is
     // what used to make the entire library invisible on other devices.
+    // what a job for a list of marks came back with; true if it has been stored
+    const settleMarks = (job, got)=>{
+      cloudMarks[job.kind][job.rec.id][job.idx] = got.ver;
+      // ours is at least as new as what the cloud really holds: send it
+      if(got.stale && job.lts > got.ver) markPushes.push({ ...job, ts: job.lts });
+      // (marked here meanwhile, it is the newer, and the next pass sends it)
+      return !got.stale && !got.superseded;
+    };
+    const marksMissing = (job, e)=>{ cloudMarks[job.kind][job.rec.id][job.idx] = 0; fail(e, job.kind+" pull failed", job.rec.id, job.idx); };
+    // A book the library claims isn't there, or not all of it. Publishing what
+    // the cloud really holds — nothing — is what makes the device holding it
+    // upload it again.
+    // The same claim may be back straight away: from a client on the old code
+    // each time, or once, when another device's list was written over the
+    // correction. So it is said again, waiting twice as long every time, and
+    // never on every pass, which had two devices rewriting the library at each
+    // other. (The fetch still runs every pass: a real re-upload is seen at
+    // once.) It is remembered only once the library write carrying it lands: a
+    // correction that failed to send had been counted as made, and nothing
+    // tried again for five minutes.
+    const notThere = (job)=>{
+      const id = job.rec.id, seen = unbackedClaims.get(id), said = seen && seen.claim === job.ts ? seen.said : 0;
+      if(said && Date.now() - seen.at < Math.min(UNBACKED_RECHECK_MS, 5000 * 2 ** said)) return;
+      contradicted.push([id, { claim: job.ts, said: said + 1 }]);
+      cloudContentTs[id] = 0;
+    };
     for(const job of pullContent){
       const id = job.rec.id;
       const localTs = job.rec.contentTs || 0;
+      // they come in with it, or not at all in this pass
+      const marks = markPulls.filter(m=> m.rec === job.rec);
+      const leave = (held)=> marks.forEach(m=>{ m.held = held; });
+      leave(true);
       try{
-        const got = await pullContentFromCloud(uid, job.rec, localTs);
-        unbackedClaims.delete(id);
-        if(got.superseded){ cloudContentTs[id] = got.ver != null ? got.ver : job.ts; continue; }
+        const got = await pullContentFromCloud(uid, job.rec, job.ts, localTs, marks);
+        textsComing.delete(id);
+        if(!got.owed) unbackedClaims.delete(id);
+        cloudContentTs[id] = got.ver;
+        // changed here while it came down: the next pass has another look
+        if(got.superseded) continue;
         if(got.stale){
           // the cloud really holds something no newer than ours: say what
           // it holds, and send ours in this same pass
-          cloudContentTs[id] = got.ver;
           if(localTs > got.ver) pushContent.push({ rec: job.rec, ts: localTs });
+          leave(false);
           continue;
         }
-        const ts = got.ver != null ? got.ver : job.ts;
-        cloudContentTs[id] = ts;
-        // a save landing during the write above is the newer of the two
-        if(fileContentTs(job.rec) !== localTs) continue;
-        job.rec.contentTs = ts;
         // chapterCount is left as the record has it. Recounting here, with
         // no clock moving, made two devices that counted differently (a
         // book uploaded by an older splitter) rewrite the library at each
         // other for good.
-        contentChanged.add(id);
+        // to the page at once: there may be other books to wait for
+        if(got.news && activeFile && activeFile.id === id) refreshMarks();
+        for(const m of marks) if(m.got) settleMarks(m, m.got); else marksMissing(m, new Error("클라우드에 없음"));
+        if(got.owed){
+          if(got.owed.cloudMissing) notThere(job);
+          fail(got.owed, "pictures not there", id);
+        }
       }catch(e){
         if(e && e.cloudMissing){
+          leave(false);
           // if the device holding a body is this one, send it now
           if(localTs > 0){ cloudContentTs[id] = 0; pushContent.push({ rec: job.rec, ts: localTs }); continue; }
-          // Otherwise publish what the cloud really holds — nothing —
-          // which is what makes the device holding it upload it again.
-          // Once per claim, though: a client still on the old code puts
-          // the claim straight back, and correcting it on every pass had
-          // the two rewriting the library at each other. The fetch above
-          // still runs every pass, so a real re-upload is picked up at once.
-          const seen = unbackedClaims.get(id);
-          if(!(seen && seen.claim === job.ts && Date.now() - seen.at < UNBACKED_RECHECK_MS)){
-            // remembered only once the library write carrying it lands: a
-            // correction that failed to send had been counted as made, and
-            // nothing tried again for five minutes
-            contradicted.push([id, job.ts]);
-            cloudContentTs[id] = 0;
-          }
+          notThere(job);
         }
         fail(e, "content pull failed", id);
       }
@@ -309,55 +324,21 @@ export async function syncNow(){
         fail(e, "content push failed", job.rec.id);
       }
     }
-    // a pull for a chapter on the page has to reach the reader too
-    const onScreen = (job)=> activeFile && job.rec.id === activeFile.id && chapterShown(job.idx);
-    // what a mark pull found, applied to one kind's clocks; true if stored
-    const settleMarkPull = (job, got, cloudTs, pushList, kind)=>{
-      const ver = got.ver != null ? got.ver : job.ts;
-      if(cloudTs[job.rec.id]) cloudTs[job.rec.id][job.idx] = ver;
-      if(got.stale){
-        // ours is at least as new as what the cloud really holds: send it
-        if(job.lts > got.ver) pushList.push({ rec: job.rec, idx: job.idx, ts: job.lts });
-        return false;
-      }
-      // marked here meanwhile: those are newer, and the next pass sends them
-      if(got.superseded || (job.rec[kind + "Ts"][job.idx] || 0) !== job.lts) return false;
-      job.rec[kind + "Ts"][job.idx] = ver;
-      const field = kind + "Chapters";
-      const set = new Set(job.rec[field] || []);
-      if(got.n > 0) set.add(job.idx); else set.delete(job.idx);
-      job.rec[field] = Array.from(set).sort((a,b)=>a-b);
-      return true;
-    };
-    for(const job of pullInk){
+    for(const job of markPulls){
+      if(job.held) continue;
       try{
-        const got = await pullInkFromCloud(uid, job.rec, job.idx, job.lts);
-        if(settleMarkPull(job, got, cloudInkTs, pushInk, "ink") && onScreen(job)) openMarksChanged = true;
+        // one for a chapter on the page has to reach the reader too
+        if(settleMarks(job, await pullMarks(job, uid)) && activeFile && job.rec.id === activeFile.id && chapterShown(job.idx)) openMarksChanged = true;
       }catch(e){
-        if(e && e.cloudMissing && cloudInkTs[job.rec.id]) cloudInkTs[job.rec.id][job.idx] = 0;
-        fail(e, "ink pull failed", job.rec.id, job.idx);
+        if(e && e.cloudMissing) marksMissing(job, e);
+        else fail(e, job.kind+" pull failed", job.rec.id, job.idx);
       }
     }
-    for(const job of pushInk){
+    for(const job of markPushes){
       try{
-        await pushInkToCloud(uid, job.rec, job.idx, job.ts);
-        if(cloudInkTs[job.rec.id]) cloudInkTs[job.rec.id][job.idx] = job.ts;
-      }catch(e){ if(files.includes(job.rec)) fail(e, "ink push failed", job.rec.id, job.idx); }
-    }
-    for(const job of pullHl){
-      try{
-        const got = await pullHlFromCloud(uid, job.rec, job.idx, job.lts);
-        if(settleMarkPull(job, got, cloudHlTs, pushHl, "hl") && onScreen(job)) openMarksChanged = true;
-      }catch(e){
-        if(e && e.cloudMissing && cloudHlTs[job.rec.id]) cloudHlTs[job.rec.id][job.idx] = 0;
-        fail(e, "highlight pull failed", job.rec.id, job.idx);
-      }
-    }
-    for(const job of pushHl){
-      try{
-        await pushHlToCloud(uid, job.rec, job.idx, job.ts);
-        if(cloudHlTs[job.rec.id]) cloudHlTs[job.rec.id][job.idx] = job.ts;
-      }catch(e){ if(files.includes(job.rec)) fail(e, "highlight push failed", job.rec.id, job.idx); }
+        await pushMarks(job, uid);
+        cloudMarks[job.kind][job.rec.id][job.idx] = job.ts;
+      }catch(e){ if(files.includes(job.rec)) fail(e, job.kind+" push failed", job.rec.id, job.idx); }
     }
 
     // ---- this device's deletes, told to the cloud ----
@@ -412,10 +393,7 @@ export async function syncNow(){
     if(libraryRev !== revAtStart) setSyncQueued(true);
 
     const localChanged = libraryRev !== revAtStart || librarySig(folders, files) !== localSigBefore;
-    if(localChanged){
-      await S.setJSON("app:folders", folders);
-      await S.setJSON("app:files", files);
-    }
+    if(localChanged) await storeFiles({ "app:folders": folders }).catch(()=>{});
 
     // The published record advertises what the *cloud* holds, which stays
     // newer than the local copy whenever a pull failed — publishing the
@@ -428,8 +406,8 @@ export async function syncNow(){
     const liveNow = new Set(files.map(f=> f.id));
     const payloadFiles = files.map(f=> Object.assign({}, f, {
       contentTs: cloudContentTs[f.id] || 0,
-      inkTs: cloudInkTs[f.id] || {},
-      hlTs: cloudHlTs[f.id] || {},
+      inkTs: cloudMarks.ink[f.id] || {},
+      hlTs: cloudMarks.hl[f.id] || {},
     })).concat(ghosts.filter((g, k)=> !liveNow.has(g.id) && ghosts.findIndex(x=> x.id === g.id) === k));
     const payloadFolders = folders.concat(keptFolders);
 
@@ -442,7 +420,7 @@ export async function syncNow(){
         setLastPublishedAt(Date.now());
         await setDoc(libRef, { folders: payloadFolders, files: payloadFiles, updatedAt: lastPublishedAt });
         setSeenCloudAt(lastPublishedAt);
-        for(const [id, claim] of contradicted) unbackedClaims.set(id, { claim, at: Date.now() });
+        for(const [id, c] of contradicted) unbackedClaims.set(id, { ...c, at: Date.now() });
       } else {
         console.warn("library publish held back: too many in a minute");
         publishHeldBack = true;
@@ -476,13 +454,12 @@ export async function syncNow(){
       // up, or the next newer save from the other screen drops it
       setPrefsUpdatedTs(linesChanged ? (cloudPrefs.updatedTs||0) + 1 : cloudPrefs.updatedTs);
       setPrefsMarked(true);
-      const prefsDoc = {sortMode, density, customBg, customText, readLine, readLineByScreen, readFamily, famV: FAM_V, updatedTs: prefsUpdatedTs};
-      await S.setJSON("app:prefs", prefsDoc);
-      if(linesChanged) await setDoc(prefsRef, prefsDoc);
+      await S.set("app:prefs", prefsRecord());
+      if(linesChanged) await setDoc(prefsRef, prefsRecord());
       renderAll();   // the shelf's order and view came with them
       applyReadStyle();
     } else if(!cloudPrefs || (cloudPrefs.updatedTs||0) < prefsUpdatedTs){
-      await setDoc(prefsRef, {sortMode, density, customBg, customText, readLine, readLineByScreen, readFamily, famV: FAM_V, updatedTs: prefsUpdatedTs});
+      await setDoc(prefsRef, prefsRecord());
     }
 
     // the reader holds a direct reference to its file; if the merge
@@ -501,6 +478,7 @@ export async function syncNow(){
 
     if(localChanged) renderAll();
     setLastSyncTs(Date.now());
+    if(unseenRemote()) outOfStep(); else setReadFrom(startedAt);
     // Only a clean pass resets the backoff. Resetting it before every
     // retry kept a failure that won't clear by itself retrying every five
     // seconds for as long as the app stayed open.
@@ -512,31 +490,26 @@ export async function syncNow(){
     // Marks for a chapter on the page arrived: the reader has to show them.
     // (It would not save its older list over them: see reader/marks.js.)
     if(openMarksChanged) refreshMarks();
+    followPlace();
     // bookmarks made on the other device, or taken out there
     if(localChanged && activeFile && readerScreenVisible()) refreshBookmarkUI();
-
-    // don't yank the page out from under someone mid-paragraph: offer the
-    // refresh instead of forcing it
-    if(activeFile && contentChanged.has(activeFile.id) && !readerScreen.classList.contains("hidden")){
-      const id = activeFile.id;
-      toast("이 책이 다른 기기에서 수정됐어요", "새로고침", ()=> openBook(id));
-    }
   }catch(e){
     console.warn("sync failed", e);
+    outOfStep();
     setSyncStatus("error", friendlySyncError(e));
     scheduleRetry();
   }finally{
     setSyncInFlight(false);
     // Another pass only for something this one didn't cover: a local
-    // change made while it ran, or a library version it never read. The
-    // focus and visibility events of a single resume used to buy two full
-    // passes back to back.
-    const unseenRemote = [...remoteAtsDuringSync].some(at=> at !== readAt && at !== seenCloudAt && at !== lastPublishedAt);
+    // change made while it ran, a library version it never read, or that the
+    // app was away since it began. The focus and visibility events of a single
+    // resume used to buy two full passes back to back.
+    const unseen = unseenRemote();
     remoteAtsDuringSync.clear();
     if(syncQueued){
       setSyncQueued(false);
-      if(libraryRev !== revAtStart || unseenRemote) scheduleSync(600);
-    } else if(unseenRemote) scheduleSync(600);
+      if(libraryRev !== revAtStart || unseen || !inStep()) scheduleSync(600);
+    } else if(unseen) scheduleSync(600);
     if(publishHeldBack) scheduleSync(30000);   // the write it skipped, once things calm down
   }
 }

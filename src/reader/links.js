@@ -9,6 +9,7 @@ import { readerBlocks } from "./highlights.js";
 import { closeImageZoom } from "./image-zoom.js";
 import { goToPlace, offerWayBack } from "./jump.js";
 import { goTo } from "./place.js";
+import { saveSoon } from "./progress.js";
 import { activeChapters, activeFile, readInner } from "./reader.js";
 
 // Every program makes its own link names out of a heading — spaces to dashes,
@@ -38,26 +39,27 @@ function placeOf(name){
   return null;
 }
 function follow(name){
-  const here = named(readInner, name);
+  const here = named(readInner, name), said = "링크를 따라 옮겼어요";
   if(here){
     let block = here;
     while(block.parentNode && block.parentNode !== readInner) block = block.parentNode;
-    const r = block.getBoundingClientRect();
-    offerWayBack(()=> goTo(block, r.height ? (here.getBoundingClientRect().top - r.top) / r.height : 0), true);
+    const r = block.getBoundingClientRect(), o = r.height ? (here.getBoundingClientRect().top - r.top) / r.height : 0;
+    offerWayBack(()=>{ goTo(block, o); saveSoon(); }, said);
     return;
   }
   const to = placeOf(name);
-  if(to) offerWayBack(()=> goToPlace(to), true);
+  if(to) offerWayBack(()=> goToPlace(to), said);
   else toast("이 책에 없는 곳을 가리키는 링크예요");
 }
 
 // Ran as the page loaded; boot.js calls it once the elements are there.
 export function initLinks(){
   document.addEventListener("click", (e)=>{
-    const a = e.target.closest && e.target.closest(".read-inner a[href]");
-    if(!a) return;
-    const to = a.getAttribute("href");
-    if(/^(https?:)?\/\//i.test(to)){ a.target = "_blank"; a.rel = "noopener noreferrer"; return; }
+    // also one in a drawing, or a part of a picture
+    const a = e.target.closest && e.target.closest(".read-inner :is(a, area)");
+    const to = a && (a.getAttribute("href") || a.getAttribute("xlink:href"));
+    if(!to) return;
+    if(/^(https?:)?\/\//i.test(to)){ a.setAttribute("target", "_blank"); a.setAttribute("rel", "noopener noreferrer"); return; }
     if(/^[a-z][a-z0-9+.-]*:/i.test(to)) return;        // mail, a telephone
     e.preventDefault();
     if(to[0] !== "#"){ toast("다른 파일로 가는 링크라 여기서는 열 수 없어요"); return; }

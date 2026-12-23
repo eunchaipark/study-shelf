@@ -1,9 +1,4 @@
-import { later } from "../core/clock.js";
-import {
-  folders, files, libView, setLibView, folderPath, setFolderPath, expandedFolders, persistFolders,
-  persistFiles
-} from "../core/state.js";
-import { renderAll } from "../ui/store.js";
+import { folders, files, libView, setLibView, folderPath, setFolderPath, expandedFolders } from "../core/state.js";
 
 /* ---------------- folder tree helpers ---------------- */
 export function currentParentId(){ return folderPath.length ? folderPath[folderPath.length-1] : null; }
@@ -12,7 +7,11 @@ export function currentParentId(){ return folderPath.length ? folderPath[folderP
 // off screen.
 export function newBookFolderId(){ return libView === "browse" ? currentParentId() : null; }
 export function folderById(id){ return folders.find(f=>f.id===id); }
-export function childFolders(parentId){ return folders.filter(f=>(f.parentId||null)===(parentId||null)); }
+// "2주차" before "10주차"
+export const byName = new Intl.Collator("ko", { numeric: true }).compare;
+export function childFolders(parentId){
+  return folders.filter(f=>(f.parentId||null)===(parentId||null)).sort((a, b)=> byName(a.name || "", b.name || ""));
+}
 /* The tree is walked recursively in several places (the sidebar render,
    descendantFolderIds, folderPathLabel), all of which assume it really is
    a tree. Merging two libraries can break that assumption in two ways, and
@@ -75,9 +74,9 @@ export function descendantFolderIds(id){
    then scan every file — so drawing the sidebar cost roughly folders x
    files, repeated per row. One pass now counts direct children and rolls
    the totals up from the leaves, and the render reuses it. */
-export let folderCountCache = null;
+let folderCountCache = null;
 export function invalidateFolderCounts(){ folderCountCache = null; }
-export function folderCounts(){
+function folderCounts(){
   if(folderCountCache) return folderCountCache;
   const direct = new Map(), kids = new Map();
   for(const fo of folders){
@@ -114,32 +113,4 @@ export function folderAncestorPath(id){
   let cur = folderById(id);
   while(cur){ path.unshift(cur.id); cur = cur.parentId ? folderById(cur.parentId) : null; }
   return path;
-}
-export function moveFileToFolder(f, folderId){
-  f.folderId = folderId || null;
-  f.updatedTs = later(f.updatedTs);
-  persistFiles();
-}
-export function moveFolderToParent(folderId, newParentId){
-  const fo = folderById(folderId);
-  if(!fo || folderId === newParentId) return;
-  if(newParentId && descendantFolderIds(folderId).includes(newParentId)) return; // no cycles
-  fo.parentId = newParentId || null;
-  fo.updatedTs = later(fo.updatedTs);
-  persistFolders();
-}
-// shared drop handler for both the tree and the 미분류 chip — reads
-// whichever payload type dragstart attached (see file-card / tree-item
-// dragstart handlers) and routes to the matching move function
-export function handleTreeDrop(e, targetFolderId){
-  const fileId = e.dataTransfer.getData("application/x-ss-file");
-  const folderId = e.dataTransfer.getData("application/x-ss-folder");
-  if(fileId){
-    const f = files.find(x=>x.id===fileId);
-    if(f) moveFileToFolder(f, targetFolderId);
-  } else if(folderId){
-    moveFolderToParent(folderId, targetFolderId);
-  }
-  if(targetFolderId) expandedFolders.add(targetFolderId); // reveal what just landed there
-  renderAll();
 }

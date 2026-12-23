@@ -1,13 +1,13 @@
 /* A page is read without touching the screen, which then goes dark in the
    middle of it. While a book is open the screen is kept on, until nobody
    has scrolled or turned a page for ten minutes. */
+import { local } from "../core/local.js";
 import { notify } from "../ui/store.js";
 import { readerScreenVisible } from "./screens.js";
 
 const KEY = "reader.awake", IDLE_MS = 10 * 60 * 1000;
 export const canStayAwake = "wakeLock" in navigator;
-export let keepAwake = true;
-try{ keepAwake = localStorage.getItem(KEY) !== "off"; }catch(e){}
+export let keepAwake = local.get(KEY) !== "off";
 
 let lock = null, asking = false, idle = null;
 // Called at every sign that someone is reading.
@@ -33,7 +33,7 @@ export function letSleep(){
 }
 export function setKeepAwake(on){
   keepAwake = on;
-  try{ localStorage.setItem(KEY, on ? "on" : "off"); }catch(e){}
+  local.set(KEY, on ? "on" : "off");
   if(!on) letSleep(); else if(readerScreenVisible()) stayAwake();
   notify();
 }

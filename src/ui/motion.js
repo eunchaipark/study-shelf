@@ -1,3 +1,4 @@
+import { local } from "../core/local.js";
 import { notify } from "./store.js";
 
 /* ---- 움직임 ----
@@ -7,13 +8,12 @@ import { notify } from "./store.js";
    thing to the next on a computer nobody had meant that for. What moves here
    is small and short, and answers a press. */
 const KEY = "app.motion", PACE = { off: 0, normal: 1, slow: 1.6 };      // slow: as --pace in styles/tokens.css
-let chosen = null;
-try{ chosen = localStorage.getItem(KEY); }catch(e){}
+let chosen = local.get(KEY);
 export let motion = chosen in PACE ? chosen : "normal";
 document.documentElement.dataset.motion = motion;
 export function setMotion(v){
   motion = chosen = v;
-  try{ localStorage.setItem(KEY, v); }catch(e){}
+  local.set(KEY, v);
   document.documentElement.dataset.motion = v;
   notify();
 }

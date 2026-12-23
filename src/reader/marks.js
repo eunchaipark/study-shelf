@@ -9,16 +9,42 @@
 import { readerScreenVisible } from "../app/screens.js";
 import { later } from "../core/clock.js";
 import { persistFiles } from "../core/state.js";
-import { S } from "../core/storage.js";
+import { inHand, S } from "../core/storage.js";
 import { refreshInk } from "../ink/ink.js";
 import { inkTsMap } from "../sync/merge.js";
 import { hlTsMap, refreshHighlights } from "./highlights.js";
-import { activeFile } from "./reader.js";
+import { activeFile, renewText, textBehind } from "./reader.js";
 import { toast } from "../ui/toast.js";
 
-const clocks = (kind, f)=> kind === "hl" ? hlTsMap(f) : inkTsMap(f);
-export const markClock = (kind, f, idx)=> clocks(kind, f)[idx] || 0;
-const keyOf = (kind, f, idx)=> kind + ":" + f.id + ":" + idx;
+export const markClocks = (kind, f)=> kind === "hl" ? hlTsMap(f) : inkTsMap(f);
+export const markClock = (kind, f, idx)=> markClocks(kind, f)[idx] || 0;
+export const markKey = (kind, f, idx)=> kind + ":" + f.id + ":" + idx;
+// What a book's record says of a chapter's list: the version it is of, and
+// whether there is anything in it.
+function noteMarks(kind, f, idx, at, any){
+  const field = kind + "Chapters", held = new Set(f[field] || []);
+  if(any) held.add(idx); else held.delete(idx);
+  f[field] = [...held].sort((a, b)=> a - b);
+  f[kind + "Ts"] = { ...markClocks(kind, f), [idx]: at };
+}
+/* New lists for chapters of a book ([{ kind, idx, list, at }]), the same
+   moment with the clocks they are under: whoever asks for one from here on is
+   given it, stored or not yet. Storing them is the caller's next step, in one
+   write with whatever belongs to them; what this answers takes them back,
+   where nothing newer has come since. */
+export function holdMarks(f, marks){
+  const undo = marks.map(({ kind, idx, list, at })=>{
+    const key = markKey(kind, f, idx), had = (f[kind + "Chapters"] || []).includes(idx), was = markClock(kind, f, idx), held = inHand.get(key);
+    noteMarks(kind, f, idx, at, list.length > 0);
+    inHand.set(key, list);
+    return ()=>{
+      if(markClock(kind, f, idx) !== at) return;
+      noteMarks(kind, f, idx, was, had);
+      if(held) inHand.set(key, held); else inHand.delete(key);
+    };
+  });
+  return ()=> undo.forEach(back=> back());
+}
 
 // The list and its clock, belonging together: read again if the clock moved
 // meanwhile. A change saved in the same moment this answers loses nothing.
@@ -27,7 +53,7 @@ const keyOf = (kind, f, idx)=> kind + ":" + f.id + ":" + idx;
 export async function readMarks(kind, f, idx){
   for(;;){
     const at = markClock(kind, f, idx);
-    const list = await S.read(keyOf(kind, f, idx), []);
+    const list = await S.read(markKey(kind, f, idx), []);
     if(markClock(kind, f, idx) === at) return { list: Array.isArray(list) ? list : [], at };
   }
 }
@@ -44,20 +70,17 @@ export const MARKS_SYNC_DELAY = 10000;
 // a download of this chapter that checks in between knows it has been
 // overtaken.
 export function writeMarks(kind, f, idx, list){
-  const held = new Set(f[kind + "Chapters"] || []);
-  if(list.length) held.add(idx); else held.delete(idx);
-  f[kind + "Chapters"] = [...held].sort((a, b)=> a - b);
-  const map = Object.assign({}, clocks(kind, f)), at = later(map[idx]);
-  map[idx] = at;
-  f[kind + "Ts"] = map;
-  const done = S.setJSON(keyOf(kind, f, idx), list).then(()=> persistFiles(MARKS_SYNC_DELAY));
-  return { at, done };
+  const at = later(markClock(kind, f, idx));
+  holdMarks(f, [{ kind, idx, list, at }]);
+  return { at, done: persistFiles(MARKS_SYNC_DELAY, true) };
 }
 
 // Marks may have come in from another device: whatever is on the page and
-// behind its record is read again.
+// behind its record is read again. If the text itself is another by now, all
+// of the page is.
 export async function refreshMarks(){
   if(!activeFile || !readerScreenVisible()) return;     // opening the book reads them fresh
+  if(textBehind()) return renewText();
   await refreshHighlights();
   await refreshInk();
 }

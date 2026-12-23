@@ -1,4 +1,4 @@
-import { ALargeSmall, ArrowLeft, Bookmark, Download, Ellipsis, Highlighter, PanelLeft, PencilLine, SquarePen } from "lucide-react";
+import { ALargeSmall, ArrowLeft, Bookmark, Download, Ellipsis, PanelLeft, PencilLine, Search, SquarePen } from "lucide-react";
 import { openEditor } from "../../editor/editor.js";
 import { useApp } from "../../hooks/useApp.js";
 import { useMediaQuery, usePhone } from "../../hooks/useMediaQuery.js";
@@ -7,10 +7,10 @@ import { setPenMode } from "../../ink/tools.js";
 import { exportFileAsMarkdown } from "../../library/backup.js";
 import { bookmarkHere, toggleBookmark } from "../../reader/bookmarks.js";
 import { drawerOpen, toggleDrawer } from "../../reader/contents-panel.js";
+import { openFind } from "../../reader/find.js";
 import { leaveReader } from "../../reader/navigation.js";
 import { activeFile } from "../../reader/reader.js";
 import { closeAllOverlays } from "../../ui/overlays.js";
-import { openDialog } from "../../ui/ui-state.js";
 import { Button, IconButton } from "../ui/Button.jsx";
 import { Menu } from "../ui/Menu.jsx";
 import { OpenBooks } from "./OpenBooks.jsx";
@@ -23,14 +23,14 @@ export function ReaderBar(){
   const phone = usePhone(), tight = useMediaQuery("(max-width:379px)");
   const more = ()=> [
     ...(tight ? [{ label: "펜으로 쓰기", icon: PencilLine, onSelect: ()=> setPenMode(true) }] : []),
+    { label: "이 책에서 찾기", icon: Search, hint: "Ctrl+F", onSelect: openFind },
     { label: "본문 편집", icon: SquarePen, onSelect: ()=> activeFile && openEditor(activeFile) },
-    { label: "이 책의 하이라이트", icon: Highlighter, onSelect: ()=> activeFile && openDialog("bookHighlights", { id: activeFile.id }) },
     { label: "마크다운으로 저장", icon: Download, onSelect: ()=> activeFile && exportFileAsMarkdown(activeFile) },
   ];
   return (
     <header className="topbar">
       <Button kind="plain" icon={ArrowLeft} className="back-btn" id="backBtn" aria-label="서재로" onClick={()=>{ closeAllOverlays(); leaveReader(); }}><span className="btn-label">서재</span></Button>
-      {!phone && <IconButton icon={PanelLeft} label="목차와 책갈피" id="tocBtn" active={drawerOpen()} aria-expanded={drawerOpen()} onClick={toggleDrawer} />}
+      {!phone && <IconButton icon={PanelLeft} label="목차와 찾기" id="tocBtn" active={drawerOpen()} aria-expanded={drawerOpen()} onClick={toggleDrawer} />}
       <OpenBooks />
       {/* written to directly while the page scrolls */}
       <div className="progress-pct" id="progressPct" />

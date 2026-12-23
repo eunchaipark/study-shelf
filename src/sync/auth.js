@@ -1,13 +1,15 @@
+import { loadScript } from "../core/load.js";
+import { local } from "../core/local.js";
 import { folders, files } from "../core/state.js";
 import { lastChunkCount } from "./chunks.js";
 import { syncNow } from "./engine.js";
 import { cloudAssetsSig } from "./payloads.js";
 import { watchCloud, stopWatchingCloud } from "./schedule.js";
 import {
-  firebaseConfig, FB_SDK, fb, setFb, setLastSyncTs, unbackedClaims, setLastAuthError, authDebug
+  firebaseConfig, FB_SDK, fb, setFb, inStep, outOfStep, setLastSyncTs, unbackedClaims, setLastAuthError, authDebug
 } from "./state.js";
 import { setSyncStatus } from "./status.js";
-import { renderAccount, renderFileList } from "../ui/store.js";
+import { notify } from "../ui/store.js";
 import { toast } from "../ui/toast.js";
 
 // Firebase's own auth state takes a moment to load/restore on every fresh
@@ -18,11 +20,9 @@ import { toast } from "../ui/toast.js";
 // signed-in-looking UI can render immediately, before Firebase has even
 // loaded, and be reconciled (or reverted) once the real state is known.
 export let cachedAuthUser = null;
-export function cacheAuthUser(u){
-  try{
-    if(u) localStorage.setItem("lastAuthUser", JSON.stringify({ displayName: u.displayName, email: u.email, photoURL: u.photoURL }));
-    else localStorage.removeItem("lastAuthUser");
-  }catch(e){}
+function cacheAuthUser(u){
+  if(u) local.set("lastAuthUser", JSON.stringify({ displayName: u.displayName, email: u.email, photoURL: u.photoURL }));
+  else local.del("lastAuthUser");
 }
 // True only once the *real* onAuthStateChanged has fired. `fb` itself
 // turns non-null earlier than that (as soon as the SDK loads, with
@@ -30,20 +30,21 @@ export function cacheAuthUser(u){
 // decide "resolved vs. still pending" was flashing the sign-in button
 // during that gap, exactly the bug this whole cache was meant to avoid.
 export let authResolved = false;
-export let firebaseLoadingPromise = null;
+// Signed in, as far as is known yet, and what the other devices have done isn't.
+export const syncAwaited = ()=> !inStep() && (authResolved ? !!(fb && fb.currentUser) : !!cachedAuthUser);
+let firebaseLoadingPromise = null;
 // The shelf on this device belongs to the account it last synced with.
 // Signing in as someone else merged the two libraries and uploaded each
 // into the other, with no way to separate them again — so that now takes
 // a yes first.
-export function claimLibraryFor(user){
-  let owner = null;
-  try{ owner = localStorage.getItem("libraryOwner"); }catch(e){}
+function claimLibraryFor(user){
+  const owner = local.get("libraryOwner");
   if(owner && owner !== user.uid && (files.length || folders.length)){
     const ok = confirm("이 기기의 서재는 다른 Google 계정과 동기화되던 서재예요.\n" +
       (user.email || "이 계정") + "의 서재와 합칠까요?\n\n취소하면 로그아웃돼요.");
     if(!ok) return false;
   }
-  try{ localStorage.setItem("libraryOwner", user.uid); }catch(e){}
+  local.set("libraryOwner", user.uid);
   if(owner !== user.uid){ unbackedClaims.clear(); lastChunkCount.clear(); cloudAssetsSig.clear(); }
   return true;
 }
@@ -69,8 +70,7 @@ export async function ensureFirebase(){
         fb.currentUser = user;
         authResolved = true;
         cacheAuthUser(user);
-        renderAccount();
-        if(!files.length) renderFileList();   // the empty shelf's "sign in" line
+        notify();
         if(user){ watchCloud(user.uid); syncNow(); }
         else stopWatchingCloud();
       });
@@ -93,22 +93,8 @@ export async function ensureFirebase(){
 // its own popup and hands the access token back via a JS callback — the
 // page itself never navigates away, so there's nothing that needs to
 // survive a round trip. Same code path works for desktop and mobile.
-export const GOOGLE_CLIENT_ID = "777592814595-ngj3pemkrukeh95csua9ev0hdam5ip09.apps.googleusercontent.com";
-export let gisTokenClient = null;
-export let gisLoadingPromise = null;
-export function loadGisScript(){
-  if(window.google && window.google.accounts && window.google.accounts.oauth2) return Promise.resolve();
-  if(gisLoadingPromise) return gisLoadingPromise;
-  gisLoadingPromise = new Promise((resolve, reject)=>{
-    const s = document.createElement("script");
-    s.src = "https://accounts.google.com/gsi/client";
-    s.async = true;
-    s.onload = ()=> resolve();
-    s.onerror = ()=>{ gisLoadingPromise = null; s.remove(); reject(new Error("GIS 스크립트 로드 실패")); };
-    document.head.appendChild(s);
-  });
-  return gisLoadingPromise;
-}
+const GOOGLE_CLIENT_ID = "777592814595-ngj3pemkrukeh95csua9ev0hdam5ip09.apps.googleusercontent.com";
+let gisTokenClient = null;
 // Loaded proactively at startup (not on click) so that by the time the
 // user actually taps the button, requestAccessToken() below runs
 // synchronously in direct response to that tap — some mobile browsers
@@ -116,7 +102,7 @@ export function loadGisScript(){
 // looks like a direct continuation of the user gesture.
 export async function prepareGis(){
   try{
-    await loadGisScript();
+    await loadScript("https://accounts.google.com/gsi/client");
     if(!gisTokenClient){
       gisTokenClient = google.accounts.oauth2.initTokenClient({
         client_id: GOOGLE_CLIENT_ID,
@@ -129,7 +115,7 @@ export async function prepareGis(){
     authDebug("GIS 준비 실패: "+e);
   }
 }
-export async function onGisToken(resp){
+async function onGisToken(resp){
   if(!resp || resp.error){ authDebug("GIS 토큰 에러: "+(resp && resp.error)); return; }
   authDebug("액세스 토큰 수신, Firebase 로그인 중...");
   const inst = await ensureFirebase();
@@ -142,7 +128,7 @@ export async function onGisToken(resp){
   }catch(e){
     authDebug("signInWithCredential 실패: "+((e&&e.code)||e));
     setLastAuthError((e && e.code) || String(e));
-    renderAccount();
+    notify();
   }
 }
 export async function signInWithGoogle(){
@@ -156,10 +142,11 @@ export async function signOutOfCloud(){
   stopWatchingCloud();
   await fb.authMod.signOut(fb.auth);
   setLastSyncTs(0);
+  outOfStep();
   setSyncStatus("");
 }
 
 // Ran as the page loaded; boot.js calls it once the elements are there.
 export function initAuth(){
-  try{ cachedAuthUser = JSON.parse(localStorage.getItem("lastAuthUser") || "null"); }catch(e){}
+  cachedAuthUser = local.read("lastAuthUser");
 }

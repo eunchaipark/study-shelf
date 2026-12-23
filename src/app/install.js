@@ -1,3 +1,4 @@
+import { firstTime, wasTold } from "../core/hints.js";
 import { editorScreenVisible, readerScreenVisible } from "./screens.js";
 import { toast } from "../ui/toast.js";
 import { openDialog, ui } from "../ui/ui-state.js";
@@ -8,9 +9,9 @@ import { openDialog, ui } from "../ui/ui-state.js";
    open. Chrome, Edge and Samsung Internet hand over an install prompt to
    show from our own button; Safari has none, so there the button explains
    the two taps instead. */
-export let installPrompt = null;
-export let installedHere = false;   // installed from this tab, which itself stays a tab
-export let installHintTimer = null;
+let installPrompt = null;
+let installedHere = false;   // installed from this tab, which itself stays a tab
+let installHintTimer = null;
 export function appInstalled(){
   return installedHere || !!((window.matchMedia && (matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: window-controls-overlay)").matches))
     || navigator.standalone === true);
@@ -32,7 +33,7 @@ export async function installApp(){
   }
   openInstallHelp();
 }
-export function openInstallHelp(){
+function openInstallHelp(){
   const ua = navigator.userAgent || "";
   const ipad = /iPad/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   const ios = ipad || /iPhone|iPod/i.test(ua);
@@ -81,19 +82,16 @@ export function initInstall(){
     // and only counted as said once it is actually on screen: not over the
     // open reader, and not in place of another message (a finished
     // conversion's) that is still showing
-    let told = false;
-    try{ told = !!localStorage.getItem("hint.install"); }catch(err){}
-    if(told || appInstalled() || installHintTimer) return;
+    if(wasTold("install") || appInstalled() || installHintTimer) return;
     let tries = 0;
     const offer = ()=>{
       installHintTimer = null;
-      if(!installPrompt || appInstalled() || installedHere) return;
+      if(!installPrompt || appInstalled()) return;
       if(readerScreenVisible() || editorScreenVisible() || ui.toast){
         if(++tries < 30) installHintTimer = setTimeout(offer, 6000);
         return;
       }
-      try{ localStorage.setItem("hint.install", "1"); }catch(err){}
-      toast("앱으로 설치할 수 있어요", "설치", installApp);
+      if(firstTime("install")) toast("앱으로 설치할 수 있어요", "설치", installApp);
     };
     installHintTimer = setTimeout(offer, 4000);
   });

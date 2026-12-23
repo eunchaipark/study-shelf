@@ -48,7 +48,7 @@ export function viewBand(){
   return { top: top + b.top, bottom: top + readScroll.clientHeight - b.bottom };
 }
 // the first block that reaches below a height on the screen
-export function blockAt(y, blocks){
+function blockAt(y, blocks){
   let lo = 0, hi = blocks.length - 1;
   while(lo < hi){
     const mid = (lo + hi) >> 1;
@@ -104,19 +104,19 @@ function landTo(frac){
   scrollPane(chapterTop() + Math.round(frac * Math.max(0, chapterSpan())));
   landing = { frac, top: readScroll.scrollTop };
 }
+export const picturesComing = ()=> Array.from(readInner.querySelectorAll("img")).filter(im=> !im.complete);
+// Once these pictures are in, or known not to come: two frames on, the last
+// of them has its height and has been allowed for.
+export function whenIn(imgs, fn){
+  let left = imgs.length;
+  const one = ()=>{ if(--left === 0) requestAnimationFrame(()=> requestAnimationFrame(fn)); };
+  for(const im of imgs) for(const how of ["load", "error"]) im.addEventListener(how, one, { once: true });
+}
 // For a record from a version that knew only how far down the chapter it
-// was. Until the pictures are in, how far that is keeps changing.
+// was. Until the pictures (imgs) are in, how far that is keeps changing.
 export function goToFrac(frac, imgs){
   hold = null; landing = null;
   if(!frac){ scrollPane(chapterTop()); noteHold(); return; }
   landTo(frac);
-  const waiting = imgs.filter(im=> !im.complete);
-  if(!waiting.length){ noteHold(); return; }
-  let left = waiting.length;
-  // two frames on, the last picture has its height and has been allowed for
-  const one = ()=>{ if(--left === 0) requestAnimationFrame(()=> requestAnimationFrame(()=>{ if(landing) noteHold(); })); };
-  waiting.forEach(im=>{
-    im.addEventListener("load", one, { once: true });
-    im.addEventListener("error", one, { once: true });
-  });
+  if(imgs.length) whenIn(imgs, ()=>{ if(landing) noteHold(); }); else noteHold();
 }

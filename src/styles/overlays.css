@@ -42,8 +42,19 @@
 /* the type settings: the page stays clear, it is what is being changed */
 .scrim.clear{background:transparent; -webkit-backdrop-filter:none; backdrop-filter:none;}
 
+/* over everything while files are held above the window (import/drop.js) */
+.drag-overlay{
+  position:fixed; inset:12px; z-index:60; display:flex; align-items:center; justify-content:center; pointer-events:none;
+  border:2px dashed var(--accent); border-radius:var(--r-xl); background:color-mix(in srgb, var(--bg-app) 94%, transparent);
+  color:var(--accent-text); font-size:14px; font-weight:500;
+  opacity:0; visibility:hidden; transition:opacity var(--dur) var(--ease), visibility var(--dur);
+}
+.drag-overlay.show{opacity:1; visibility:visible;}
+
 /* under an open menu or panel: takes the tap that closes it (Shield.jsx) */
 .shield{position:fixed; inset:0; z-index:79;}
+/* what the menu opens beside: the button, or the place that was pressed */
+.menu-at{position:fixed; pointer-events:none;}
 
 .menu-pop{
   position:relative; z-index:80; min-width:200px; max-width:min(320px, calc(100vw - 16px));
@@ -76,6 +87,7 @@
 .book-parts{display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap:16px; align-items:start;}
 .cover-grid + .book-parts, .file-rows + .book-parts, .cover-grid + .sec-label, .file-rows + .sec-label{margin-top:32px;}
 .book-part{min-width:0; padding:8px; background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--r-lg);}
+@supports not (font:-apple-system-body){ .book-part{content-visibility:auto;} }   /* see .file-card */
 .part-head{display:flex; align-items:center; gap:12px; margin:0; padding:4px 8px 4px 4px; font-size:14px; font-weight:600; line-height:1.4; color:var(--text-primary);}
 .part-head .book-cover{width:24px; height:32px; flex:0 0 auto;}
 .part-name{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
@@ -87,8 +99,9 @@ h3.part-where{padding:8px 8px 0;}
   display:block; width:100%; padding:6px 8px; border:none; border-radius:var(--r-sm); background:transparent; color:inherit; text-align:left;
   transition:background-color var(--dur-fast) var(--ease);
 }
-.part-row:active{background:var(--bg-active);}
-@media (hover:hover) and (pointer:fine){ .part-row:hover{background:var(--bg-hover);} }
+@media (pointer:coarse){ .part-row{padding-block:9px;} }
+.part-row:active, .part-row.on{background:var(--bg-active);}
+@media (hover:hover) and (pointer:fine){ .part-row:not(.on):hover{background:var(--bg-hover);} }
 .part-more{margin-top:2px; padding:0 8px;}
 .hl-quote, .hit-snippet{
   position:relative; font-size:14px; line-height:1.55; color:var(--text-primary); word-break:keep-all; overflow-wrap:anywhere;
@@ -97,11 +110,10 @@ h3.part-where{padding:8px 8px 0;}
 .hit-snippet{-webkit-line-clamp:2;}
 .hl-quote{padding-left:12px;}
 .hl-quote::before{content:""; position:absolute; left:0; top:.28em; bottom:.28em; width:3px; border-radius:2px; background:var(--hl);}
-.hit-snippet mark, mark.search-hit{
+.hit-snippet mark{
   background:var(--accent-soft); color:inherit; font-weight:500;
   border-radius:3px; padding:0 1px;
 }
-mark.search-hit{background:color-mix(in srgb, var(--accent) 30%, transparent);}
 
 mark.hl{
   background:color-mix(in srgb, var(--hl) 55%, transparent);
@@ -168,9 +180,6 @@ mark.term::after{
 .term-acts button.primary{color:var(--accent-text);}
 .term-acts button.danger{color:var(--danger-text);}
 .term-acts button:active{background:var(--bg-active);}
-
-.modal.hl-index{width:min(480px, calc(100vw - 32px));}
-.hl-index-body{max-height:min(60vh, 460px); overflow-y:auto; margin:0 -8px;}
 
 .modal{
   position:fixed; z-index:71; left:50%; top:calc((100% - var(--keyboard, 0px)) / 2); transform:translate(-50%,-50%);

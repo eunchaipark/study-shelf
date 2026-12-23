@@ -11,6 +11,7 @@ import { Menu, RightClickMenu } from "../ui/Menu.jsx";
 import { Account } from "./Account.jsx";
 import { folderMenu } from "./menus.js";
 import { Places, SettingsPlace } from "./Places.jsx";
+import { newFolderHere } from "./ShelfHead.jsx";
 import { dragFolder, useDropTarget } from "./useDropTarget.js";
 
 function RailItem({ icon: Icon, label, active, onClick, dropFolder }){
@@ -61,7 +62,7 @@ function Shelves(){
         <RailItem icon={Highlighter} label="하이라이트" active={on("highlights")} onClick={()=> showShelf("highlights")} />
       </div>
       <div className="rail-sec">
-        <div className="rail-head">폴더<IconButton icon={Plus} label="새 폴더" onClick={()=> openDialog("newFolder", { parentId: libView === "browse" ? currentParentId() : null })} /></div>
+        <div className="rail-head">폴더<IconButton icon={Plus} label="새 폴더" onClick={newFolderHere} /></div>
         {childFolders(null).map(fo=> <FolderRow key={fo.id} fo={fo} depth={0} nested={nested} />)}
         {/* with no folders every book is 미분류, which is only 전체 again */}
         {folders.length > 0 && <RailItem icon={Inbox} label="미분류" dropFolder

@@ -11,7 +11,7 @@
 .editor-title-input::placeholder{color:var(--text-tertiary); font-weight:400;}
 .editor-body{flex:1; min-height:0; display:flex; position:relative;}
 .editor-body.drag-over::after{
-  content:"이미지를 여기에 놓으면 첨부됩니다"; position:absolute; inset:8px; z-index:10;
+  content:"놓으면 이미지가 들어가요"; position:absolute; inset:8px; z-index:10;
   display:flex; align-items:center; justify-content:center; text-align:center; padding:24px;
   border:2px dashed var(--accent); border-radius:var(--r-xl); background:var(--accent-soft);
   color:var(--accent-text); font-size:14px; font-weight:500; pointer-events:none;
@@ -25,16 +25,18 @@
 .editor-textarea::placeholder{color:var(--text-tertiary);}
 #editorPreviewScroll{flex:1; height:100%;}
 .editor-split-handle{display:none;}
-/* desktop: room for source and rendered preview side by side, updating
-   live as you type, instead of a toggle between the two — see
-   isEditorSplitView()/applyEditorPreviewState(). The handle between them
-   is draggable to change the split ratio (setupEditorSplitDrag). */
+/* With the room for it, the text and how it will read stand side by side
+   instead of taking turns (isEditorSplitView in editor.js), and the line
+   between them can be dragged (split.js). */
 @media (min-width:960px){
   #editorPreviewBtn{display:none;}
+  .editor-textarea{flex:0 0 var(--share, 50%);}
   .editor-split-handle{
-    display:block; width:9px; margin:0 -4px; flex:0 0 auto; cursor:col-resize;
+    display:block; width:9px; margin:0 -4px; flex:0 0 auto; cursor:col-resize; touch-action:none;
     position:relative; z-index:2; background:transparent;
   }
+  /* wide enough for a finger */
+  .editor-split-handle::after{content:""; position:absolute; inset:0 -8px;}
   .editor-split-handle::before{
     content:""; position:absolute; left:4px; top:0; bottom:0; width:1px; background:var(--border);
   }

@@ -1,3 +1,4 @@
+import { CircleAlert } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { $ } from "../../core/dom.js";
 import { folderPath, libView, searchQuery } from "../../core/state.js";
@@ -5,7 +6,9 @@ import { useApp } from "../../hooks/useApp.js";
 import { useShelfLayout } from "../../hooks/useMediaQuery.js";
 import { stopPicking } from "../../ui/shelf-nav.js";
 import { openDialog, ui } from "../../ui/ui-state.js";
+import { Button } from "../ui/Button.jsx";
 import { Guard } from "../ui/Guard.jsx";
+import { Empty } from "./Empty.jsx";
 import { PhoneBar } from "./Places.jsx";
 import { ResumeRow } from "./ResumeRow.jsx";
 import { SelectionBar } from "./SelectionBar.jsx";
@@ -25,6 +28,7 @@ function Column(){
   // While a book is open over it the shelf keeps what it last showed: a page
   // turned or a bookmark set has nothing to say to a hidden list of books.
   const last = useRef(null), screen = $("libraryScreen");
+  if(ui.unread) return <Empty icon={CircleAlert} title="서재를 불러오지 못했어요" action={<Button kind="primary" onClick={()=> location.reload()}>다시 시도</Button>} />;
   if(last.current && screen && screen.classList.contains("hidden")) return last.current;
   return last.current = (
     <div className={`library${ui.picking ? " selecting" : ""}`}>
@@ -61,7 +65,6 @@ export function Library(){
   return (
     <section id="libraryScreen" className="screen">
       <Guard><Column /></Guard>
-      <div className="drag-overlay" id="dragOverlay"><div className="msg">파일을 여기에 놓으면 서재에 추가됩니다</div></div>
     </section>
   );
 }

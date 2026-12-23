@@ -1,7 +1,7 @@
 import { ArrowUpDown, ChevronLeft, FolderPlus, LayoutGrid, List, SlidersHorizontal, SquareCheck } from "lucide-react";
 import { density, files, folderPath, libView, persistPrefs, searchQuery, setDensity, setSortMode, sortMode } from "../../core/state.js";
 import { useShelfLayout } from "../../hooks/useMediaQuery.js";
-import { currentParentId, folderById } from "../../library/folders.js";
+import { currentParentId, folderById, newBookFolderId } from "../../library/folders.js";
 import { goUp, pickAll, showShelf, startPicking, stopPicking } from "../../ui/shelf-nav.js";
 import { renderAll } from "../../ui/store.js";
 import { openDialog, ui } from "../../ui/ui-state.js";
@@ -20,7 +20,7 @@ function shelfTitle(){
   const fo = folderById(currentParentId());
   return fo ? fo.name : "폴더";
 }
-export const newFolderHere = ()=> openDialog("newFolder", { parentId: libView === "browse" ? currentParentId() : null });
+export const newFolderHere = ()=> openDialog("newFolder", { parentId: newBookFolderId() });
 
 /* 전체, 읽는 중 and 다 읽음 are in the open sidebar. Where that isn't on
    screen they stand here instead of the title, one tap each. */

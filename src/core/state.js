@@ -1,9 +1,9 @@
 import { later } from "./clock.js";
-import { S } from "./storage.js";
+import { inHand, S } from "./storage.js";
 import { settledTitle } from "./text.js";
 import { reconcileFolderTree } from "../library/folders.js";
 import { lineMap } from "../reader/reader.js";
-import { fileContentTs } from "../sync/merge.js";
+import { fileContentTs, inkTsMap } from "../sync/merge.js";
 import { scheduleSync } from "../sync/schedule.js";
 import { setPrefsUpdatedTs, prefsUpdatedTs, bumpLibraryRev, setPendingTombs } from "../sync/state.js";
 import { motionBefore } from "../ui/motion.js";
@@ -36,7 +36,7 @@ export const isReadFamily = (v)=> typeof v === "string" && Object.prototype.hasO
 // before, or from a device not yet updated — reads as 고딕. Read the same
 // way everywhere and never written back on its own, so no device's clock
 // moves and a choice made elsewhere can't be overwritten by it.
-export const FAM_V = 2;
+const FAM_V = 2;
 export const famMarked = (p)=> !!p && (Number(p.famV) || 0) >= FAM_V;   // a later version's mark counts too
 export function famOf(p){
   if(!p || !isReadFamily(p.readFamily)) return null;
@@ -53,10 +53,22 @@ export let prefsMarked = false;
 // pushes into `files`/`folders` awaits this first.
 export let markLibraryReady;
 export const libraryReady = new Promise(resolve => { markLibraryReady = resolve; });
+// The store can fail once as the app starts, and work a moment later. Taken
+// for an empty one, the next change would have been saved as all there is on
+// the shelf, and the other devices told so. So it is asked again, and without
+// an answer the shelf isn't there at all (see boot.js).
+async function kept(key, fallback){
+  for(const wait of [300, 1000]){
+    try{ return await S.read(key, fallback); }
+    catch(e){ if(e && e.name === "SecurityError") return fallback; }     // this browser keeps nothing for anyone
+    await new Promise(r=> setTimeout(r, wait));
+  }
+  return S.read(key, fallback);
+}
 export async function loadLibrary(){
-  folders = await S.getJSON("app:folders", []);
-  files = await S.getJSON("app:files", []);
-  const tombs = await S.getJSON("app:pendingTombs", null);
+  const [keptFolders, keptFiles, tombs] = await Promise.all([kept("app:folders", []), kept("app:files", []), kept("app:pendingTombs")]);
+  folders = keptFolders;
+  files = keptFiles;
   setPendingTombs({ ids: (tombs && tombs.ids) || {}, folders: (tombs && tombs.folders) || {}, revive: (tombs && tombs.revive) || {} });
   // a library saved in a broken shape must not be able to hang the app on
   // every subsequent launch
@@ -68,6 +80,10 @@ export async function loadLibrary(){
   files.forEach(f=>{
     const clean = settledTitle(f.title);
     if(clean && clean !== f.title){ f.title = clean; filesFixed = true; }
+    // From before the text and the handwriting had clocks of their own: theirs
+    // went on with the record's, and every page read made another text of it.
+    if(typeof f.contentTs !== "number"){ f.contentTs = fileContentTs(f); filesFixed = true; }
+    if(!f.inkTs && (f.inkChapters || []).length){ f.inkTs = inkTsMap(f); filesFixed = true; }
   });
   // A record's contentTs says which body this device holds. A sync that
   // failed to download a book used to leave that clock reading as if it
@@ -89,13 +105,32 @@ export async function loadLibrary(){
     });
   }
   const reconciled = reconcileFolderTree();
-  if(reconciled) await S.setJSON("app:folders", folders);
-  if(filesFixed || reconciled) await S.setJSON("app:files", files);
+  if(reconciled) await S.set("app:folders", folders);
+  if(filesFixed || reconciled) await S.set("app:files", files);
 }
-export async function persistFolders(){ bumpLibraryRev(); await S.setJSON("app:folders", folders); scheduleSync(); }
-export async function persistFiles(syncDelay){ bumpLibraryRev(); await S.setJSON("app:files", files); scheduleSync(syncDelay); }
+export async function persistFolders(){ bumpLibraryRev(); await S.set("app:folders", folders); scheduleSync(); }
+// The shelf's record, with what its clocks speak of: { key: value } to store
+// and keys to take out in the same moment, or not at all.
+export function storeFiles(vals, gone = [], aloud){
+  const all = { ...Object.fromEntries(inHand), ...vals, "app:files": files };
+  for(const k of gone) delete all[k];
+  return S.putAll(all, gone, aloud);
+}
+// aloud: it is what the reader has just made that is saved
+export async function persistFiles(syncDelay, aloud){
+  bumpLibraryRev();
+  await storeFiles({}, [], aloud).catch(()=>{});
+  scheduleSync(syncDelay);
+}
+// The same with a text or pictures that were just made. Said, and thrown, if
+// they can't be kept: what the record says of them is then to be put back.
+export async function keepFiles(vals, gone){
+  bumpLibraryRev();
+  await storeFiles(vals, gone, true);
+  scheduleSync();
+}
 export async function loadPrefs(){
-  const prefs = await S.getJSON("app:prefs", {});
+  const prefs = await kept("app:prefs", {});
   sortMode = prefs.sortMode || "recent";
   density = prefs.density || "comfortable";
   customBg = prefs.customBg || "#faf9f6";
@@ -107,10 +142,12 @@ export async function loadPrefs(){
   setPrefsUpdatedTs(prefs.updatedTs || 0);
   prefsMarked = famMarked(prefs);
 }
+// as they are kept here, in the cloud and in a backup
+export const prefsRecord = ()=> ({ sortMode, density, customBg, customText, readLine, readLineByScreen, readFamily, famV: FAM_V, updatedTs: prefsUpdatedTs });
 export async function persistPrefs(){
   setPrefsUpdatedTs(later(prefsUpdatedTs));
   prefsMarked = true;
-  await S.setJSON("app:prefs", {sortMode, density, customBg, customText, readLine, readLineByScreen, readFamily, famV: FAM_V, updatedTs: prefsUpdatedTs});
+  await S.set("app:prefs", prefsRecord());
   scheduleSync();
 }
 

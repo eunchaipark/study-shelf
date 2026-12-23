@@ -2,9 +2,10 @@ import { BookOpen, FileText, FolderOpen, FolderPlus, Search } from "lucide-react
 import { useRef } from "react";
 import { density, files, libView, searchQuery } from "../../core/state.js";
 import { useGlide } from "../../hooks/useGlide.js";
-import { childFolders, currentParentId } from "../../library/folders.js";
+import { useMouse } from "../../hooks/useMediaQuery.js";
+import { childFolders, currentParentId, folderPathLabel } from "../../library/folders.js";
 import { CONTENT_HIT_LIMIT, contentHits, contentSearchBusy } from "../../library/search.js";
-import { readingNow, visibleFilesCached } from "../../library/view.js";
+import { bookPct, readingNow, visibleFilesCached } from "../../library/view.js";
 import { signInWithGoogle } from "../../sync/auth.js";
 import { pickFiles } from "../../ui/files.js";
 import { showShelf } from "../../ui/shelf-nav.js";
@@ -16,6 +17,7 @@ import { ContentHits } from "./ContentHits.jsx";
 import { Empty } from "./Empty.jsx";
 import { FolderTiles } from "./FolderTiles.jsx";
 import { Highlights } from "./Highlights.jsx";
+import { DAY } from "./menus.js";
 import { newFolderHere, ShelfHead } from "./ShelfHead.jsx";
 
 function Nothing({ searching }){
@@ -35,11 +37,16 @@ function Nothing({ searching }){
   return <Empty icon={FolderOpen} title="책 메뉴의 폴더로 옮기기에서 고르면 여기에 모여요" action={<Button onClick={pickFiles}>파일 올리기</Button>} />;
 }
 
+// where a book is filed, unless that is the folder on screen
+const filed = (f)=> f.folderId && libView !== "browse" ? folderPathLabel(f.folderId) + " · " : "";
 function Books({ list, compact }){
   const box = useRef(null);
   useGlide(box, list.map(f=> f.id).join());
-  const current = readingNow()[0];
-  return <div className={compact ? "file-rows" : "cover-grid"} ref={box}>{list.map(f=> <BookCard key={f.id} f={f} compact={compact} current={f === current} picking={ui.picking} picked={ui.picking && ui.picked.has(f.id)} />)}</div>;
+  const current = readingNow()[0], mouse = useMouse();
+  return <div className={compact ? "file-rows" : "cover-grid"} ref={box}>{list.map(f=> (
+    <BookCard key={f.id} f={f} title={f.title} pct={bookPct(f)} note={compact ? filed(f) + DAY.format(new Date(f.updatedTs || 0)) : ""}
+      compact={compact} current={f === current} picking={ui.picking} picked={ui.picking && ui.picked.has(f.id)} mouse={mouse} />
+  ))}</div>;
 }
 export function Shelf(){
   const searching = !!searchQuery.trim();

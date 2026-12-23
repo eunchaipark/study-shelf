@@ -1,10 +1,10 @@
-import { loadScriptOnce } from "./convert.js";
+import { loadTool } from "./convert.js";
 
 /* ---- Word (.docx) ---- */
 export async function convertDocx(buf){
-  await loadScriptOnce("./vendor/mammoth/mammoth.browser.min.js");
-  await loadScriptOnce("./vendor/turndown/turndown.js");
-  await loadScriptOnce("./vendor/turndown/turndown-plugin-gfm.js");
+  await loadTool("./vendor/mammoth/mammoth.browser.min.js");
+  await loadTool("./vendor/turndown/turndown.js");
+  await loadTool("./vendor/turndown/turndown-plugin-gfm.js");
   const assets = {};
   let n = 0, skipped = 0;
   const result = await mammoth.convertToHtml({ arrayBuffer: buf }, {

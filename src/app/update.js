@@ -1,3 +1,4 @@
+import { local } from "../core/local.js";
 import { editorOpen } from "../editor/editor.js";
 import { saveProgress } from "../reader/progress.js";
 import { setUi, ui } from "../ui/ui-state.js";
@@ -7,55 +8,33 @@ import { setUi, ui } from "../ui/ui-state.js";
    deploy is a new web version: the shelf says so, and 업데이트 reloads
    into it without uninstalling. The Android package is a separate file.
    A newer file installs on top of the same app (same signature, higher
-   version) and leaves the books where they are. version.json "web",
-   SW_VERSION and the cache names in sw.js move together. */
+   version) and leaves the books where they are. */
 export const APP_VERSION = __APP_VERSION__;   // public/version.json, put in by the build
-export const SW_VERSION = APP_VERSION;
-export const ANDROID_PACKAGE = "io.github.eunchaipark.studyshelf";
+const ANDROID_PACKAGE = "io.github.eunchaipark.studyshelf";
 // The package installed before the address carried a version number.
-export const ANDROID_BASELINE_CODE = 2;
-export let remoteVersion = null;
-export let lastUpdateCheck = 0;
-export function rememberAndroidShell(){
-  const ref = document.referrer || "";
-  const fromRef = ref.startsWith("android-app://") ? ref.slice("android-app://".length).split(/[/#]/)[0] : "";
-  if(fromRef){
-    try{ localStorage.setItem("shell.android.pkg", fromRef); }catch(e){}
-  }
-  let code = "";
-  try{ code = new URLSearchParams(location.search).get("shell") || ""; }catch(e){}
-  if(!/^\d+$/.test(code)) return;
-  try{ localStorage.setItem("shell.android.code", code); }catch(e){}
-  try{
-    const u = new URL(location.href);
-    u.searchParams.delete("shell");
-    history.replaceState(history.state, "", u.pathname + u.search + u.hash);
-  }catch(e){}
-}
-export function androidDevice(){
-  return /Android/i.test(navigator.userAgent || "");
+const ANDROID_BASELINE_CODE = 2;
+let remoteVersion = null;
+let lastUpdateCheck = 0;
+// The package names itself as where the page was opened from, and gives its
+// own version in the address (arrive.js clears that afterwards).
+function rememberAndroidShell(){
+  const from = /^android-app:\/\/([^/#]+)/.exec(document.referrer || ""), code = new URLSearchParams(location.search).get("shell") || "";
+  if(from) local.set("shell.android.pkg", from[1]);
+  if(/^\d+$/.test(code)) local.set("shell.android.code", code);
 }
 export function showApkDownload(){
-  if(!androidDevice()) return false;
-  if(!inAndroidApp()) return true;
-  return apkIsBehind();
+  return /Android/i.test(navigator.userAgent || "") && (!inAndroidApp() || apkIsBehind());
 }
 export function inAndroidApp(){
-  let pkg = "";
-  try{ pkg = localStorage.getItem("shell.android.pkg") || ""; }catch(e){}
-  return pkg === ANDROID_PACKAGE || (document.referrer || "").indexOf("android-app://" + ANDROID_PACKAGE) === 0;
+  return local.get("shell.android.pkg") === ANDROID_PACKAGE || (document.referrer || "").indexOf("android-app://" + ANDROID_PACKAGE) === 0;
 }
-export function installedAndroidCode(){
-  try{
-    const s = localStorage.getItem("shell.android.code");
-    if(/^\d+$/.test(s || "")) return Number(s);
-  }catch(e){}
-  return inAndroidApp() ? ANDROID_BASELINE_CODE : 0;
+function installedAndroidCode(){
+  return Number(local.get("shell.android.code")) || (inAndroidApp() ? ANDROID_BASELINE_CODE : 0);
 }
 export function webIsBehind(){
   return !!(remoteVersion && Number(remoteVersion.web) > Number(APP_VERSION));
 }
-export function apkIsBehind(){
+function apkIsBehind(){
   if(!inAndroidApp() || !remoteVersion || !remoteVersion.android) return false;
   const code = Number(remoteVersion.android.versionCode);
   return Number.isFinite(code) && code > installedAndroidCode();
@@ -65,28 +44,26 @@ export function apkHref(){
   if(typeof u === "string" && /^downloads\/[\w.-]+\.apk$/.test(u)) return "./" + u;
   return "./downloads/study-shelf.apk";
 }
-export function offerToken(){
+function offerToken(){
   const web = remoteVersion && remoteVersion.web || "";
   const apk = remoteVersion && remoteVersion.android ? remoteVersion.android.versionCode : "";
   return web + ":" + apk;
 }
-export function paintUpdateBanner(force){
+function paintUpdateBanner(force){
   const web = webIsBehind();
   const apk = apkIsBehind();
   if(!web && !apk){ setUi({ update: null }); return; }
-  let dismissed = false;
-  try{ dismissed = localStorage.getItem("update.dismissed") === offerToken(); }catch(e){}
-  if(!force && dismissed){ setUi({ update: null }); return; }
+  if(!force && local.get("update.dismissed") === offerToken()){ setUi({ update: null }); return; }
   setUi({ update: { text: web ? "새 버전이 있어요" : "새 설치 파일이 있어요. 지금 앱 위에 설치돼요", web, apk } });
 }
 export function dismissUpdate(){
-  try{ localStorage.setItem("update.dismissed", offerToken()); }catch(e){}
+  local.set("update.dismissed", offerToken());
   setUi({ update: null });
 }
 export async function applyWebUpdate(){
   if(ui.updating) return;
   setUi({ updating: true });      // fetching it can take a while; the reload ends it
-  try{ await saveProgress(); }catch(e){}
+  try{ await saveProgress(true); }catch(e){}
   try{
     const reg = await navigator.serviceWorker.getRegistration();
     if(reg) await reg.update();
@@ -95,7 +72,7 @@ export async function applyWebUpdate(){
   if(editorOpen()){ setUi({ updating: false }); return; }
   location.reload();
 }
-export async function fetchRemoteVersion(){
+async function fetchRemoteVersion(){
   const res = await fetch("./version.json", { cache: "no-store" });
   if(!res.ok) throw new Error(String(res.status));
   const data = await res.json();

@@ -73,7 +73,7 @@ function codeLines(pre, add){
   }
 }
 
-export function paginate(){
+function paginate(){
   bottomRoom = parseFloat(getComputedStyle($("pageBottom")).minHeight) || 56;
   const b = pageBands();
   pageH = Math.max(120, readScroll.clientHeight - b.top - b.bottom);

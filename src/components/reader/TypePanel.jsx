@@ -7,6 +7,7 @@ import { useLayer } from "../../hooks/useLayer.js";
 import { useMouse, usePhone } from "../../hooks/useMediaQuery.js";
 import { MODES, readMode } from "../../reader/mode.js";
 import { fontSize, lineFor, theme } from "../../reader/reader.js";
+import { serifFace } from "../../reader/tools.js";
 import { READ_SIZE_MAX, READ_SIZE_MIN, chooseCustom, chooseFamily, chooseLine, chooseMode, chooseTheme, stepFont } from "../../reader/type.js";
 import { closeSettings, openSettings } from "../../ui/overlays.js";
 import { afterMotion, still } from "../../ui/motion.js";
@@ -36,6 +37,7 @@ function useIntoView(on){
 }
 function Controls(){
   const mouse = useMouse(), mode = MODES.find(m=> m.value === readMode()), colours = useIntoView(theme === "custom");
+  useEffect(()=>{ serifFace(); }, []);     // the button for it is set in it
   return <Grow className="pop-groups">
     <Group title="읽기 방식">
       <Segmented label="읽기 방식" value={mode.value} onChange={chooseMode} options={MODES} />

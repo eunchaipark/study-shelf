@@ -15,7 +15,3 @@ export function notify(){
 
 // the books, the folders or what is being shown changed
 export function renderAll(){ invalidateFolderCounts(); invalidateVisible(); notify(); }
-// names the data modules already call
-export const renderFileList = notify;
-export const renderAccount = notify;
-export const paintRailSync = notify;

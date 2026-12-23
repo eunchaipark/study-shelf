@@ -1,10 +1,13 @@
+import { offerPen, pageIsPaper, penWrites } from "./pen.js";
 import { setInkFolded } from "./tools.js";
+import { stayAwake } from "../app/awake.js";
 import { files } from "../core/state.js";
 import { chapterShown, inkOnSheet, penOnSheet, refreshSheetInk } from "../reader/flow.js";
 import { markClock, notKept, readMarks, writeMarks } from "../reader/marks.js";
 import { flowing, paging } from "../reader/mode.js";
 import { turnPage } from "../reader/pages.js";
-import { readScroll, readInner, readerScreen, activeFile, chapterIdx, goChapter } from "../reader/reader.js";
+import { stayHere } from "../reader/progress.js";
+import { readScroll, readInner, readerScreen, activeFile, chapterIdx, chapterOnceRenewed, goChapter, textBehind } from "../reader/reader.js";
 import { encodeStrokes } from "../sync/ink-wire.js";
 import { notify } from "../ui/store.js";
 
@@ -19,7 +22,7 @@ import { notify } from "../ui/store.js";
    ink follows along approximately rather than staying pixel-anchored to a
    specific word. */
 export let inkCanvas = null, inkCtx = null;
-export let highlightCanvas = null, highlightCtx = null;
+let highlightCanvas = null, highlightCtx = null;
 export let inkStrokes = [];
 let inkAt = -1;             // the clock they were read or saved under (see marks.js); -1 before that
 export let inkColor = "#3F3A34";
@@ -27,17 +30,16 @@ export let inkSize = 4.5;
 export let inkTool = "pen"; // 'pen' | 'highlighter' | 'eraser'
 export let penMode = false;
 export let inkToolsFolded = false;       // the strip is down to its pill
-export let inkDownAt = 0;                // when the current stroke's pointer went down
-export let inkPressClosedFlyout = false; // this press put a flyout away, so it is not also a fold
+let inkDownAt = 0;                // when the current stroke's pointer went down
+let inkPressClosedFlyout = false; // this press put a flyout away, so it is not also a fold
 export let inkDrawing = null;
-export let inkActivePointerId = null;
-export let inkActiveStylusId = null;   // palm rejection: pointerId of the stylus currently down
-export let inkLastPenActivityTs = 0;   // palm rejection: ignore touch shortly after/around pen use
-export let inkLastPenContactTs = 0;    // the same, counting only the pen touching the glass
+let inkActivePointerId = null;
+let inkActiveStylusId = null;   // palm rejection: pointerId of the stylus currently down
+let inkLastPenActivityTs = 0;   // palm rejection: ignore touch shortly after/around pen use
+let inkLastPenContactTs = 0;    // the same, counting only the pen touching the glass
 export let inkRedoStack = [];          // per-chapter; a fresh stroke clears it, like any undo/redo stack
 // the two-finger gesture (scroll, or a sideways page turn) while the pen is out
-export let inkGesture = null;            // { lastX, lastY, dx, dy, horizontal, fingers } — sticky until every finger lifts
-export let inkLastLoggedButtons = null;  // last-seen button bits, so the log only fires on a change
+let inkGesture = null;            // { lastX, lastY, dx, dy, horizontal, fingers } — sticky until every finger lifts
 // Everything above that belongs to one chapter. In 이어서 several chapters
 // are on the page, and each brings its own in turn under these names.
 export const emptyPad = ()=> ({ strokes: [], at: -1, redo: [], ink: null, inkC: null, hi: null, hiC: null, top: 0, h: 0 });
@@ -78,7 +80,7 @@ function pinOldStrokes(){
   roomForInk();
   readScroll.scrollTo({ top, behavior: "instant" });
 }
-export function saveInkForChapter(){
+function saveInkForChapter(){
   if(!activeFile) return Promise.resolve();
   const { at, done } = writeMarks("ink", activeFile, chapterIdx, inkStrokes);
   inkAt = at;
@@ -88,7 +90,8 @@ export function saveInkForChapter(){
 const inkBehind = ()=> !!activeFile && inkAt !== markClock("ink", activeFile, chapterIdx);
 // One change to a chapter's strokes as they are stored, whichever chapter is
 // open by now.
-export async function changeStoredInk(f, idx, change){
+async function changeStoredInk(f, idx, change){
+  if(f === activeFile) idx = await chapterOnceRenewed(idx);
   let got;
   try{ got = await readMarks("ink", f, idx); }catch(e){ notKept(e); return; }
   const strokes = change(got.list), { at, done } = writeMarks("ink", f, idx, strokes);
@@ -99,8 +102,10 @@ export async function changeStoredInk(f, idx, change){
   });
   await done;
 }
-// What undo, redo and clear work on is the list as it is stored.
+// What undo, redo and clear work on is the list as it is stored. Under a pen
+// that is still down a stroke isn't on it yet: they wait for the next press.
 async function onFreshInk(fn){
+  if(inkDrawing) return;
   const f = activeFile, idx = chapterIdx;
   if(inkBehind()){
     await loadInk(f, idx, ()=> activeFile === f && chapterIdx === idx && !inkDrawing);
@@ -118,7 +123,7 @@ export async function refreshInk(){
   const f = activeFile, idx = chapterIdx;
   await loadInk(f, idx, ()=> activeFile === f && chapterIdx === idx && !inkDrawing);
 }
-export let inkPressStrokes = [];   // strokes committed during the current pen press
+let inkPressStrokes = [];   // strokes committed during the current pen press
 /* ---- the surface ----
    There only while there is something to show or to write: two canvases
    several screens tall are a lot to carry around a chapter nobody wrote in. */
@@ -136,14 +141,20 @@ export function dropInk(){
   inkCanvas = inkCtx = highlightCanvas = highlightCtx = null;
   inkWinTop = inkWinH = 0;
 }
-export function setupInkCanvas(){
+// no chapter is open: its strokes are let go of, and a line being drawn
+export function forgetInk(){
+  dropInk();
+  inkStrokes = []; inkRedoStack = []; inkAt = -1;
+  inkDrawing = null; inkActivePointerId = null;
+}
+function setupInkCanvas(){
   highlightCanvas = document.createElement("canvas");
   highlightCanvas.className = "ink-canvas highlight-layer";
   readInner.appendChild(highlightCanvas);
   highlightCtx = highlightCanvas.getContext("2d");
 
   inkCanvas = document.createElement("canvas");
-  inkCanvas.className = "ink-canvas" + (penMode ? "" : " inactive");
+  inkCanvas.className = "ink-canvas" + (pageIsPaper() ? "" : " inactive");
   readInner.appendChild(inkCanvas);
   inkCtx = inkCanvas.getContext("2d");
 
@@ -163,18 +174,18 @@ export function setupInkCanvas(){
    only move when the reader scrolls past that margin, so scrolling stays
    free, memory is bounded by the screen rather than the chapter, and the
    backing store is always full resolution however long the chapter is. */
-export let inkWinTop = 0;     // window's offset within readInner, in CSS px
-export let inkWinH = 0;
-export const strokeBounds = new WeakMap(); // stroke -> normalized bbox, for culling
+let inkWinTop = 0;     // window's offset within readInner, in CSS px
+let inkWinH = 0;
+const strokeBounds = new WeakMap(); // stroke -> normalized bbox, for culling
 // The chapter's height without the ink surface: the canvases sit inside
 // readInner, so its scrollHeight counted them. After the text shrank
 // (smaller type, rotating to landscape) the window then held the page at
 // its old height — measured off itself — and the screen could go blank
 // below the real end. offsetHeight comes from the text alone.
-export function inkContentSize(){
+function inkContentSize(){
   return { w: readInner.clientWidth, h: Math.max(1, readInner.offsetHeight) };
 }
-export function layoutInkWindow(force){
+function layoutInkWindow(force){
   if(!inkCanvas || !highlightCanvas) return false;
   const { w, h } = inkContentSize();
   const viewH = readScroll.clientHeight || 1;
@@ -233,8 +244,8 @@ export function syncInkWindow(){
   if(inkDrawing) return;            // never move the surface mid-stroke
   if(layoutInkWindow(false)) redrawInk();
 }
-export function ctxForTool(tool){ return tool==="highlighter" ? highlightCtx : inkCtx; }
-export function applyStrokeStyle(ctx, tool, color, width){
+function ctxForTool(tool){ return tool==="highlighter" ? highlightCtx : inkCtx; }
+function applyStrokeStyle(ctx, tool, color, width){
   ctx.lineJoin = "round";
   if(tool==="eraser"){
     ctx.globalCompositeOperation = "destination-out";
@@ -273,7 +284,7 @@ export function applyStrokeStyle(ctx, tool, color, width){
    stable. Editing the markdown can shift it — ink drifting after an edit
    is expected either way — and an index past the end falls back to the
    last block that does exist rather than collapsing to the top. */
-export function inkBlockBoxes(){
+function inkBlockBoxes(){
   const out = [];
   for(const el of readInner.children){
     if(el.classList && el.classList.contains("ink-canvas")) continue;
@@ -281,7 +292,7 @@ export function inkBlockBoxes(){
   }
   return out;
 }
-export function strokeYMap(stroke, h, boxes){
+function strokeYMap(stroke, h, boxes){
   if(stroke.block == null || !boxes || !boxes.length) return { off: 0, scale: h };
   const box = boxes[Math.min(stroke.block, boxes.length - 1)];
   return { off: box.top, scale: box.height };
@@ -289,7 +300,7 @@ export function strokeYMap(stroke, h, boxes){
 // Chapter-relative in, block-relative out. Anchors on the stroke's own
 // vertical middle, so a long underline belongs to the line it underlines
 // rather than to whichever block its first point happened to land in.
-export function anchorStroke(stroke, boxes){
+function anchorStroke(stroke, boxes){
   if(!stroke || !stroke.points || !stroke.points.length || stroke.block != null) return;
   const h = inkContentSize().h;
   boxes = boxes || inkBlockBoxes();
@@ -320,7 +331,7 @@ export function anchorStroke(stroke, boxes){
 // becomes a curve control point, with the midpoint between consecutive
 // points as the curve's on-path endpoint — the standard freehand-smoothing
 // technique, avoids the faceted look of plain point-to-point lineTo.
-export function tracePath(ctx, points, w, yOff, yScale){
+function tracePath(ctx, points, w, yOff, yScale){
   const Y = t => yOff + t * yScale;
   if(points.length === 1){
     const p = points[0];
@@ -342,7 +353,7 @@ export function tracePath(ctx, points, w, yOff, yScale){
 // handful actually on screen. The bounds are in the stroke's own
 // coordinates; where those land depends on its block, so the mapping is
 // applied at the point of use.
-export function boundsOf(stroke){
+function boundsOf(stroke){
   let b = strokeBounds.get(stroke);
   if(b) return b;
   let y0 = Infinity, y1 = -Infinity;
@@ -354,7 +365,7 @@ export function boundsOf(stroke){
   strokeBounds.set(stroke, b);
   return b;
 }
-export function strokeInWindow(stroke, h, boxes){
+function strokeInWindow(stroke, h, boxes){
   const b = boundsOf(stroke);
   if(b.y0 === Infinity) return false;
   const m = strokeYMap(stroke, h, boxes);
@@ -362,7 +373,7 @@ export function strokeInWindow(stroke, h, boxes){
   return m.off + b.y1 * m.scale + pad >= inkWinTop
       && m.off + b.y0 * m.scale - pad <= inkWinTop + inkWinH;
 }
-export function paintStroke(stroke, w, h, only, boxes){
+function paintStroke(stroke, w, h, only, boxes){
   if(!stroke.points || stroke.points.length < 1) return;
   const m = strokeYMap(stroke, h, boxes);
   // An eraser has to reach the highlighter too — it used to be applied
@@ -382,19 +393,18 @@ export function paintStroke(stroke, w, h, only, boxes){
 }
 // clear in device pixels: the contexts carry the window's translate, so
 // clearing in content coordinates would miss part of the surface
-export function clearInkSurfaces(){
-  [inkCtx, highlightCtx].forEach(ctx=>{
-    ctx.save();
-    ctx.setTransform(1,0,0,1,0,0);
-    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    ctx.restore();
-  });
+function clearSurface(ctx){
+  ctx.save();
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.restore();
 }
 export function redrawInk(){
   if(!inkCtx || !highlightCtx) return;
   const { w, h } = inkContentSize();
   const boxes = inkBlockBoxes();   // measured once for the whole pass
-  clearInkSurfaces();
+  clearSurface(inkCtx);
+  clearSurface(highlightCtx);
   for(const s of inkStrokes){
     if(strokeInWindow(s, h, boxes)) paintStroke(s, w, h, null, boxes);
   }
@@ -402,11 +412,11 @@ export function redrawInk(){
 }
 // geo is the surface's size and screen position, read once per event
 // rather than once per coalesced sample (a stylus sends dozens a frame)
-export function inkGeometry(){
+function inkGeometry(){
   const { w, h } = inkContentSize();
   return { w, h, rect: inkCanvas.getBoundingClientRect() };
 }
-export function pointerToNorm(e, geo){
+function pointerToNorm(e, geo){
   const { w, h, rect } = geo || inkGeometry();
   // rect.top is the window's top edge on screen, i.e. content y
   // inkWinTop — so the offset within the canvas has to be added back on
@@ -414,8 +424,8 @@ export function pointerToNorm(e, geo){
 }
 // Sub-pixel duplicates add nothing to how a stroke looks and a great deal
 // to what has to be stored and synced, so a sample has to actually move.
-export const INK_MIN_STEP = 0.7;
-export function appendInkPoint(ev, geo){
+const INK_MIN_STEP = 0.7;
+function appendInkPoint(ev, geo){
   const pt = pointerToNorm(ev, geo);
   const pts = inkDrawing.points;
   const prev = pts[pts.length-1];
@@ -424,17 +434,14 @@ export function appendInkPoint(ev, geo){
   pts.push(pt);
   return prev;
 }
-export let highlightPreviewRaf = 0;
-export function scheduleHighlightPreview(){
+let highlightPreviewRaf = 0;
+function scheduleHighlightPreview(){
   if(highlightPreviewRaf) return;
   highlightPreviewRaf = requestAnimationFrame(()=>{
     highlightPreviewRaf = 0;
     if(!highlightCtx) return;
     const { w, h } = inkContentSize();
-    highlightCtx.save();
-    highlightCtx.setTransform(1,0,0,1,0,0);
-    highlightCtx.clearRect(0,0,highlightCtx.canvas.width, highlightCtx.canvas.height);
-    highlightCtx.restore();
+    clearSurface(highlightCtx);
     const boxes = inkBlockBoxes();
     for(const st of inkStrokes){
       if((st.tool === "highlighter" || st.tool === "eraser") && strokeInWindow(st, h, boxes)) paintStroke(st, w, h, highlightCtx, boxes);
@@ -442,8 +449,7 @@ export function scheduleHighlightPreview(){
     if(inkDrawing && inkDrawing.tool === "highlighter") paintStroke(inkDrawing, w, h, highlightCtx, boxes);
   });
 }
-export function strokeWidthFor(e, toolOverride){
-  const tool = toolOverride || inkTool;
+function strokeWidthFor(e, tool){
   if(tool==="eraser") return inkSize*2.4;
   if(tool==="highlighter") return inkSize*3.2;
   const pressure = e.pressure && e.pressure>0 ? e.pressure : 0.5;
@@ -487,47 +493,27 @@ export async function wipeInk(){
   });
   return back;
 }
-export function updateInkUndoButtons(){ notify(); }
+function updateInkUndoButtons(){ notify(); }
 // Brush-size cursor ring: only for pen/mouse (hover-capable pointers) — a
 // finger already sits exactly where it draws, so a trailing DOM circle
 // would just be visual noise for touch input.
-export let inkCursorEl = null;
-export function ensureInkCursor(){
-  if(!inkCursorEl){
-    inkCursorEl = document.createElement("div");
-    inkCursorEl.className = "ink-cursor";
-    document.body.appendChild(inkCursorEl);
-  }
-  return inkCursorEl;
-}
-export function updateInkCursor(e, width, toolOverride){
+let ring = null;
+function updateInkCursor(e, width, tool){
   if(e.pointerType === "touch"){ hideInkCursor(); return; }
-  const el = ensureInkCursor();
-  const w = Math.max(6, width);
-  el.style.display = "block";
-  el.style.width = w+"px";
-  el.style.height = w+"px";
+  if(!ring){
+    ring = document.createElement("div");
+    ring.className = "ink-cursor";
+    document.body.append(ring);
+  }
+  ring.hidden = false;
+  ring.dataset.tool = tool;
+  ring.style.width = ring.style.height = Math.max(6, width)+"px";
+  ring.style.setProperty("--sw", inkColor);
   // transform (not left/top) so this doesn't force a layout recalc on
   // every single pointermove while the canvas is also busy redrawing
-  el.style.transform = "translate("+e.clientX+"px,"+e.clientY+"px) translate(-50%,-50%)";
-  const tool = toolOverride || inkTool;
-  if(tool==="eraser"){
-    el.style.borderRadius = "50%";
-    el.style.border = "1.5px solid rgba(63,58,52,.55)";
-    el.style.background = "rgba(63,58,52,.08)";
-  } else if(tool==="highlighter"){
-    el.style.borderRadius = "3px";
-    el.style.border = "1px solid rgba(63,58,52,.35)";
-    el.style.background = inkColor;
-    el.style.opacity = "0.5";
-  } else {
-    el.style.borderRadius = "50%";
-    el.style.border = "1px solid rgba(255,255,255,.65)";
-    el.style.background = inkColor;
-    el.style.opacity = "0.55";
-  }
+  ring.style.transform = "translate("+e.clientX+"px,"+e.clientY+"px) translate(-50%,-50%)";
 }
-export function hideInkCursor(){ if(inkCursorEl) inkCursorEl.style.display = "none"; }
+export function hideInkCursor(){ if(ring) ring.hidden = true; }
 /* Two fingers, while the pen is out. One finger draws, so two are the
    hand: dragged up or down they scroll, dragged clearly sideways they
    turn the page, with the column following the fingers a little so the
@@ -539,13 +525,13 @@ export function hideInkCursor(){ if(inkCursorEl) inkCursorEl.style.display = "no
    canvas (the finger wandered off it, or the browser cancelled that one
    pointer when the second landed) used to leave a phantom finger behind
    and the gesture dead until the next reload. */
-export function inkTouchCentroid(touches){
+function inkTouchCentroid(touches){
   let x=0, y=0;
   for(let i=0;i<touches.length;i++){ x+=touches[i].clientX; y+=touches[i].clientY; }
   return { x: x/touches.length, y: y/touches.length };
 }
-export const INK_TURN_DOMINANCE = 1.5;   // sideways at least this many times the up-and-down before it is a turn
-export function inkTurnThreshold(){ return Math.max(80, window.innerWidth * 0.22); }
+const INK_TURN_DOMINANCE = 1.5;   // sideways at least this many times the up-and-down before it is a turn
+function inkTurnThreshold(){ return Math.max(80, window.innerWidth * 0.22); }
 export function inkGesturePreview(dx){
   // the column leans with the fingers; a quarter of the drag is enough to feel it
   readInner.style.transition = "none";
@@ -557,7 +543,7 @@ export function inkGestureRelease(turning){
   readInner.style.transform = "";
   setTimeout(()=>{ readInner.style.transition = ""; }, 220);
 }
-export const inkGestureEnd = (e)=>{
+const inkGestureEnd = (e)=>{
   if(!inkGesture) return;
   if(e.touches.length > 0){
     // a finger lifted but not the last: carry on from the new centroid
@@ -574,14 +560,6 @@ export const inkGestureEnd = (e)=>{
   // there is nothing to scroll in 쪽 넘김: up and down turn the page as well
   else if(!over && paging() && !g.horizontal && Math.abs(g.dy) > 64) turnPage(g.dy < 0 ? 1 : -1);
 };
-// Pointer Events' button-bit convention for a stylus barrel button is
-// inconsistent across Android/Samsung builds (and some intercept the
-// S Pen button for a system gesture before it reaches the page), so
-// these values stay worth having when something misbehaves. They go to
-// the console only now: this used to paint a black diagnostic panel
-// across the bottom of the screen, and it shipped — so every S Pen user
-// got a debug console over their book the moment the pen touched down.
-export function inkDebugLog(msg){ console.log("[ink]", msg); }
 // Stylus side/barrel button switches to eraser while held — Samsung S Pen
 // and most active styluses report this via Pointer Events, but which bit
 // isn't fully consistent across Android/Samsung builds: the W3C
@@ -592,8 +570,30 @@ export function inkDebugLog(msg){ console.log("[ink]", msg); }
 // Checking both costs nothing and covers either convention. (Apple
 // Pencil has no barrel button — its double-tap isn't exposed to web
 // pages at all, only to native code via UIPencilInteraction.)
-export function isBarrelHeld(e){ return e.pointerType==="pen" && !!(e.buttons & (2|32)); }
-export function wireInkPointerEvents(){
+function isBarrelHeld(e){ return e.pointerType==="pen" && !!(e.buttons & (2|32)); }
+// The pen is on the glass, or was a moment ago: a touch now is the palm.
+export const penBusy = ()=> inkActiveStylusId !== null || Date.now() - inkLastPenContactTs < 700;
+// A stroke begins. on: what was pressed, in the chapter to be written in.
+export function pressInk(e, on){
+  if(e.pointerType==="pen"){ inkActiveStylusId = e.pointerId; inkLastPenActivityTs = inkLastPenContactTs = Date.now(); }
+  e.preventDefault();
+  stayAwake();
+  stayHere();
+  penOnSheet(on);
+  if(!inkCanvas) return;
+  if(layoutInkWindow(false)) redrawInk();
+  const tool = isBarrelHeld(e) ? "eraser" : inkTool;
+  inkActivePointerId = e.pointerId;
+  inkDownAt = Date.now();
+  inkPressStrokes = [];
+  try{ inkCanvas.setPointerCapture(e.pointerId); }catch(err){}
+  const width = strokeWidthFor(e, tool);
+  updateInkCursor(e, width, tool);
+  inkDrawing = { tool, color:inkColor, width, points:[pointerToNorm(e)] };
+}
+// Lifted, wherever that is: the page it wrote on may be another by now.
+function penLifted(e){ if(e.pointerId===inkActiveStylusId){ inkActiveStylusId = null; inkLastPenContactTs = Date.now(); } }
+function wireInkPointerEvents(){
   inkCanvas.addEventListener("pointerdown", (e)=>{
     if(!penMode) return;
     if(e.pointerType==="touch"){
@@ -602,21 +602,8 @@ export function wireInkPointerEvents(){
       // ignore touch input entirely so a resting palm doesn't leave stray marks.
       const recentPen = Date.now()-inkLastPenActivityTs < 700;
       if(inkActiveStylusId!==null || recentPen) return;
-    }
-    if(e.pointerType==="pen"){ inkActiveStylusId = e.pointerId; inkLastPenActivityTs = inkLastPenContactTs = Date.now(); }
-    e.preventDefault();
-    penOnSheet(e.currentTarget);      // the chapter under the pen is the one written in
-    if(layoutInkWindow(false)) redrawInk();
-    const barrelHeld = isBarrelHeld(e);
-    if(e.pointerType==="pen") inkDebugLog("pen down: button="+e.button+" buttons="+e.buttons+" barrelHeld="+barrelHeld);
-    const tool = barrelHeld ? "eraser" : inkTool;
-    inkActivePointerId = e.pointerId;
-    inkDownAt = Date.now();
-    inkPressStrokes = [];
-    try{ inkCanvas.setPointerCapture(e.pointerId); }catch(err){}
-    const width = strokeWidthFor(e, tool);
-    updateInkCursor(e, width, tool);
-    inkDrawing = { tool, color:inkColor, width, points:[pointerToNorm(e)] };
+    } else if(e.pointerType==="pen") offerPen();
+    pressInk(e, e.currentTarget);
   });
   inkCanvas.addEventListener("pointermove", (e)=>{
     if(!penMode) return;
@@ -624,7 +611,6 @@ export function wireInkPointerEvents(){
     if(e.pointerType==="pen"){
       inkLastPenActivityTs = Date.now();
       if((e.buttons & 1) || e.pressure > 0) inkLastPenContactTs = inkLastPenActivityTs;
-      if(e.buttons !== inkLastLoggedButtons){ inkDebugLog("pen move: button="+e.button+" buttons="+e.buttons); inkLastLoggedButtons = e.buttons; }
     }
     // Mid-stroke button toggle: pressing/releasing the barrel button
     // *while already drawing* (not just at the moment the tip touches
@@ -683,11 +669,6 @@ export function wireInkPointerEvents(){
     if(isHighlighter && moved) scheduleHighlightPreview();
   });
   const endStroke = (e)=>{
-    if(e && e.pointerType==="pen"){
-      inkDebugLog("pen up ("+e.type+"): button="+e.button+" buttons="+e.buttons+" committedTool="+(inkDrawing&&inkDrawing.tool));
-      inkLastLoggedButtons = null;
-    }
-    if(e && e.pointerType==="pen" && e.pointerId===inkActiveStylusId) inkActiveStylusId = null;
     if(!inkDrawing || (e && e.pointerId!==undefined && e.pointerId!==inkActivePointerId)) return;
     const finished = inkDrawing;
     inkDrawing = null;
@@ -703,7 +684,7 @@ export function wireInkPointerEvents(){
     }
     if(committed.length){
       inkRedoStack = [];
-      if(inkBehind()) changeStoredInk(activeFile, chapterIdx, (stored)=> stored.concat(committed));
+      if(inkBehind() || textBehind()) changeStoredInk(activeFile, chapterIdx, (stored)=> stored.concat(committed));
       else {
         saveInkForChapter();
         updateInkUndoButtons();
@@ -731,54 +712,67 @@ export function wireInkPointerEvents(){
 }
 
 // Other modules read these directly and change them through here.
-export function setInkStrokes(v, at){ inkStrokes = v; inkAt = at; inkRedoStack = []; inkDrawing = null; inkActivePointerId = null; }
 export function setInkColor(v){ return (inkColor = v); }
 export function setInkSize(v){ return (inkSize = v); }
 export function setInkTool(v){ return (inkTool = v); }
-export function assignPenMode(v){ return (penMode = v); }
+export function assignPenMode(v){ penMode = v; watchTouches(); }
 export function setInkToolsFolded(v){ return (inkToolsFolded = v); }
 export function setInkPressClosedFlyout(v){ return (inkPressClosedFlyout = v); }
 export function setInkDrawing(v){ return (inkDrawing = v); }
 
+function onTouchStart(e){
+  if(!pageIsPaper()){
+    // the pen's own touch, or the palm beside it, would scroll the page
+    if(penBusy() && e.cancelable) e.preventDefault();
+    return;
+  }
+  // Only fingers count, and not at all while the pen is writing: a palm
+  // resting beside the pen (two contacts, or one where the browser lists
+  // the pen as a touch too) was read as the two-finger gesture, which
+  // threw the stroke away and scrolled the page out from under it.
+  // (Touching, not hovering: a pen held above the glass reports moves too,
+  // and counting those froze two-finger scrolling for S Pen users.)
+  if(penBusy()) return;
+  let fingers = 0;
+  for(let i = 0; i < e.touches.length; i++) if(e.touches[i].touchType !== "stylus") fingers++;
+  if(fingers < 2) return;
+  // A second finger landing mid-stroke means "hand", not "draw": drop the
+  // dot or short line the first finger left in the moment before it.
+  if(inkDrawing){ inkDrawing = null; inkActivePointerId = null; redrawInk(); }
+  const c = inkTouchCentroid(e.touches);
+  if(!inkGesture) inkGesture = { lastX: c.x, lastY: c.y, dx: 0, dy: 0, horizontal: false };
+  else { inkGesture.lastX = c.x; inkGesture.lastY = c.y; }   // a third finger: no jump
+  if(e.cancelable) e.preventDefault();
+}
+function onTouchMove(e){
+  if(!inkGesture) return;
+  if(e.cancelable) e.preventDefault();
+  const c = inkTouchCentroid(e.touches);
+  const mx = c.x - inkGesture.lastX, my = c.y - inkGesture.lastY;
+  inkGesture.lastX = c.x; inkGesture.lastY = c.y;
+  inkGesture.dx += mx; inkGesture.dy += my;
+  // decide the axis once there is enough movement to tell; once sideways,
+  // stop scrolling so the page does not wobble under the turn
+  if(!inkGesture.horizontal && !flowing() && Math.abs(inkGesture.dx) > 20 && Math.abs(inkGesture.dx) > Math.abs(inkGesture.dy) * INK_TURN_DOMINANCE){
+    inkGesture.horizontal = true;
+  }
+  if(inkGesture.horizontal){ inkGesturePreview(inkGesture.dx); return; }
+  // .read-scroll has scroll-behavior:smooth for deliberate jumps; that
+  // would animate every one of these per-frame drags, so bypass it
+  if(my && !paging()) readScroll.scrollTo({ top: readScroll.scrollTop - my, behavior: "instant" });
+}
+// The browser holds every scroll back until these two have answered. They are
+// there only while a pen is in play: a page that is just read moves at once.
+export function watchTouches(){
+  const set = penMode || penWrites ? "addEventListener" : "removeEventListener";
+  readScroll[set]("touchstart", onTouchStart, { passive: false });
+  readScroll[set]("touchmove", onTouchMove, { passive: false });
+}
+
 // Ran as the page loaded; boot.js calls it once the elements are there.
 export function initInk(){
-  readScroll.addEventListener("touchstart", (e)=>{
-    if(!penMode) return;
-    // Only fingers count, and not at all while the pen is writing: a palm
-    // resting beside the pen (two contacts, or one where the browser lists
-    // the pen as a touch too) was read as the two-finger gesture, which
-    // threw the stroke away and scrolled the page out from under it.
-    // (Touching, not hovering: a pen held above the glass reports moves too,
-    // and counting those froze two-finger scrolling for S Pen users.)
-    if(inkActiveStylusId !== null || Date.now() - inkLastPenContactTs < 700) return;
-    let fingers = 0;
-    for(let i = 0; i < e.touches.length; i++) if(e.touches[i].touchType !== "stylus") fingers++;
-    if(fingers < 2) return;
-    // A second finger landing mid-stroke means "hand", not "draw": drop the
-    // dot or short line the first finger left in the moment before it.
-    if(inkDrawing){ inkDrawing = null; inkActivePointerId = null; redrawInk(); }
-    const c = inkTouchCentroid(e.touches);
-    if(!inkGesture) inkGesture = { lastX: c.x, lastY: c.y, dx: 0, dy: 0, horizontal: false };
-    else { inkGesture.lastX = c.x; inkGesture.lastY = c.y; }   // a third finger: no jump
-    if(e.cancelable) e.preventDefault();
-  }, { passive: false });
-  readScroll.addEventListener("touchmove", (e)=>{
-    if(!inkGesture) return;
-    if(e.cancelable) e.preventDefault();
-    const c = inkTouchCentroid(e.touches);
-    const mx = c.x - inkGesture.lastX, my = c.y - inkGesture.lastY;
-    inkGesture.lastX = c.x; inkGesture.lastY = c.y;
-    inkGesture.dx += mx; inkGesture.dy += my;
-    // decide the axis once there is enough movement to tell; once sideways,
-    // stop scrolling so the page does not wobble under the turn
-    if(!inkGesture.horizontal && !flowing() && Math.abs(inkGesture.dx) > 20 && Math.abs(inkGesture.dx) > Math.abs(inkGesture.dy) * INK_TURN_DOMINANCE){
-      inkGesture.horizontal = true;
-    }
-    if(inkGesture.horizontal){ inkGesturePreview(inkGesture.dx); return; }
-    // .read-scroll has scroll-behavior:smooth for deliberate jumps; that
-    // would animate every one of these per-frame drags, so bypass it
-    if(my && !paging()) readScroll.scrollTo({ top: readScroll.scrollTop - my, behavior: "instant" });
-  }, { passive: false });
+  watchTouches();
+  for(const type of ["pointerup", "pointercancel"]) window.addEventListener(type, penLifted, true);
   readScroll.addEventListener("touchend", inkGestureEnd, { passive: true });
   readScroll.addEventListener("touchcancel", inkGestureEnd, { passive: true });
 }

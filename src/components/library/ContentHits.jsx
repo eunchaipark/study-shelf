@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { searchQuery } from "../../core/state.js";
-import { contentHits, contentSearchBusy, setPendingSearchTerm } from "../../library/search.js";
+import { contentHits, contentSearchBusy } from "../../library/search.js";
 import { openBook } from "../../reader/reader.js";
 import { Button } from "../ui/Button.jsx";
 import { BookPart } from "./BookPart.jsx";
@@ -9,9 +9,9 @@ const FEW = 3;
 function BookHits({ hits, q }){
   const [all, setAll] = useState(false), f = hits[0].file, more = hits.length - FEW;
   return (
-    <BookPart f={f} count={hits.length}>
+    <BookPart f={f} count={hits.length} rows={Math.min(hits.length, FEW + 1)}>
       {hits.slice(0, all ? undefined : FEW).map(h=> (
-        <button type="button" key={h.chapterIdx} className="part-row" onClick={()=>{ setPendingSearchTerm(q); openBook(f.id, h.chapterIdx); }}>
+        <button type="button" key={h.chapterIdx} className="part-row" onClick={()=> openBook(f.id, h.chapterIdx, { word: q })}>
           {h.chapterTitle !== f.title && <span className="part-where">{h.chapterTitle}</span>}
           <span className="hit-snippet">{h.snippet.lead}<mark>{h.snippet.hit}</mark>{h.snippet.tail}</span>
         </button>

@@ -6,6 +6,7 @@ import { appInstalled, installApp } from "../../app/install.js";
 import { APP_VERSION, apkHref, checkForUpdate, inAndroidApp, showApkDownload, webIsBehind } from "../../app/update.js";
 import { density } from "../../core/state.js";
 import { useApp } from "../../hooks/useApp.js";
+import { penKnown, penWrites, setPenWrites } from "../../ink/pen.js";
 import { exportBackup } from "../../library/backup.js";
 import { signInWithGoogle, signOutOfCloud } from "../../sync/auth.js";
 import { pickBackup } from "../../ui/files.js";
@@ -40,6 +41,9 @@ function Screen(){
     <Row title="움직임">
       <Segmented label="움직임" value={motion} onChange={setMotion} options={opt(["off", "끄기"], ["normal", "보통"], ["slow", "느리게"])} />
     </Row>
+    {penKnown() && <Row title="펜이 닿으면 바로 쓰기" note="손가락으로는 그대로 읽어요">
+      <Segmented label="펜이 닿으면 바로 쓰기" value={penWrites ? "on" : "off"} onChange={(v)=> setPenWrites(v === "on")} options={opt(["on", "켜기"], ["off", "끄기"])} />
+    </Row>}
     {canStayAwake && <Row title="읽는 동안 화면 켜 두기">
       <Segmented label="읽는 동안 화면 켜 두기" value={keepAwake ? "on" : "off"} onChange={(v)=> setKeepAwake(v === "on")} options={opt(["on", "켜기"], ["off", "끄기"])} />
     </Row>}

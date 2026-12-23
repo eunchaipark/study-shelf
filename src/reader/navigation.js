@@ -1,14 +1,17 @@
 import { letSleep } from "../app/awake.js";
 import { readerScreenVisible } from "../app/screens.js";
-import { penMode, inkGesturePreview, inkGestureRelease } from "../ink/ink.js";
+import { inkGesturePreview, inkGestureRelease, penBusy, penMode } from "../ink/ink.js";
+import { pageIsPaper, penWrites } from "../ink/pen.js";
 import { setPenMode } from "../ink/tools.js";
 import { barsHidden, showBars, touchFirst } from "./bars.js";
 import { toggleBookmark } from "./bookmarks.js";
 import { closeDrawer } from "./contents-panel.js";
+import { endFind, find, openFind } from "./find.js";
 import { hlBarEl, closeHlBar } from "./highlights.js";
 import { imgZoomEl, closeImageZoom, overflowing } from "./image-zoom.js";
 import { flowing, paging } from "./mode.js";
 import { tapTurns, turnPage, turnToEnd } from "./pages.js";
+import { enlarged } from "./pinch.js";
 import { inset } from "./place.js";
 import { saveProgress } from "./progress.js";
 import {
@@ -29,11 +32,11 @@ export function leaveReader(){
   // with motion off the reader is hidden before setPenMode, which consults
   // the back guard: leaving it showing would arm a sentinel and the next
   // line would take that sentinel straight back off
-  clearTimeout(readScroll._t);
-  const saved = saveProgress();
+  const saved = saveProgress(true);
   closeHlBar();        // it floats over the page, and would be left over the shelf
   const motionToken = setScreenMotionToken(screenMotionToken + 1);
   letSleep();
+  endFind();
   if(still()){
     readerScreen.classList.add("hidden");
     readerScreen.classList.remove("screen-enter", "screen-leave");
@@ -83,7 +86,7 @@ function screenOn(d){
 // a wide table, a code block, display math — belongs to that box. Turning
 // the chapter out from under it was the most reliable way to lose your
 // place while trying to read the right-hand columns of a table.
-export function scrollsHorizontally(el){
+function scrollsHorizontally(el){
   while(el && el !== readScroll){
     if(el.scrollWidth > el.clientWidth + 1){
       const ox = getComputedStyle(el).overflowX;
@@ -96,11 +99,13 @@ export function scrollsHorizontally(el){
 // Set by the TOC drawer's own drag (below) as soon as it takes a gesture.
 // readScroll's touchend runs before the drawer's, which is on an ancestor,
 // so the flag is still standing when the page-turn checks it.
-export let drawerDragActive = false;
+let drawerDragActive = false;
 
 // Other modules read these directly and change them through here.
 export function setDrawerDragActive(v){ return (drawerDragActive = v); }
 
+// what happens on the page, or in 쪽 넘김 on the bands above and below it
+function onPage(fn){ return (e)=>{ if(e.target.closest("#readScroll, .page-band")) fn(e); }; }
 const selecting = ()=>{ const s = window.getSelection(); return !!s && !s.isCollapsed; };
 
 /* ---- keys ---- */
@@ -108,11 +113,14 @@ function onKey(e){
   // a menu or window that is open has the keys; a row of choices that used
   // this one has said so
   if(e.defaultPrevented || !readerScreenVisible() || layersOpen()) return;
+  // the browser's own search sees only the chapters that are on the page
+  if((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyF" && !penMode){ e.preventDefault(); openFind(); return; }
   const t = e.target;
   if(t && (/INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable)) return;
   if(e.key==="Escape"){
     if(imgZoomEl){ closeImageZoom(); return; }
     if(hlBarEl){ closeHlBar(); return; }
+    if(find.q){ endFind(); return; }
     closeDrawer(); closeSettings(); setPenMode(false);
     return;
   }
@@ -158,7 +166,7 @@ const step = (d)=> paging() ? turnPage(d) : screenOn(d);
 let from = null;       // { x, y, wide } where the finger went down; null while it isn't a swipe
 let leaning = false;   // the text is following it
 function onTouchStart(e){
-  if(penMode) return;
+  if(pageIsPaper()) return;
   // A second finger makes it a pinch, not a swipe. The start was read off
   // the first finger and the end off whichever lifted first, so pinching
   // the text apart turned the chapter.
@@ -166,20 +174,19 @@ function onTouchStart(e){
   const t = e.touches[0];
   drawerDragActive = false;
   // enlarged by the browser itself, the finger moves the view around
-  const enlarged = window.visualViewport && window.visualViewport.scale > 1.01;
-  from = enlarged || selecting() ? null : { x: t.clientX, y: t.clientY, wide: scrollsHorizontally(e.target) };
+  from = enlarged() || penPress || penBusy() || selecting() ? null : { x: t.clientX, y: t.clientY, wide: scrollsHorizontally(e.target) };
 }
 // A page that was turned by a finger on it is all there is to look at now.
 // The buttons stay where they are for the next press.
 function turnByHand(d){ if(touchFirst()) showBars(false); turnPage(d); }
 function onTouchMove(e){
-  if(!from || from.wide || !paging() || penMode || e.touches.length !== 1) return;
+  if(!from || from.wide || !paging() || pageIsPaper() || e.touches.length !== 1) return;
   const dx = e.touches[0].clientX - from.x, dy = e.touches[0].clientY - from.y;
   if(!drawerDragActive && (leaning || (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)))){ leaning = true; inkGesturePreview(dx); }
 }
 function stand(turning){ leaning = false; inkGestureRelease(turning); }
 function onTouchEnd(e){
-  if(penMode || e.touches.length > 0) return;   // the gesture isn't over until every finger is up
+  if(pageIsPaper() || e.touches.length > 0) return;   // the gesture isn't over until every finger is up
   const start = from;
   from = null;
   if(!start || flowing()) return;
@@ -205,7 +212,7 @@ function onTouchEnd(e){
 /* ---- the wheel, in 쪽 넘김 (see wheel.js) ---- */
 function onWheel(e){
   const lines = e.deltaMode !== 0;     // asked first: Firefox then counts in lines
-  if(!paging() || e.ctrlKey || layersOpen() || !readerScreenVisible()) return;
+  if(e.ctrlKey || layersOpen() || !readerScreenVisible()) return;
   if(Math.abs(e.deltaX) > Math.abs(e.deltaY) && scrollsHorizontally(e.target)) return;    // a wide table, sideways
   e.preventDefault();
   const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX, size = Math.abs(d);
@@ -215,35 +222,44 @@ function onWheel(e){
   wheelRests(performance.now());
 }
 
+// Listened to only while pages are turned with it: a page that scrolls would
+// have to wait for the answer each time.
+const wheeled = onPage(onWheel);
+export function watchWheel(){ readScroll.parentElement[paging() ? "addEventListener" : "removeEventListener"]("wheel", wheeled, { passive: false }); }
+
 /* ---- taps ----
    What a tap must not be mistaken for: a link, a picture, a highlight, a
    control, the end of a text selection, or a pen stroke. */
 let tapHadSelection = false, tapHadBar = false;
-function onPress(){ tapHadSelection = selecting(); tapHadBar = !!hlBarEl; }
+let penPress = false;      // a pen that writes by itself never turns a page, not from beside the text either
+function onPress(e){ tapHadSelection = selecting(); tapHadBar = !!hlBarEl; penPress = penWrites && e.pointerType === "pen"; }
 function onTap(e){
-  if(penMode || tapHadSelection || tapHadBar || !touchFirst()) return;
+  if(pageIsPaper() || penPress || penBusy() || tapHadSelection || tapHadBar || !touchFirst()) return;
   const t = e.target;
   if(t && t.closest && t.closest("a, img, mark, button, input, select, textarea, canvas")) return;
   const d = tapTurns(e.clientX);
-  if(d) turnByHand(d);
-  else if(!overflowing(t)) showBars(barsHidden);      // that one opens large
+  if(d){ turnByHand(d); return; }
+  if(overflowing(t)) return;       // that one opens large
+  // with a pen that writes by itself, a finger puts its tools away
+  const tools = penMode;
+  if(tools) setPenMode(false);
+  showBars(tools || barsHidden);
 }
 
 // Ran as the page loaded; boot.js calls it once the elements are there.
 export function initNavigation(){
   document.addEventListener("keydown", onKey);
-  // the page, and in 쪽 넘김 the bands above and below it
-  const main = readScroll.parentElement, onPage = (fn)=> (e)=>{ if(e.target.closest("#readScroll, .page-band")) fn(e); };
+  const main = readScroll.parentElement;
   main.addEventListener("touchstart", onPage(onTouchStart), {passive:true});
   main.addEventListener("touchmove", onPage(onTouchMove), {passive:true});
   main.addEventListener("touchend", onPage(onTouchEnd), {passive:true});
   main.addEventListener("touchcancel", onPage(onTouchEnd), {passive:true});
-  main.addEventListener("wheel", onPage(onWheel), {passive:false});
+  watchWheel();
   main.addEventListener("pointerdown", onPage(onPress));
   main.addEventListener("click", onPage(onTap));
   // A mouse leaves the focus on what it pressed, and Space would press that
   // again — the next chapter, and the next — instead of reading on.
   readerScreen.addEventListener("click", (e)=>{
-    if(e.detail && e.target.closest("#prevBtn, #nextBtn, .next-card, .end-acts, .toc-item, .bm-go")) readScroll.focus({ preventScroll: true });
+    if(e.detail && e.target.closest("#prevBtn, #nextBtn, #findBar button, .next-card, .end-acts, .toc-item, .part-row, .bm-go")) readScroll.focus({ preventScroll: true });
   });
 }

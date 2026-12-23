@@ -37,7 +37,7 @@
   .search-field input{height:40px;}
   .search-clear{right:0; width:40px; height:40px; background:transparent;}
   .search-clear .icon{width:16px; height:16px;}
-  .cover-card .more-btn{width:40px; height:40px; right:-12px; bottom:-10px;}
+  .cover-card .more-btn{width:40px; height:40px; right:4px; bottom:4px;}
   .sel-check{width:24px; height:24px;}
   .sel-check svg{width:14px; height:14px;}
   .density-toggle > .seg-btn{width:40px;}
@@ -89,6 +89,7 @@
   .cv-title.long{font-size:12px;}
   .cover-foot .pbar{flex-basis:40px;}
   .list-card{padding:0 0 0 8px;}
+  .list-card .more-btn:focus-visible{outline-offset:-2px;}      /* it stands right at the edge */
   .list-prog{flex:0 0 auto;}
   .list-prog .pbar{display:none;}
   .app-update{flex-direction:column; align-items:stretch;}

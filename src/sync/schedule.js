@@ -2,7 +2,7 @@ import { syncNow } from "./engine.js";
 import {
   fb, syncDebounceTimer, setSyncDebounceTimer, syncInFlight, syncRetryTimer, setSyncRetryTimer,
   setSyncRetryDelay, syncRetryDelay, lastPublishedAt, seenCloudAt, remoteAtsDuringSync,
-  setUnsubLibrary, unsubLibrary, authDebug
+  setUnsubLibrary, unsubLibrary, authDebug, outOfStep
 } from "./state.js";
 
 /* ---- scheduling ------------------------------------------------------ */
@@ -10,7 +10,7 @@ import {
 // a multi-file drop becomes one sync rather than a dozen.
 // A sync already due sooner is kept: a slow-lane request (reading
 // position) must not push back one that is nearly due.
-export let syncDueAt = 0;
+let syncDueAt = 0;
 export function scheduleSync(delay){
   if(!fb || !fb.currentUser) return;
   const due = Date.now() + (delay || 1500);
@@ -49,6 +49,7 @@ export function watchCloud(uid){
       // sync a second time on every launch.
       if(syncInFlight){ remoteAtsDuringSync.add(at); return; }
       if(at && at === seenCloudAt) return;
+      outOfStep();
       scheduleSync(400);
     }, (e)=> authDebug("실시간 구독 오류: "+e)));
   }catch(e){ authDebug("실시간 구독 실패: "+e); }

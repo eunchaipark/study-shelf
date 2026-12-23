@@ -1,64 +1,87 @@
 import { syncBackGuard } from "../app/back.js";
 import { readerScreenVisible } from "../app/screens.js";
+import { dropDraft, keepDraftPics } from "./draft.js";
 import { $ } from "../core/dom.js";
-import { S } from "../core/storage.js";
-import { isOsFileDrag } from "../import/drop.js";
+import { readBook } from "../core/books.js";
+import { holdsFiles } from "../import/drop.js";
 import { readFileAsDataURL, IMAGE_EXT_RE } from "../import/upload.js";
 import { penMode } from "../ink/ink.js";
 import { setPenMode } from "../ink/tools.js";
 import { chapterChunks, renderChapterHtml } from "../reader/chapters.js";
 import { refreshMarks } from "../reader/marks.js";
+import { flushProgress } from "../reader/progress.js";
 import { readerScreen, libraryScreen, activeFile, readScroll } from "../reader/reader.js";
 import { fitScreen, relaid } from "../reader/resize.js";
-import { fileContentTs } from "../sync/merge.js";
+import { pageTools } from "../reader/tools.js";
 import { bodyMissing } from "../sync/payloads.js";
 import { afterMotion } from "../ui/motion.js";
 import { closeAllOverlays } from "../ui/overlays.js";
 import { renderAll } from "../ui/store.js";
+import { closeWayOut, toast } from "../ui/toast.js";
 import { openDialog } from "../ui/ui-state.js";
+import { readAt, showWritten } from "./spot.js";
 
 /* ---------------- md editor (new file + edit existing) ---------------- */
-export let editorScreen;
+let editorScreen;
 export let editorTitleInput;
 export let editorTextarea;
-export let editorPreviewScroll;
-export let editorPreviewPane;
+let editorPreviewScroll;
+let editorPreviewPane;
 export let editingFileId = null;
 export let editorOriginalTitle = "";
 export let editorOriginalText = "";
-export let editorPreviewOn = false;
+let editorPreviewOn = false;
 export let editorReturnScreen = "library"; // where to go back to: "library" or "reader" (opened editor from mid-read)
 export let editorPendingAssets = {}; // filename -> data URL; existing assets when editing, newly attached ones added on top
 // the body version the editor was opened on: if a sync brings in a newer
 // one while the editor is open, saving over it would erase that edit
 export let editorOpenedContentTs = 0;
 export let editorSaving = false;
-export let editorPreviewParts = [];  // [{ text, el }] per chapter, so typing re-renders only the chapter typed in
-export async function openEditor(f){
+let editorPreviewParts = [];  // [{ text, el }] per chapter, so typing re-renders only the chapter typed in
+/* f: the book, or null for a new one. draft: what had been written before the
+   app was closed under it (see draft.js). True once it is open. */
+export async function openEditor(f, draft){
   closeAllOverlays();
+  closeWayOut();
   // A book whose text hasn't arrived used to open as an empty editor, and
   // saving it published that emptiness as the newest version — erasing
   // the book on every device.
-  const body = f ? await S.getText("file-content:"+f.id) : "";
-  if(f && body == null){ bodyMissing(f); return; }
-  editorReturnScreen = readerScreenVisible() ? "reader" : "library";
+  let book = { text: "", pics: {}, at: 0 };
+  if(f){
+    try{ book = await readBook(f); }
+    catch(e){ console.warn("book not read", e); toast("책을 열지 못했어요. 앱을 다시 열어 주세요"); return false; }
+    if(book.text == null){ bodyMissing(f); return false; }
+  }
+  // a book on its way back to the shelf is closed already
+  editorReturnScreen = readerScreenVisible() && !readerScreen.classList.contains("screen-leave") ? "reader" : "library";
+  if(editorReturnScreen === "reader") flushProgress();
   if(penMode) setPenMode(false);       // left on under the editor, it took the first press of the back button
-  editingFileId = f ? f.id : null;
-  editorOpenedContentTs = f ? fileContentTs(f) : 0;
+  // a book deleted since is still the one it belongs to: saving it says so
+  editingFileId = f ? f.id : (draft && draft.id) || null;
+  editorOpenedContentTs = book.at;
   editorTitleInput.value = f ? f.title : "";
   editorOriginalTitle = editorTitleInput.value;
-  editorTextarea.value = body;
+  editorTextarea.value = book.text;
   editorOriginalText = editorTextarea.value;
-  editorPendingAssets = f ? (await S.getJSON("assets:"+f.id, {})) : {};
+  editorPendingAssets = book.pics;
+  if(draft){
+    editorTitleInput.value = draft.title || "";
+    editorTextarea.value = draft.text;
+    // the version it was begun on: a newer one that came in since is kept too
+    editorOpenedContentTs = draft.openedTs || 0;
+    Object.assign(editorPendingAssets, draft.pics);
+  }
   editorPreviewParts = [];
   editorPreviewPane.innerHTML = "";
   editorPreviewOn = false;
-  editorTextarea.style.flex = "";
-  editorPreviewScroll.style.flex = "";
+  // left alone, a caret starts at the end of what was put in
+  const at = draft ? draft.caret || 0 : f ? readAt(f, editorTextarea.value) : 0;
+  editorTextarea.setSelectionRange(at, at);
   applyEditorPreviewState();
   raiseEditor();
   editorTextarea.focus();
   syncBackGuard();
+  return true;
 }
 /* The editor comes up over the screen it was opened from and goes back down
    to it, as a book does over the shelf. That screen is only put away once it
@@ -77,6 +100,7 @@ function raiseEditor(){
 }
 export function lowerEditor(){
   const s = editorScreen;
+  dropDraft();
   s.classList.remove("arriving");
   s.classList.add("leaving");
   s.inert = true;
@@ -114,12 +138,16 @@ export function editorIsDirty(){
 }
 // desktop has room to show source and rendered preview side by side —
 // no need to toggle between them there, see the 960px CSS breakpoint
-export function isEditorSplitView(){ return window.innerWidth >= 960; }
+function isEditorSplitView(){ return window.innerWidth >= 960; }
 // Every pause in typing used to rebuild the whole book — markdown, math,
 // code colouring — which made a long book stutter in the side-by-side
 // view. Each chapter keeps its rendered element for as long as its text
 // is unchanged, so only the one being typed in is rendered again.
-export function renderEditorPreviewContent(){
+// follow: to where the caret is — it was just put there, or what is before it
+// typed. Otherwise the preview stays where it was scrolled to.
+async function renderEditorPreviewContent(follow, glide){
+  try{ await pageTools(editorTextarea.value); }
+  catch(e){ toast("미리보기를 준비하지 못했어요. 인터넷 연결을 확인해 주세요"); return; }
   const chunks = chapterChunks(editorTextarea.value, editorTitleInput.value.trim() || "제목 없음");
   const byText = new Map();
   for(const p of editorPreviewParts){
@@ -135,28 +163,29 @@ export function renderEditorPreviewContent(){
   });
   editorPreviewPane.replaceChildren(...next.map(p=> p.el));
   editorPreviewParts = next;
+  if(follow) showWritten(editorPreviewScroll, next, editorTextarea.value, editorTextarea.selectionStart, glide);
 }
-export function insertAtCursor(textarea, text){
-  const start = textarea.selectionStart, end = textarea.selectionEnd;
-  textarea.value = textarea.value.slice(0, start) + text + textarea.value.slice(end);
-  textarea.selectionStart = textarea.selectionEnd = start + text.length;
+// as if it were typed, so that it can be undone
+function insertAtCursor(textarea, text){
   textarea.focus();
+  if(document.execCommand("insertText", false, text)) return;
+  textarea.setRangeText(text, textarea.selectionStart, textarea.selectionEnd, "end");
 }
 // CommonMark only accepts a bare link destination with no whitespace and
 // balanced parentheses. A Windows/Android screenshot is named things like
 // "스크린샷 2026-01-01 (1).png", which has both — and marked then renders
 // the whole line as literal text, so the picture simply never appeared.
 // Angle brackets are the escape hatch the spec provides.
-export function mdLinkDest(name){
+function mdLinkDest(name){
   return /[\s()<>]/.test(name) ? "<" + name.replace(/([<>\\])/g, "\\$1") + ">" : name;
 }
-export function mdLinkText(name){
+function mdLinkText(name){
   return name.replace(/([\[\]\\])/g, "\\$1");
 }
 // Two files can arrive under one name (two folders' worth of
 // "screenshot.png"); without this the second overwrote the first and both
 // references in the document resolved to the same picture.
-export function uniqueAssetName(name){
+function uniqueAssetName(name){
   if(editorPendingAssets[name] === undefined) return name;
   const dot = name.lastIndexOf(".");
   const stem = dot > 0 ? name.slice(0, dot) : name;
@@ -167,7 +196,7 @@ export function uniqueAssetName(name){
 }
 // shared by the 이미지 button, dropping image files onto the editor, and
 // pasting an image (e.g. a screenshot) straight from the clipboard
-export async function attachEditorImages(imgFiles){
+async function attachEditorImages(imgFiles){
   if(!imgFiles.length) return;
   const inserts = [];
   for(const imf of imgFiles){
@@ -179,35 +208,36 @@ export async function attachEditorImages(imgFiles){
     }catch(err){}
   }
   if(inserts.length){
-    const needsLeadingBreak = editorTextarea.value.length && !editorTextarea.value.endsWith("\n");
+    const at = editorTextarea.selectionStart, needsLeadingBreak = at > 0 && editorTextarea.value[at - 1] !== "\n";
     insertAtCursor(editorTextarea, (needsLeadingBreak ? "\n" : "") + inserts.join("\n") + "\n");
     // a chapter that already named this picture renders differently now
     editorPreviewParts = [];
-    scheduleEditorPreviewRefresh();
+    scheduleEditorPreviewRefresh(true);
+    keepDraftPics();
   }
 }
-export let editorBody;
+let editorBody;
 export function applyEditorPreviewState(){
+  const shown = !editorPreviewScroll.classList.contains("hidden") && editorPreviewParts.length > 0;
   if(isEditorSplitView()){
     editorTextarea.classList.remove("hidden");
     editorPreviewScroll.classList.remove("hidden");
-    renderEditorPreviewContent();
+    renderEditorPreviewContent(!shown);
     return;
   }
   editorTextarea.classList.toggle("hidden", editorPreviewOn);
   editorPreviewScroll.classList.toggle("hidden", !editorPreviewOn);
   $("editorPreviewBtn").textContent = editorPreviewOn ? "편집" : "미리보기";
-  if(editorPreviewOn){
-    renderEditorPreviewContent();
-    editorPreviewScroll.scrollTop = 0;
-  }
+  if(editorPreviewOn) renderEditorPreviewContent(!shown);
 }
-export let editorPreviewDebounce = null;
-export function scheduleEditorPreviewRefresh(){
+let editorPreviewDebounce = null;
+let editorFollow = false;
+export function scheduleEditorPreviewRefresh(follow){
   if(!editorOpen()) return;
+  editorFollow = editorFollow || follow;
   if(!isEditorSplitView() && !editorPreviewOn) return; // preview pane not visible right now, nothing to refresh
   clearTimeout(editorPreviewDebounce);
-  editorPreviewDebounce = setTimeout(renderEditorPreviewContent, 250);
+  editorPreviewDebounce = setTimeout(()=>{ renderEditorPreviewContent(editorFollow, true); editorFollow = false; }, 250);
 }
 
 // Other modules read these directly and change them through here.
@@ -231,7 +261,7 @@ export function initEditor(){
   });
   editorBody = document.querySelector(".editor-body");
   editorBody.addEventListener("dragover", (e)=>{
-    if(!isOsFileDrag(e)) return;
+    if(!holdsFiles(e)) return;
     e.preventDefault();
     editorBody.classList.add("drag-over");
   });
@@ -239,11 +269,11 @@ export function initEditor(){
     if(e.target===editorBody || !editorBody.contains(e.relatedTarget)) editorBody.classList.remove("drag-over");
   });
   editorBody.addEventListener("drop", (e)=>{
-    if(!isOsFileDrag(e)) return;
+    if(!holdsFiles(e)) return;
     e.preventDefault();
     editorBody.classList.remove("drag-over");
-    const imgFiles = Array.from(e.dataTransfer.files || []).filter(f=> IMAGE_EXT_RE.test(f.name));
-    attachEditorImages(imgFiles);
+    const imgFiles = [...e.dataTransfer.files].filter(f=> IMAGE_EXT_RE.test(f.name));
+    if(imgFiles.length) attachEditorImages(imgFiles); else toast("이미지만 넣을 수 있어요");
   });
   // pasting an image (e.g. a screenshot copied to the clipboard) attaches
   // it the same way — browsers give pasted images a blank/generic name, so

@@ -4,24 +4,27 @@ import {
 } from "../core/state.js";
 import { readMode, storeMode } from "./mode.js";
 import { placeNow } from "./place.js";
-import { saveProgress } from "./progress.js";
+import { flushProgress, saveProgress } from "./progress.js";
 import {
   readerScreen, readScroll, setFontSize, fontSize, theme, setTheme, SCREEN_CLASSES,
   LINE_CHOICES, screenClass, lineFor, pageDrawn, redrawFor
 } from "./reader.js";
 import { relaid } from "./resize.js";
+import { serifFace } from "./tools.js";
 import { fadeIn, recolour } from "../ui/motion.js";
 import { notify } from "../ui/store.js";
 
 export const READ_SIZE_MIN = 10, READ_SIZE_MAX = 26;
+export const clampSize = (n)=> Math.max(READ_SIZE_MIN, Math.min(READ_SIZE_MAX, n));
 export function applyFont(){
-  setFontSize(Math.max(READ_SIZE_MIN, Math.min(READ_SIZE_MAX, fontSize)));
+  setFontSize(clampSize(fontSize));
   document.documentElement.style.setProperty("--read-size", fontSize+"px");
   notify();
   relaid();
 }
 export function applyReadStyle(){
   const line = lineFor();
+  if(readFamily !== "sans") serifFace();
   document.documentElement.style.setProperty("--read-line", String(line));
   document.documentElement.style.setProperty("--read-font", isReadFamily(readFamily) ? READ_FAMILIES[readFamily] : READ_FAMILIES.sans);
   notify();
@@ -48,8 +51,8 @@ export function applyTheme(){
 }
 // "직접" theme: colors are a global preference (shared across every book),
 // picking either one live-previews and switches the active book to it.
-export let customThemeSaveTimer = null;
-export function scheduleCustomThemeSave(){
+let customThemeSaveTimer = null;
+function scheduleCustomThemeSave(){
   clearTimeout(customThemeSaveTimer);
   customThemeSaveTimer = setTimeout(()=>{ saveProgress(); persistPrefs(); }, 150);
 }
@@ -59,12 +62,14 @@ export function scheduleCustomThemeSave(){
 export function chooseMode(mode){
   if(mode === readMode()) return;
   const place = pageDrawn() ? placeNow() : null;
+  flushProgress();
   storeMode(mode);
   if(pageDrawn()) redrawFor(place);
   fadeIn(readScroll);
   notify();
 }
-export function stepFont(by){ setFontSize(fontSize + by); applyFont(); saveProgress(); }
+// more: another step may follow right behind this one
+export function stepFont(by, more){ setFontSize(fontSize + by); applyFont(); if(!more) saveProgress(); }
 export function chooseLine(choice){
   if(!Object.keys(readLineByScreen).length){
     const shared = LINE_CHOICES.includes(Number(readLine)) ? Number(readLine) : 1.85;

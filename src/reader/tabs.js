@@ -4,18 +4,16 @@
    this device's own business and isn't synced; where each was left is, as
    it always has been, in the book's own record. */
 import { readerScreenVisible } from "../app/screens.js";
+import { local } from "../core/local.js";
 import { files } from "../core/state.js";
 import { notify } from "../ui/store.js";
 import { leaveReader } from "./navigation.js";
 import { activeFile, openBook } from "./reader.js";
 
 const KEY = "reader.tabs", MOST = 10;
-let tabs = [];      // [{ id, at }] in the order shown; at: when it was last on screen
-try{
-  const kept = JSON.parse(localStorage.getItem(KEY) || "[]");
-  if(Array.isArray(kept)) tabs = kept.filter(t=> t && typeof t.id === "string").map(t=> ({ id: t.id, at: Number(t.at) || 0 })).slice(0, MOST);
-}catch(e){}
-function keep(){ try{ localStorage.setItem(KEY, JSON.stringify(tabs)); }catch(e){} }
+let tabs = local.read(KEY);      // [{ id, at }] in the order shown; at: when it was last on screen
+tabs = Array.isArray(tabs) ? tabs.filter(t=> t && typeof t.id === "string").map(t=> ({ id: t.id, at: Number(t.at) || 0 })).slice(0, MOST) : [];
+function keep(){ local.set(KEY, JSON.stringify(tabs)); }
 
 const bookOf = (t)=> files.find(f=> f.id === t.id);
 export function openTabs(){ return tabs.map(bookOf).filter(Boolean); }

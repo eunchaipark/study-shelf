@@ -1,14 +1,13 @@
-import { blocksToMarkdown } from "./blocks.js";
-import { userError, loadScriptOnce } from "./convert.js";
+import { blocksToMarkdown, boxedLine } from "./blocks.js";
+import { userError, loadTool } from "./convert.js";
 import { styleHeadingLevel, assignHeadings } from "./headings.js";
-import { boxedLine } from "./pdf.js";
 
 /* ---- 한글 (.hwpx) ----
    A zip of XML (OWPML): sections of paragraphs made of runs of text, with
    tables and pictures inside runs. Character sizes and style names come
    from the header, and decide the headings. */
 export async function convertHwpx(buf){
-  await loadScriptOnce("./vendor/jszip/jszip.min.js");
+  await loadTool("./vendor/jszip/jszip.min.js");
   let zip;
   try{ zip = await JSZip.loadAsync(buf); }
   catch(e){ throw userError("한글(hwpx) 파일을 열지 못했어요 · 파일이 손상됐을 수 있어요"); }
@@ -160,11 +159,12 @@ export async function convertHwpx(buf){
       if(cap && cap.below) blocks.push({ type: "p", text: cap.text, size: cap.size });
     }
   };
+  let unread = 0;
   for(const path of sections){
     const doc = await xml(path);
-    if(!doc) continue;
+    if(!doc){ unread++; continue; }
     for(const p of kids(doc.documentElement, "p")) await emitPara(p);
   }
   assignHeadings(blocks);
-  return { text: blocksToMarkdown(blocks), assets };
+  return { text: blocksToMarkdown(blocks), assets, note: unread ? "읽지 못해 빠진 부분이 있어요" : "" };
 }

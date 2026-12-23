@@ -7,7 +7,6 @@ import { folderPathLabel } from "../../library/folders.js";
 import { stopPicking } from "../../ui/shelf-nav.js";
 import { toast } from "../../ui/toast.js";
 import { closeDialog, ui } from "../../ui/ui-state.js";
-import { Highlights } from "../library/Highlights.jsx";
 import { Button } from "../ui/Button.jsx";
 import { Dialog, Leaving } from "../ui/Dialog.jsx";
 import { Settings } from "./Settings.jsx";
@@ -102,11 +101,6 @@ function Window({ d }){
     case "leaveEditor": return <Confirm title="저장하지 않고 나갈까요?" no="계속 쓰기" yes="나가기" onYes={closeEditor}><p>고친 내용이 사라져요.</p></Confirm>;
     case "settings": return <Settings />;
     case "install": return <Install {...d} />;
-    case "bookHighlights": return (
-      <Dialog title="하이라이트" closable sheet className="hl-index" onClose={closeDialog}>
-        <div className="hl-index-body"><Highlights fileId={d.id} onOpen={closeDialog} /></div>
-      </Dialog>
-    );
     default: return null;
   }
 }

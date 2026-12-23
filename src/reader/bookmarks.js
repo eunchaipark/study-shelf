@@ -8,7 +8,8 @@ import { readerBlocks } from "./highlights.js";
 import { goToPlace } from "./jump.js";
 import { MARKS_SYNC_DELAY } from "./marks.js";
 import { placeNow, viewBand } from "./place.js";
-import { activeFile, activeChapters, chapterIdx } from "./reader.js";
+import { stayHere } from "./progress.js";
+import { activeFile, activeChapters, chapterIdx, chapterOnceRenewed } from "./reader.js";
 import { clipText, mergeBookmarks, setBookmarks, liveBookmarks } from "../sync/merge.js";
 import { notify } from "../ui/store.js";
 import { toast } from "../ui/toast.js";
@@ -17,7 +18,7 @@ import { toast } from "../ui/toast.js";
    A bookmark is put on the paragraph at the top of the screen, and the
    button shows filled while one is in view — tapped then, it takes that
    one out again. The 책갈피 tab beside the contents lists them all. */
-export let chapterBms = [];          // [{ m, el }] for the chapters on the page
+let chapterBms = [];          // [{ m, el }] for the chapters on the page
 // a block's opening words as they read: formulas carry their TeX source
 // as hidden text, which is not what anyone would recognise in a list
 export function blockSnippet(el){
@@ -46,7 +47,7 @@ export function currentAnchor(){
   const p = placeNow();
   return p && { ...p, t: blockSnippet(readerBlocks()[p.b]) };
 }
-export function bookmarksInView(){
+function bookmarksInView(){
   if(!chapterBms.length) return [];
   const { top, bottom } = viewBand();
   return chapterBms.filter(({ m, el })=>{
@@ -57,14 +58,14 @@ export function bookmarksInView(){
   });
 }
 export let bookmarkHere = false;   // one is in view: the button is filled
-export function updateBookmarkBtn(){
+function updateBookmarkBtn(){
   const on = bookmarksInView().length > 0;
   if(on === bookmarkHere) return;
   bookmarkHere = on;
   notify();
 }
 // scrolling a chapter with no bookmarks in it costs nothing
-export let bmCheckQueued = false;
+let bmCheckQueued = false;
 export function queueBookmarkCheck(){
   if(bmCheckQueued || !chapterBms.length) return;
   bmCheckQueued = true;
@@ -99,7 +100,7 @@ export function bookmarkRows(){
 }
 // the clock moves as for any other change to the record, so a version
 // without bookmarks still carries the newest list around whole
-export function saveBookmarks(f, list){
+function saveBookmarks(f, list){
   if(!f || !files.includes(f)) return;
   setBookmarks(f, list);
   f.updatedTs = later(f.updatedTs);
@@ -115,14 +116,15 @@ export function removeBookmarks(f, ids, undoable){
   if(!undoable) return;
   toast(gone.length > 1 ? "책갈피 " + gone.length + "개를 뺐어요" : "책갈피를 뺐어요", "되돌리기", ()=> saveBookmarks(f, mergeBookmarks(f.bookmarks, gone.map((m, k)=> Object.assign({}, m, { ts: later(tombs[k].ts) })))));
 }
-export function toggleBookmark(){
+export async function toggleBookmark(){
   if(!activeFile || !readerScreenVisible()) return;
-  const here = bookmarksInView();
-  if(here.length){ removeBookmarks(activeFile, here.map(x=> x.m.id), true); return; }
+  stayHere();
+  const f = activeFile, here = bookmarksInView();
+  if(here.length){ removeBookmarks(f, here.map(x=> x.m.id), true); return; }
   const a = currentAnchor();
   if(!a) return;
-  const m = { id: genId(), ch: chapterIdx, b: a.b, o: a.o, t: a.t, ts: Date.now() };
-  saveBookmarks(activeFile, mergeBookmarks(activeFile.bookmarks, [m]));
+  const m = { id: genId(), ch: await chapterOnceRenewed(chapterIdx), b: a.b, o: a.o, t: a.t, ts: Date.now() };
+  saveBookmarks(f, mergeBookmarks(f.bookmarks, [m]));
   toast(firstTime("bookmarks") ? "책갈피를 꽂았어요 · 목차 옆 탭에 모여요" : "책갈피를 꽂았어요");
 }
 export function goToBookmark(m){

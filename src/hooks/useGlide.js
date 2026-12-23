@@ -27,7 +27,7 @@ function move(box, was, now, ms){
     // React is done with it: it stays only as a picture, on its way out
     const el = q.el;
     el.removeAttribute("data-id"); el.removeAttribute("id"); el.inert = true;
-    el.style.cssText = `position:absolute; margin:0; left:${q.x}px; top:${q.y}px; width:${q.w}px; height:${q.h}px; pointer-events:none;`;
+    el.style.cssText = `position:absolute; box-sizing:border-box; margin:0; left:${q.x}px; top:${q.y}px; width:${q.w}px; height:${q.h}px; pointer-events:none;`;
     box.append(el);
     const gone = ()=> el.remove();
     el.animate([{}, { opacity: 0, transform: "scale(.97)" }], { duration: lasts(DUR_OUT), easing: EASE, fill: "forwards" }).finished.then(gone, gone);

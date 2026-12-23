@@ -1,5 +1,5 @@
 import { lastSyncTs, syncState, setSyncState, syncErrorMsg, setSyncErrorMsg } from "./state.js";
-import { paintRailSync } from "../ui/store.js";
+import { notify } from "../ui/store.js";
 
 /* ---- status reporting ------------------------------------------------
    A failing sync used to show up only as a 10px dot's tooltip, which on a
@@ -34,5 +34,5 @@ export function syncStatusLabel(){
 export function setSyncStatus(state, msg){
   setSyncState(state);
   setSyncErrorMsg(msg || null);
-  paintRailSync();
+  notify();
 }

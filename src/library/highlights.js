@@ -13,23 +13,22 @@ import { hlTsMap } from "../reader/highlights.js";
    [{ file, latest, count, chapters: [{ idx, title, marks }] }]. A title of
    "" is the book's own, which stands over it already. */
 export async function collectHighlights(fileId){
-  const out = [];
-  for(const f of files){
-    if(fileId && f.id !== fileId) continue;
-    let chunks = null, latest = 0, count = 0;   // split once per book, and only for a book with marks
-    const chapters = [];
-    for(const idx of Object.keys(hlTsMap(f)).map(Number).sort((a, b)=> a - b)){
-      const list = await S.getJSON("hl:"+f.id+":"+idx, null);
-      // a word that was explained and not coloured isn't a marked passage
-      const marks = (list || []).filter(h=> h && (h.color || !h.note)).sort((a, b)=> a.block - b.block || a.start - b.start);
-      if(!marks.length) continue;
-      if(!chunks) chunks = chapterChunks(await contentFor(f), f.title);
-      const title = chunks[idx] ? chunks[idx].title : "챕터 " + (idx + 1);
-      chapters.push({ idx, title: title === f.title ? "" : title, marks });
-      count += marks.length;
-      latest = Math.max(latest, ...marks.map(h=> h.ts || 0));
-    }
-    if(count) out.push({ file: f, latest, count, chapters });
+  const books = await Promise.all(files.filter(f=> !fileId || f.id === fileId).map(marksOf));
+  return books.filter(Boolean).sort((a, b)=> b.latest - a.latest);
+}
+async function marksOf(f){
+  const lists = await Promise.all(Object.keys(hlTsMap(f)).map(Number).sort((a, b)=> a - b).map(async (idx)=>{
+    const list = await S.get("hl:"+f.id+":"+idx);
+    // a word that was explained and not coloured isn't a marked passage
+    return { idx, marks: (list || []).filter(h=> h && (h.color || !h.note)).sort((a, b)=> a.block - b.block || a.start - b.start) };
+  }));
+  const chapters = lists.filter(ch=> ch.marks.length), all = chapters.flatMap(ch=> ch.marks);
+  if(!all.length) return null;
+  // the text is read and split only for a book with marks, for the names
+  const chunks = chapterChunks(await contentFor(f), f.title);
+  for(const ch of chapters){
+    const title = chunks[ch.idx] ? chunks[ch.idx].title : "챕터 " + (ch.idx + 1);
+    ch.title = title === f.title ? "" : title;
   }
-  return out.sort((a, b)=> b.latest - a.latest);
+  return { file: f, latest: Math.max(...all.map(h=> h.ts || 0)), count: all.length, chapters };
 }

@@ -4,9 +4,9 @@ import { fitEnd, flowRelaid } from "./flow.js";
 import { flowing, paging } from "./mode.js";
 import { repaginate } from "./pages.js";
 import { measureInset, restoreHold } from "./place.js";
-import { updateProgress } from "./progress.js";
+import { noteLook, sameLook, samePlace, sizeOn, updateProgress } from "./progress.js";
 import {
-  readScroll, readInner, activeFile, pageDrawn, setFontSize, screenClass, fontFor, fontScreen, setFontScreen
+  readScroll, readInner, activeFile, pageDrawn, setFontSize, screenClass, fontScreen, setFontScreen
 } from "./reader.js";
 import { applyFont, applyReadStyle } from "./type.js";
 
@@ -22,6 +22,7 @@ export function relaid(){
   if(paging()) repaginate(); else restoreHold();
   inkSoon();
   updateProgress();
+  samePlace();
 }
 // The first of a burst at once, the rest when it is over: a panel sliding
 // open changes the width every frame, and the ink surface is as large as
@@ -44,10 +45,12 @@ function layInk(){
 export function fitScreen(){
   const next = screenClass();
   if(next === fontScreen || !readerScreenVisible()) return;
+  if(activeFile) noteLook();
   setFontScreen(next);
-  if(activeFile) setFontSize(fontFor(activeFile.progress, next));
+  if(activeFile) setFontSize(sizeOn(next));
   applyFont();
   applyReadStyle();
+  sameLook();
 }
 
 let sizes = null;

@@ -1,6 +1,7 @@
 /* ============ THE PAGE ITSELF ============
    Rendered markdown: the reader's page and the editor's preview. */
-.read-scroll{flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; background:var(--read-bg, var(--bg-app)); scroll-behavior:smooth;}
+/* contained: nothing in a book can lie over the bars, or hang in the window */
+.read-scroll{flex:1; overflow-y:auto; contain:layout; -webkit-overflow-scrolling:touch; background:var(--read-bg, var(--bg-app)); scroll-behavior:smooth;}
 /* The column's width is taken from the pane it sits in, not the screen:
    sized off the viewport, a tablet with the contents panel open (or the
    editor's half-width preview) gave the text the whole pane and left it
@@ -46,6 +47,8 @@
   font-weight:600; line-height:1.4; margin:2em 0 .7em; color:inherit; letter-spacing:-.02em;
 }
 .read-inner > :first-child{margin-top:0;}
+/* a block of the text with nothing to see in it, but in its place (see chapters.js) */
+.read-inner > style{display:block; height:0; margin:0;}
 /* a chapter that is only its title: a title page, centred in the pane, with
    the way on (.read-end) in sight under it */
 .read-inner.cover{min-height:calc(100% - var(--end-h, 0px)); display:flex; flex-direction:column; justify-content:center; padding-bottom:18vh;}
@@ -180,6 +183,12 @@
 }
 .read-inner li:has(> input[type="checkbox"]:checked:first-child){color:var(--read-muted);}
 
+/* a word that is being looked for, and the one of them that was gone to */
+:is(.read-inner, .read-inner *)::highlight(found){background-color:rgba(255,196,60,.42);}
+:is(.read-inner, .read-inner *)::highlight(found-here){background-color:#F59E2C; color:#1d1e21;}
+/* where the browser has no such thing (see frameIt in find.js) */
+.found-frame{position:absolute; border-radius:var(--r-xs); background:rgba(245,158,44,.42); pointer-events:none; animation:fade-out .4s 2s var(--ease) both;}
+
 /* math (KaTeX) */
 .read-inner .katex-display{overflow-x:auto; overflow-y:hidden; padding:.3em 0; margin:0 0 1.2em;}
 .read-inner .katex{font-size:1.05em;}
@@ -218,7 +227,9 @@
 /* Whatever changes above the line being read, place.js puts it back there;
    the browser doing the same would do it twice. Positioned, so that every
    offset in the page is counted from here. */
-#readScroll{position:relative; overflow-anchor:none;}
+/* two fingers set the size of the type here (see pinch.js) */
+#readScroll{position:relative; overflow-anchor:none; touch-action:pan-x pan-y;}
+#readScroll.enlarged{touch-action:auto;}
 #readScroll:focus{outline:none;}
 :root[data-motion="off"] .read-scroll{scroll-behavior:auto;}
 

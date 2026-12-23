@@ -1,14 +1,13 @@
-import { blocksToMarkdown } from "./blocks.js";
-import { userError, loadScriptOnce } from "./convert.js";
+import { blocksToMarkdown, boxedLine } from "./blocks.js";
+import { userError, loadTool } from "./convert.js";
 import { styleHeadingLevel, assignHeadings } from "./headings.js";
-import { boxedLine } from "./pdf.js";
 
 /* ---- 한글 (.hwp) ----
    The older binary format: a compound file (the same container old .doc
    files use) whose BodyText sections are deflated streams of tagged
    records. Text, table structure, type sizes and style names are read;
    pictures and drawn objects are not. */
-export const HWP_TAG = { CHAR_SHAPE: 21, STYLE: 26, PARA_HEADER: 66, PARA_TEXT: 67, PARA_CHAR_SHAPE: 68, CTRL_HEADER: 71, LIST_HEADER: 72, TABLE: 77 };
+const HWP_TAG = { CHAR_SHAPE: 21, STYLE: 26, PARA_HEADER: 66, PARA_TEXT: 67, PARA_CHAR_SHAPE: 68, CTRL_HEADER: 71, LIST_HEADER: 72, TABLE: 77 };
 export async function convertHwp(buf){
   // 한글 97 (3.0) files are not compound files at all — they start with
   // the same words in plain text — and the container reader took them
@@ -19,7 +18,7 @@ export async function convertHwp(buf){
     if(new TextDecoder("latin1").decode(lead).startsWith("HWP Document File")) throw userError("한글 97 같은 아주 오래된 형식은 읽을 수 없어요 · 한글에서 HWPX로 저장해 올려주세요");
     throw userError("한글(hwp) 파일을 열지 못했어요 · 파일이 손상됐을 수 있어요");
   }
-  await loadScriptOnce("./vendor/cfb/cfb.min.js");
+  await loadTool("./vendor/cfb/cfb.min.js");
   let cfb;
   try{ cfb = CFB.read(new Uint8Array(buf), { type: "array" }); }
   catch(e){ throw userError("한글(hwp) 파일을 열지 못했어요 · 파일이 손상됐을 수 있어요"); }
@@ -42,7 +41,7 @@ export async function convertHwp(buf){
   // away whatever it hadn't handed over yet — a long chapter came out cut
   // at 128KB with no sign anything was missing. fflate stops at the end of
   // the data and ignores what follows.
-  await loadScriptOnce("./vendor/fflate/fflate.min.js");
+  await loadTool("./vendor/fflate/fflate.min.js");
   const inflate = async (data)=>{
     if(!compressed) return data;
     try{ return fflate.inflateSync(data); }

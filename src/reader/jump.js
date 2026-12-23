@@ -9,7 +9,7 @@ import { readerBlocks } from "./highlights.js";
 import { paging } from "./mode.js";
 import { pageCount, pageNo } from "./pages.js";
 import { goTo } from "./place.js";
-import { chapterFrac } from "./progress.js";
+import { chapterFrac, saveSoon } from "./progress.js";
 import { activeFile, chapterIdx, openBook, renderChapter } from "./reader.js";
 
 // begun and not finished: neither at its first lines nor at its last
@@ -22,16 +22,16 @@ function midway(){
 export function goToPlace(p){
   if(p.ch !== chapterIdx){ renderChapter(p.ch, { at: p, announce: false }); return; }
   const blocks = readerBlocks(), i = bookmarkBlock(p, blocks);
-  if(i >= 0) goTo(blocks[i], p.o);
+  if(i >= 0){ goTo(blocks[i], p.o); saveSoon(); }
 }
-// A link in the text was followed (`link`): the way back is to the link,
-// wherever it stood.
-export function offerWayBack(go, link){
-  const id = activeFile && activeFile.id, from = chapterIdx, place = link || midway() ? currentAnchor() : null;
+// why: what is said of it where the way back is wanted from anywhere — a link
+// in the text was followed, another device had read on.
+export function offerWayBack(go, why, back = "읽던 곳으로"){
+  const id = activeFile && activeFile.id, from = chapterIdx, place = why || midway() ? currentAnchor() : null;
   go();
-  if(!place || !activeFile || activeFile.id !== id || (chapterIdx === from && !link)) return;
-  toast(link ? "링크를 따라 옮겼어요" : "다른 장으로 옮겼어요", "읽던 곳으로", async ()=>{
+  if(!place || !activeFile || activeFile.id !== id || (chapterIdx === from && !why)) return;
+  toast(why || "다른 장으로 옮겼어요", back, async ()=>{
     if(!activeFile || activeFile.id !== id || !readerScreenVisible()) await openBook(id);
     if(activeFile && activeFile.id === id) goToPlace({ ch: from, ...place });
-  });
+  }, true);
 }

@@ -69,7 +69,7 @@ export async function deleteBooks(ids){
     for(const idx of tomb.ink) keys.push("ink:"+f.id+":"+idx);
     for(const idx of Object.keys(hlTsMap(f))) keys.push("hl:"+f.id+":"+idx);
   }
-  await S.delAll(keys);
+  await S.del(...keys);
   return gone.length;
 }
 
@@ -78,7 +78,7 @@ export function createFolder(value, parentId){
   if(!name) return false;
   folders.push({id:genId(), name, parentId: parentId || null, updatedTs: Date.now()});
   persistFolders();
-  if(parentId) expandedFolders.add(parentId); // reveal it in the tree immediately, not just after a manual expand
+  if(parentId) expandedFolders.add(parentId);
   renderAll();
   return true;
 }
@@ -91,6 +91,17 @@ export function renameFolder(id, value){
   persistFolders();
   renderAll();
   return true;
+}
+
+// Into another folder, or to the top; not into itself or one of its own.
+export function moveFolder(id, parentId){
+  const fo = folders.find(x=> x.id === id), to = parentId || null;
+  if(!fo || (fo.parentId || null) === to || descendantFolderIds(id).includes(to)) return;
+  fo.parentId = to;
+  fo.updatedTs = later(fo.updatedTs);
+  persistFolders();
+  if(to) expandedFolders.add(to);      // to be seen where it went
+  renderAll();
 }
 
 // what deleting a folder would take with it, for the question asked first

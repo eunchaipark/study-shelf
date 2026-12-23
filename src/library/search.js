@@ -2,7 +2,6 @@ import { files, searchQuery } from "../core/state.js";
 import { S } from "../core/storage.js";
 import { DOC_EXT_RE } from "../import/convert.js";
 import { mapOutsideCode, chapterChunks } from "../reader/chapters.js";
-import { readInner } from "../reader/reader.js";
 import { fileContentTs } from "../sync/merge.js";
 import { renderAll } from "../ui/store.js";
 
@@ -15,10 +14,10 @@ import { renderAll } from "../ui/store.js";
    dropped the moment that book is edited. The scan itself is cancellable:
    a newer query abandons the one in flight rather than racing it to the
    render. */
-export const contentCache = new Map();   // id -> { ts, text, lower }
-export let contentHits = [];             // [{ file, chapterIdx, chapterTitle, snippet, at }]
-export let contentSearchRun = 0;
-export let contentSearchTimer = null;
+const contentCache = new Map();   // id -> { ts, text, lower }
+export let contentHits = [];             // [{ file, chapterIdx, chapterTitle, snippet }]
+let contentSearchRun = 0;
+let contentSearchTimer = null;
 export let contentSearchBusy = false;
 export const CONTENT_HIT_LIMIT = 60;
 // One search over a large shelf would otherwise leave every book's text
@@ -27,20 +26,22 @@ export const CONTENT_HIT_LIMIT = 60;
 // used to evict the oldest instead, and a search walks the shelf in the
 // same order every time, so on a big shelf each read pushed out exactly
 // the book the next query wanted first: every keystroke re-read every book.
-export const CONTENT_CACHE_CHARS = 12000000;   // text plus its lowercase copy
-export let contentCacheChars = 0;
+const CONTENT_CACHE_CHARS = 12000000;   // text plus its lowercase copy
+let contentCacheChars = 0;
 export function dropCachedContent(id){
   const hit = contentCache.get(id);
   if(!hit) return;
   contentCacheChars -= hit.text.length * 2;
   contentCache.delete(id);
 }
-export async function contentEntry(f){
+async function contentEntry(f){
   const ts = fileContentTs(f);
   const hit = contentCache.get(f.id);
   if(hit && hit.ts === ts) return hit;
   dropCachedContent(f.id);
-  const text = (await S.getText("file-content:"+f.id)) || "";
+  let text;
+  try{ text = (await S.read("file-content:"+f.id)) || ""; }
+  catch(e){ return { ts, text: "", lower: "" }; }       // looked for again the next time
   // two scans can miss the same book at once; the second must not count
   // it into the budget again
   const raced = contentCache.get(f.id);
@@ -55,7 +56,7 @@ export async function contentEntry(f){
 }
 export async function contentFor(f){ return (await contentEntry(f)).text; }
 // lowercased once per body, not once per query
-export function lowerOf(entry){
+function lowerOf(entry){
   if(entry.lower === null) entry.lower = searchText(entry.text).toLowerCase();
   return entry.lower;
 }
@@ -67,9 +68,9 @@ export function lowerOf(entry){
 // Word's text arrive in, each within one line — and never inside code:
 // "i<n" in a loop, or "List<String>", used to swallow everything up to the
 // next ">" in the book, and what lay between could not be found.
-export const SEARCH_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: "\"", nbsp: " " };
-export const SEARCH_TAG_RE = /<\/?(?:table|thead|tbody|tfoot|tr|td|th|caption|colgroup|col|p|br|img|span|div|strong|b|em|i|u|s|del|ins|sup|sub|a|ul|ol|li|h[1-6]|hr|mark|small|blockquote)\b[^>\n]*>/gi;
-export function searchText(t){
+const SEARCH_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: "\"", nbsp: " " };
+const SEARCH_TAG_RE = /<\/?(?:table|thead|tbody|tfoot|tr|td|th|caption|colgroup|col|p|br|img|span|div|strong|b|em|i|u|s|del|ins|sup|sub|a|ul|ol|li|h[1-6]|hr|mark|small|blockquote)\b[^>\n]*>/gi;
+function searchText(t){
   return mapOutsideCode(String(t), (seg)=>{
     // an escaped "\<b\>" is text, so escapes are held aside while tags go
     const kept = [];
@@ -97,7 +98,7 @@ export function plainish(t){
 // A converted document's "*", ">" and "|" are its own characters, not
 // markup (its markup is only headings, "- " items, bold lines and
 // pictures), so they stay in its snippets: "<표 3.1-11>", "합계*".
-export function docPlainish(t){
+function docPlainish(t){
   return t
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
@@ -110,8 +111,7 @@ export function docPlainish(t){
    of a word. SEAM holds the place of the word itself while its surroundings
    are tidied, so a space stays between them only where the book has one. */
 const SEAM = "\u0001";
-export function makeSnippet(text, at, len, clean){
-  clean = clean || plainish;
+function makeSnippet(text, at, len, clean){
   const para = text.lastIndexOf("\n\n", at);
   let start = para < 0 ? 0 : para + 2;
   const cut = at - start > 45;
@@ -126,7 +126,7 @@ export function makeSnippet(text, at, len, clean){
     tail: clean(SEAM + text.slice(at + len, end)).replace(SEAM, "") + (end < text.length ? "…" : ""),
   };
 }
-export async function runContentSearch(q){
+async function runContentSearch(q){
   const run = ++contentSearchRun;
   const needle = q.toLowerCase();
   contentSearchBusy = true;
@@ -150,7 +150,6 @@ export async function runContentSearch(q){
   if(run !== contentSearchRun) return;
   contentHits = out;
   contentSearchBusy = false;
-  // the rail's result count includes these, so it is redrawn too
   renderAll();
 }
 export function scheduleContentSearch(){
@@ -165,41 +164,3 @@ export function scheduleContentSearch(){
   contentSearchBusy = true;
   contentSearchTimer = setTimeout(()=> runContentSearch(q), 220);
 }
-/* Carried into the reader so the word can be marked and scrolled to,
-   rather than dropping the reader at the top of a chapter and leaving the
-   finding to be done twice. */
-export let pendingSearchTerm = null;
-export function highlightInChapter(term){
-  if(!term) return null;
-  const needle = term.toLowerCase();
-  const walker = document.createTreeWalker(readInner, NodeFilter.SHOW_TEXT, {
-    acceptNode(n){
-      if(!n.nodeValue || n.nodeValue.toLowerCase().indexOf(needle) === -1) return NodeFilter.FILTER_REJECT;
-      return NodeFilter.FILTER_ACCEPT;
-    }
-  });
-  const nodes = [];
-  let n;
-  while((n = walker.nextNode())) nodes.push(n);
-  let first = null;
-  for(const node of nodes){
-    const text = node.nodeValue, lower = text.toLowerCase();
-    const frag = document.createDocumentFragment();
-    let i = 0, at;
-    while((at = lower.indexOf(needle, i)) !== -1){
-      if(at > i) frag.appendChild(document.createTextNode(text.slice(i, at)));
-      const mark = document.createElement("mark");
-      mark.className = "search-hit";
-      mark.textContent = text.slice(at, at + needle.length);
-      frag.appendChild(mark);
-      if(!first) first = mark;
-      i = at + needle.length;
-    }
-    if(i < text.length) frag.appendChild(document.createTextNode(text.slice(i)));
-    node.parentNode.replaceChild(frag, node);
-  }
-  return first;
-}
-
-// Other modules read these directly and change them through here.
-export function setPendingSearchTerm(v){ return (pendingSearchTerm = v); }

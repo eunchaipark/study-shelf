@@ -16,15 +16,15 @@ export function styleHeadingLevel(name){
   return null;
 }
 // "<그림 3.1-1> …", "[표 2] …": a caption, however it is set
-export const CAPTION_RE = /^[<\[〈《(【]?\s*(그림|표|사진|도면|Figure|Fig\.?|Table)\s*[\dⅠ-Ⅻ]/i;
+const CAPTION_RE = /^[<\[〈《(【]?\s*(그림|표|사진|도면|Figure|Fig\.?|Table)\s*[\dⅠ-Ⅻ]/i;
 // A numbered section and its depth: "2.7.1 상위계획 검토" (3), "1.0 서론"
 // (1), and — set larger or bold, since a plain list looks the same —
 // "1. 설치 개요", "Ⅱ. 본론", "제3장 종합분석" (1).
 // "2.5 이상인 지점은…", "1.5 배 증가": a quantity starting a sentence —
 // the word carrying a particle ("이상인", "정도의"), or "배" alone; bare,
 // "이상 탐지" and "정도 관리" are section names
-export const QUANTITY_RE = /^\d+(?:\.\d+)+\s*(?:(?:이상|이하|미만|초과|가량|정도|내외|수준)[인의은는이가을를로으와과에도만]|(?:배|퍼센트|%)(?=[\s,.)]|[인의은는이가을를로으와과에도만]|$))/;
-export function sectionDepth(t, emphasized){
+const QUANTITY_RE = /^\d+(?:\.\d+)+\s*(?:(?:이상|이하|미만|초과|가량|정도|내외|수준)[인의은는이가을를로으와과에도만]|(?:배|퍼센트|%)(?=[\s,.)]|[인의은는이가을를로으와과에도만]|$))/;
+function sectionDepth(t, emphasized){
   let m = /^(\d{1,2}(?:\.\d{1,2}){1,3})\.?\s+[가-힣A-Z]/.exec(t);
   if(m && QUANTITY_RE.test(t)) return 0;
   if(m){
@@ -37,7 +37,7 @@ export function sectionDepth(t, emphasized){
   return 0;
 }
 // a table-of-contents line: dot leaders, or a "3-12" page number at the end
-export const TOC_LINE_RE = /([.·…‥]{3,}\s*\d+(-\d+)?|\s\d+-\d+)$/;
+const TOC_LINE_RE = /([.·…‥]{3,}\s*\d+(-\d+)?|\s\d+-\d+)$/;
 export function assignHeadings(blocks){
   const paras = blocks.filter(b=> b.type === "p" && !b.inTable);
   const short = (b)=> { const t = b.text.replace(/\s+/g, " ").trim(); return t.length > 0 && t.length <= 70 && !b.text.includes("\n") && !CAPTION_RE.test(t) && !TOC_LINE_RE.test(t); };
@@ -96,7 +96,7 @@ export function assignHeadings(blocks){
 // A chapter's opening page often lists its sections, which then follow
 // under the same names; both read as headings, leaving a row of empty
 // chapters. A heading repeated after next to no text keeps only the later.
-export function dedupeHeadings(blocks){
+function dedupeHeadings(blocks){
   const norm = (t)=> t.replace(/\s+/g, "");
   const demote = (b)=>{ b.type = "p"; delete b.level; };
   const weightOf = (c)=> c.type === "h" ? 0 : (c.text || "").length + (c.type === "table" || c.type === "img" ? 300 : 0);
@@ -179,8 +179,8 @@ export function dedupeHeadings(blocks){
     let between = 0;
     for(let j = i + 1; j < blocks.length && between < 300; j++){
       const c = blocks[j];
-      if(c.type === "h" && norm(c.text) === norm(b.text)){ b.type = "p"; delete b.level; break; }
-      if(c.type !== "h") between += (c.text || "").length + (c.type === "table" || c.type === "img" ? 300 : 0);
+      if(c.type === "h" && norm(c.text) === norm(b.text)){ demote(b); break; }
+      between += weightOf(c);
     }
   }
 }

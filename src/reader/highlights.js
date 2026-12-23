@@ -1,9 +1,12 @@
 import { readerScreenVisible } from "../app/screens.js";
 import { genId } from "../core/text.js";
-import { penMode, redrawInk } from "../ink/ink.js";
+import { penBusy, redrawInk } from "../ink/ink.js";
+import { pageIsPaper } from "../ink/pen.js";
+import { paintFind } from "./find.js";
 import { chapterOf, elementOf, shownChapters } from "./flow.js";
 import { markClock, notKept, readMarks, writeMarks } from "./marks.js";
-import { readInner, readScroll, activeFile } from "./reader.js";
+import { stayHere } from "./progress.js";
+import { readInner, readScroll, activeFile, chapterOnceRenewed, textBehind } from "./reader.js";
 import { leave } from "../ui/motion.js";
 import { toast } from "../ui/toast.js";
 
@@ -16,7 +19,7 @@ import { toast } from "../ui/toast.js";
    A highlight is anchored the way ink is — to the block it sits in — but
    by character offsets within that block's text rather than by position,
    so it survives a reflow exactly rather than approximately. */
-export const HL_COLORS = [
+const HL_COLORS = [
   { key: "y", css: "#F4C84A", label: "노랑" },
   { key: "g", css: "#8FCB8A", label: "초록" },
   { key: "b", css: "#9CC7E8", label: "파랑" },
@@ -25,7 +28,7 @@ export const HL_COLORS = [
 export const hlColorCss = (key)=> (HL_COLORS.find(c=> c.key === key) || HL_COLORS[0]).css;
 const held = new Map();     // chapter on the page -> { list, at }: its highlights, and the clock they were read under
 export let hlBarEl = null;
-export let hlSelTimer = null;
+let hlSelTimer = null;
 export function hlTsMap(f){
   return (f && f.hlTs && typeof f.hlTs === "object") ? f.hlTs : {};
 }
@@ -37,6 +40,7 @@ export async function loadHighlights(f, ch, el, still){
   if(!got || !still()) return;
   held.set(ch, got);
   paintHighlights(el, got.list);
+  paintFind();
 }
 // Highlights brought in by a sync, for whatever is on the page.
 export async function refreshHighlights(){
@@ -48,17 +52,21 @@ export async function refreshHighlights(){
   }
 }
 // One change to a chapter's highlights: made on the list that is stored, and
-// shown straight away if the chapter is on the page.
+// shown straight away if the chapter is on the page. Answers with the chapter
+// it was made in, which is another one if the text has changed meanwhile.
 async function changeHighlights(ch, change, f = activeFile){
-  if(!f) return;
+  if(!f) return ch;
+  if(f === activeFile) stayHere();
+  if(f === activeFile && textBehind()) ch = await chapterOnceRenewed(ch);
   const have = held.get(ch);
   let list;
   try{ list = have && have.at === markClock("hl", f, ch) ? have.list : (await readMarks("hl", f, ch)).list; }
-  catch(e){ notKept(e); return; }
+  catch(e){ notKept(e); return ch; }
   const next = change(list), { at, done } = writeMarks("hl", f, ch, next);
   const el = activeFile === f && elementOf(ch);
-  if(el){ held.set(ch, { list: next, at }); paintHighlights(el, next); }
+  if(el){ held.set(ch, { list: next, at }); paintHighlights(el, next); paintFind(); }
   await done;
+  return ch;
 }
 const inOrder = (list)=> list.sort((a,b)=> a.block - b.block || a.start - b.start);
 export function readerBlocks(root = readInner){
@@ -98,7 +106,7 @@ export function selectionSpans(){
 }
 // whether a selection is of the text being read, and not of something beside it
 const inText = (node)=> readScroll.contains(node) && shownChapters().some(({ el })=> el.contains(node) || node.contains(el));
-export function wrapOffsets(block, start, end, cls, data){
+function wrapOffsets(block, start, end, cls, data){
   const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
   const jobs = [];
   let pos = 0, node;
@@ -125,7 +133,7 @@ export function wrapOffsets(block, start, end, cls, data){
 }
 // The text underneath is left as it is: what was painted before comes off
 // and the list goes on, so nothing is drawn again and no picture blinks.
-export function paintHighlights(el, list){
+function paintHighlights(el, list){
   const old = el.querySelectorAll("mark.hl, mark.term");
   if(!old.length && !list.length) return;
   const touched = new Set();
@@ -151,7 +159,7 @@ export function paintHighlights(el, list){
 // stored words decide: the same place if they are still there, else the
 // nearest place they appear, else nowhere (still saved and listed, just
 // not painted onto text it no longer belongs to).
-export function locateHighlight(h, blocks){
+function locateHighlight(h, blocks){
   const here = blocks[h.block];
   if(!h.text) return here ? { block: here, start: h.start, end: h.end } : null;   // saved before the words were kept
   if(here && here.textContent.slice(h.start, h.end) === h.text) return { block: here, start: h.start, end: h.end };
@@ -193,7 +201,7 @@ let selRect = null;   // where that selection is
 export function closeHlBar(){
   if(hlBarEl){ leave(hlBarEl); hlBarEl = null; }
 }
-export function placeFloater(el, rect){
+function placeFloater(el, rect){
   const w = el.offsetWidth, h = el.offsetHeight;
   let left = rect.left + rect.width / 2 - w / 2;
   left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
@@ -210,7 +218,7 @@ export function placeFloater(el, rect){
   el.classList.toggle("above", above);
   el.classList.toggle("below", !above);
 }
-export function showHlBar(rect, opts){
+function showHlBar(rect, opts){
   // the selection grew or shrank: the same bar goes along with it
   if(opts.colors && hlBarEl && hlBarEl.dataset.over === "selection"){
     selRect = rect;
@@ -257,12 +265,12 @@ export function showHlBar(rect, opts){
 }
 // A definition rides with the highlights of its chapter, so it syncs the
 // same way. It has no colour of its own: the dot is the only mark.
-export function findTerm(spans){
+function findTerm(spans){
   if(spans.length !== 1) return null;
   const sp = spans[0], have = held.get(sp.ch);
   return (have && have.list.find(h=> h.note && h.block === sp.block && h.text === sp.text)) || null;
 }
-export function openTermEditor(rect, spans, existing){
+function openTermEditor(rect, spans, existing){
   const found = existing || findTerm(spans);
   const termText = (found && found.text) || spans.map(s=> s.text).join(" ").replace(/\s+/g, " ").trim();
   closeHlBar();
@@ -299,7 +307,7 @@ export function openTermEditor(rect, spans, existing){
   acts.querySelector('[data-act="save"]').addEventListener("click", ()=> saveTerm(spans, found, input.value));
   input.focus();
 }
-export function showTermNote(mark){
+function showTermNote(mark){
   const ch = chapterOf(mark), have = held.get(ch), h = have && have.list.find(x=> x.id === mark.dataset.term);
   if(!h) return;
   const rect = mark.getBoundingClientRect();
@@ -331,7 +339,7 @@ export function showTermNote(mark){
   });
   acts.querySelector('[data-act="delete"]').addEventListener("click", ()=> removeHighlight(ch, h.id));
 }
-export async function saveTerm(spans, existing, raw){
+async function saveTerm(spans, existing, raw){
   const note = String(raw || "").trim();
   if(!note){ toast("설명을 입력해 주세요"); return; }
   closeHlBar();
@@ -341,17 +349,17 @@ export async function saveTerm(spans, existing, raw){
   clearSelection();
   // taken out on another device while it was being rewritten: what was written stays
   const said = existing && Object.assign({}, existing, { note, ts: stamp });
-  await changeHighlights(ch, (list)=> !existing ? inOrder(list.concat(made))
+  const now = await changeHighlights(ch, (list)=> !existing ? inOrder(list.concat(made))
     : list.some(h=> h.id === existing.id) ? list.map(h=> h.id === existing.id ? Object.assign({}, h, { note, ts: stamp }) : h)
     : inOrder(list.concat(said)));
-  const el = elementOf(ch), mark = el && el.querySelector('mark.term[data-term="'+showId+'"]');
+  const el = elementOf(now), mark = el && el.querySelector('mark.term[data-term="'+showId+'"]');
   if(mark) showTermNote(mark);
 }
 function clearSelection(){
   const sel = window.getSelection();
   if(sel) sel.removeAllRanges();
 }
-export async function addHighlight(color){
+async function addHighlight(color){
   const spans = selectionSpans();
   closeHlBar();
   if(!spans.length) return;
@@ -364,7 +372,7 @@ export async function addHighlight(color){
     return changeHighlights(ch, (list)=> inOrder(list.concat(made)), f);
   }));
 }
-export async function removeHighlight(ch, id){
+async function removeHighlight(ch, id){
   closeHlBar();
   await changeHighlights(ch, (list)=> list.filter(h=> h.id !== id));
 }
@@ -372,7 +380,7 @@ export async function removeHighlight(ch, id){
 // Ran as the page loaded; boot.js calls it once the elements are there.
 export function initHighlights(){
   document.addEventListener("selectionchange", ()=>{
-    if(!readerScreenVisible() || penMode) return;
+    if(!readerScreenVisible() || pageIsPaper()) return;
     clearTimeout(hlSelTimer);
     hlSelTimer = setTimeout(()=>{
       if(hlBarEl && hlBarEl.dataset.pinned) return;
@@ -388,7 +396,7 @@ export function initHighlights(){
   });
   // tapping an existing highlight offers to take it off again
   readScroll.addEventListener("click", (e)=>{
-    if(penMode || !readerScreenVisible()) return;
+    if(pageIsPaper() || penBusy() || !readerScreenVisible()) return;
     const term = e.target && e.target.closest && e.target.closest("mark.term");
     if(term){
       e.preventDefault();

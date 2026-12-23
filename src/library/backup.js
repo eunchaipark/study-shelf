@@ -1,15 +1,17 @@
 import {
-  folders, files, sortMode, density, customBg, setCustomBg, customText, setCustomText, readLine,
-  setReadLine, readLineByScreen, setReadLineByScreen, readFamily, setReadFamily, FAM_V, famOf,
-  libraryReady, persistFolders, persistFiles, persistPrefs
+  folders, files, customBg, setCustomBg, customText, setCustomText, readLine, setReadLine,
+  readLineByScreen, setReadLineByScreen, setReadFamily, famOf, libraryReady, persistFolders,
+  persistFiles, persistPrefs, prefsRecord
 } from "../core/state.js";
+import { bookData, readBook } from "../core/books.js";
+import { pictureFor } from "../core/pictures.js";
 import { S } from "../core/storage.js";
 import { reconcileFolderTree } from "./folders.js";
-import { hlTsMap } from "../reader/highlights.js";
+import { holdMarks, markClock, markClocks, markKey, readMarks } from "../reader/marks.js";
 import { mergeFontMaps, mergeKeyed, lineMap } from "../reader/reader.js";
 import { applyReadStyle } from "../reader/type.js";
 import {
-  stableStr, mergeBookmarks, setBookmarks, fileContentTs, inkTsMap, tombTs, fileTombstoned
+  stableStr, mergeBookmarks, setBookmarks, fileContentTs, tombTs, fileTombstoned
 } from "../sync/merge.js";
 import { fb, pendingTombs, persistTombs } from "../sync/state.js";
 import { renderAll } from "../ui/store.js";
@@ -43,21 +45,15 @@ export function safeName(title){
 // everything it needs in any editor rather than pointing at names that
 // only ever existed inside this app.
 export async function markdownOf(f){
-  const text = await S.getText("file-content:"+f.id);
+  const { text, pics: assets } = await readBook(f);
   if(text == null) return null;
-  const assets = await S.getJSON("assets:"+f.id, null);
   let out = text;
-  if(assets && Object.keys(assets).length){
-    // Every way the reader finds a picture — as written, percent-decoded,
-    // or by file name alone — so the export carries each picture the
-    // reader shows. Matching only the exact name left "images/fig.png"
-    // and "Pasted%20image.png" broken in the exported file.
+  if(Object.keys(assets).length){
+    // found the way the reader finds it, so the export carries each picture
+    // the reader shows
     const lookup = (dest)=>{
       const d = dest.replace(/^<([\s\S]*)>$/, "$1");
-      if(/^(https?:|data:)/i.test(d)) return null;
-      let name = d;
-      try{ name = decodeURIComponent(d); }catch(e){}
-      return assets[d] || assets[name] || assets[name.split("/").pop()] || null;
+      return /^(https?:|data:)/i.test(d) ? null : pictureFor(assets, d);
     };
     // alt text may carry escaped brackets (as mdLinkText writes them), and
     // a bare path one level of parentheses ("image(1).png")
@@ -67,31 +63,33 @@ export async function markdownOf(f){
   return out;
 }
 export async function exportFileAsMarkdown(f){
-  const out = await markdownOf(f);
+  const out = await markdownOf(f).catch(()=> null);
   if(out == null){ toast("본문을 찾을 수 없어요"); return; }
   downloadBlob(safeName(f.title) + ".md", new Blob([out], { type: "text/markdown;charset=utf-8" }));
 }
-export async function buildBackup(){
-  const content = {}, assets = {}, ink = {}, hl = {};
-  for(const f of files){
-    const t = await S.getText("file-content:"+f.id);
-    if(t != null) content[f.id] = t;
-    const a = await S.getJSON("assets:"+f.id, null);
-    if(a && Object.keys(a).length) assets[f.id] = a;
-    for(const idx of Object.keys(inkTsMap(f))){
-      const strokes = await S.getJSON("ink:"+f.id+":"+idx, null);
-      if(strokes && strokes.length) ink[f.id+":"+idx] = strokes;
+async function buildBackup(){
+  const content = {}, assets = {}, marks = { ink: {}, hl: {} }, books = [];
+  // each record under the clocks of what goes in with it: a sync may change
+  // both while the rest is gathered
+  for(const f of files.slice()){
+    const { text, pics, at } = await readBook(f), rec = { ...f, contentTs: text == null ? 0 : at };
+    if(text != null) content[f.id] = text;
+    if(Object.keys(pics).length) assets[f.id] = pics;
+    for(const kind of ["ink", "hl"]){
+      const clocks = rec[kind + "Ts"] = {};
+      for(const idx of Object.keys(markClocks(kind, f))){
+        const { list, at } = await readMarks(kind, f, Number(idx));
+        clocks[idx] = at;
+        if(list.length) marks[kind][f.id+":"+idx] = list;
+      }
     }
-    for(const idx of Object.keys(hlTsMap(f))){
-      const list = await S.getJSON("hl:"+f.id+":"+idx, null);
-      if(list && list.length) hl[f.id+":"+idx] = list;
-    }
+    books.push(rec);
   }
   return {
     app: "study-shelf", version: 1, exportedAt: Date.now(),
-    folders, files,
-    prefs: { sortMode, density, customBg, customText, readLine, readLineByScreen, readFamily, famV: FAM_V },
-    content, assets, ink, hl,
+    folders, files: books,
+    prefs: prefsRecord(),
+    content, assets, ...marks,
   };
 }
 export async function exportBackup(){
@@ -100,7 +98,8 @@ export async function exportBackup(){
     const data = await buildBackup();
     downloadBlob("study-shelf-" + stamp() + ".json",
       new Blob([JSON.stringify(data)], { type: "application/json" }));
-    toast(files.length + "권을 백업했어요");
+    const n = Object.keys(data.content).length, without = data.files.length - n;
+    toast(n + "권을 백업했어요" + (without ? " · " + without + "권은 아직 내려받지 못해 빠졌어요" : ""));
   }catch(e){
     console.warn("backup failed", e);
     toast("백업을 만들지 못했어요");
@@ -108,24 +107,15 @@ export async function exportBackup(){
 }
 // Keeps each backed-up chapter's marks only where they are newer than
 // this device's. Returns whether anything was taken.
-export async function takeBackupMarks(rec, backupRec, marks){
-  let took = false;
-  for(const m of marks){
-    if(!Array.isArray(m.list) || !Number.isInteger(m.idx) || m.idx < 0) continue;
-    const theirs = (m.kind === "ink" ? inkTsMap(backupRec) : hlTsMap(backupRec))[m.idx] || backupRec.updatedTs || 1;
-    const mineTs = (m.kind === "ink" ? inkTsMap(rec) : hlTsMap(rec))[m.idx] || 0;
-    if(theirs <= mineTs) continue;
-    try{ await S.put(m.kind + ":" + rec.id + ":" + m.idx, m.list); }catch(e){ continue; }
-    const clocks = Object.assign({}, m.kind === "ink" ? inkTsMap(rec) : hlTsMap(rec));
-    clocks[m.idx] = theirs;
-    const field = m.kind + "Chapters";
-    const set = new Set(rec[field] || []);
-    if(m.list.length) set.add(m.idx); else set.delete(m.idx);
-    rec[m.kind + "Ts"] = clocks;
-    rec[field] = [...set].sort((a, b)=> a - b);
-    took = true;
-  }
-  return took;
+async function takeBackupMarks(rec, backupRec, marks){
+  const newer = marks.filter(m=> Array.isArray(m.list) && Number.isInteger(m.idx) && m.idx >= 0)
+    .map(m=> ({ ...m, at: markClock(m.kind, backupRec, m.idx) || backupRec.updatedTs || 1 }))
+    .filter(m=> m.at > markClock(m.kind, rec, m.idx));
+  if(!newer.length) return false;
+  const putBack = holdMarks(rec, newer);
+  try{ await S.putAll(Object.fromEntries(newer.map(m=> [markKey(m.kind, rec, m.idx), m.list]))); }
+  catch(e){ putBack(); return false; }
+  return true;
 }
 // Merges rather than replaces, and never deletes: restoring onto a device
 // that has moved on since should not throw its newer work away.
@@ -161,7 +151,12 @@ export async function importBackup(file){
   const folderById2 = new Map(folders.map(fo=> [fo.id, fo]));
   for(const fo of (data.folders || [])){
     const mine = folderById2.get(fo.id);
-    if(!mine) folders.push(Object.assign({}, fo));
+    if(!mine){
+      folders.push(Object.assign({}, fo));
+      // it may have been deleted since, like a book below
+      delete pendingTombs.folders[fo.id];
+      pendingTombs.revive[fo.id] = true;
+    }
     else if((fo.updatedTs||0) > (mine.updatedTs||0)) Object.assign(mine, fo);
   }
   const fileById = new Map(files.map(f=> [f.id, f]));
@@ -178,10 +173,9 @@ export async function importBackup(file){
     const backupBodyTs = fileContentTs(f) || f.updatedTs || 1;
     let takeBody = body != null && (myBodyTs === 0 || backupBodyTs > myBodyTs);
     if(takeBody){
-      try{
-        await S.put("file-content:"+f.id, body);
-        if(data.assets && data.assets[f.id]) await S.setJSON("assets:"+f.id, data.assets[f.id]);
-      }catch(e){ takeBody = false; } // not stored, so not claimed
+      const pics = data.assets && data.assets[f.id];
+      try{ await S.putAll(bookData(f.id, body, pics)); }
+      catch(e){ takeBody = false; } // not stored, so not claimed
     }
     const bodyTs = takeBody ? backupBodyTs : myBodyTs;
     // The clocks say what this device holds, so they are never copied

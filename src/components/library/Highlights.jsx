@@ -32,7 +32,7 @@ export function Highlights({ fileId, onOpen }){
   if(fileId) return <Marks b={books[0]} go={(b, ch, h)=>{ onOpen(); offerWayBack(()=> renderChapter(ch.idx, { mark: h, announce: false })); }} />;
   return (
     <div className="book-parts">
-      {books.map(b=> <BookPart key={b.file.id} f={b.file} count={b.count}><Marks b={b} go={(_, ch, h)=> openBook(b.file.id, ch.idx, h)} /></BookPart>)}
+      {books.map(b=> <BookPart key={b.file.id} f={b.file} count={b.count} rows={b.count + b.chapters.length / 2}><Marks b={b} go={(_, ch, h)=> openBook(b.file.id, ch.idx, { mark: h })} /></BookPart>)}
     </div>
   );
 }

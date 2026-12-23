@@ -1,8 +1,8 @@
 import { ArrowLeft, ImagePlus } from "lucide-react";
 import { askToCloseEditor } from "../../editor/editor.js";
 import { saveEditorFile } from "../../editor/save.js";
-import { Button } from "../ui/Button.jsx";
-import { IconButton } from "../ui/Button.jsx";
+import { Button, IconButton } from "../ui/Button.jsx";
+
 /* The editor's frame, drawn once: editor/ owns the text, the preview and
    what the buttons with ids do. */
 export function Editor(){

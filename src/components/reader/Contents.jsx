@@ -3,15 +3,20 @@ import { useEffect, useMemo, useRef } from "react";
 import { isTabletUp } from "../../app/screens.js";
 import { useApp } from "../../hooks/useApp.js";
 import { useGlide } from "../../hooks/useGlide.js";
+import { touchFirst } from "../../reader/bars.js";
 import { bookmarkRows, goToBookmark, removeBookmarks } from "../../reader/bookmarks.js";
 import { numbered } from "../../reader/chapter-no.js";
 import { closeDrawer, drawerOpen } from "../../reader/contents-panel.js";
+import { doneTyping, endFind, find, setFindQuery, stepHit } from "../../reader/find.js";
 import { offerWayBack } from "../../reader/jump.js";
-import { activeChapters, activeFile, chapterIdx, renderChapter } from "../../reader/reader.js";
+import { activeChapters, activeFile, chapterIdx, readScroll, renderChapter } from "../../reader/reader.js";
 import { relTime } from "../../sync/status.js";
 import { setUi, ui } from "../../ui/ui-state.js";
+import { Highlights } from "../library/Highlights.jsx";
 import { IconButton } from "../ui/Button.jsx";
+import { SearchField } from "../ui/SearchField.jsx";
 import { Segmented } from "../ui/Segmented.jsx";
+import { Found } from "./Found.jsx";
 
 // on a phone the panel lies over the page, so a choice puts it away; beside
 // the page it stays, like any side panel
@@ -54,16 +59,25 @@ function Bookmarks({ rows }){
     </div>
   );
 }
+const TABS = [{ value: "toc", label: "목차" }, { value: "bm", label: "책갈피" }, { value: "hl", label: "하이라이트" }];
+/* Every way to a place in the open book: its chapters, what was put in it,
+   and any word of it. */
 export function Contents(){
   useApp();
-  const rows = bookmarkRows();
+  const tab = ui.contentsTab;
+  const keys = (e)=>{
+    if(e.nativeEvent.isComposing) return;       // Enter is still finishing a 한글 syllable
+    if(e.key === "Enter"){ e.preventDefault(); if(touchFirst()) doneTyping(e.target); else stepHit(e.shiftKey ? -1 : 1); }
+    else if(e.key === "Escape"){ e.preventDefault(); if(find.q) endFind(); else readScroll.focus({ preventScroll: true }); }
+  };
   return (
     <div className="drawer-inner" inert={!drawerOpen()}>
       <div className="drawer-head">
         <div className="book-title" id="drawerTitle">{activeFile ? activeFile.title : ""}</div>
-        <Segmented label="목차 또는 책갈피" value={ui.contentsTab} onChange={(v)=> setUi({ contentsTab: v })} options={[{ value: "toc", label: "목차" }, { value: "bm", label: rows.length ? `책갈피 ${rows.length}` : "책갈피" }]} />
+        <SearchField id="findInput" label="이 책에서 찾기" value={find.q} onChange={setFindQuery} onKeyDown={keys} />
+        {!find.q.trim() && <Segmented label="무엇을 볼지" value={tab} onChange={(v)=> setUi({ contentsTab: v })} options={TABS} />}
       </div>
-      {ui.contentsTab === "bm" ? <Bookmarks rows={rows} /> : <Chapters />}
+      {find.q.trim() ? <Found /> : tab === "bm" ? <Bookmarks rows={bookmarkRows()} /> : tab === "hl" ? <div className="toc-list" id="hlList">{activeFile && <Highlights fileId={activeFile.id} onOpen={away} />}</div> : <Chapters />}
     </div>
   );
 }

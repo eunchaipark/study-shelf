@@ -1,6 +1,6 @@
 import * as D from "@radix-ui/react-dialog";
 import * as P from "@radix-ui/react-popover";
-import { Plus, Search, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { files } from "../../core/state.js";
 import { useApp } from "../../hooks/useApp.js";
@@ -17,6 +17,7 @@ import { Cover } from "../library/Cover.jsx";
 import { IconButton } from "../ui/Button.jsx";
 import { Grip } from "../ui/Grip.jsx";
 import { RightClickMenu } from "../ui/Menu.jsx";
+import { SearchField } from "../ui/SearchField.jsx";
 import { Shield } from "../ui/Shield.jsx";
 
 /* The books that are open, and the way to one more, without going back to
@@ -66,10 +67,7 @@ function Picker({ list, tabs, close }){
     .sort((a, b)=> (b.updatedTs || 0) - (a.updatedTs || 0)).slice(0, want ? 40 : 15);
   const go = (f)=>{ close(true); if(!isOpen(f)) openBook(f.id); };
   return <>
-    <div className="search-field doc-search">
-      <Search className="icon" aria-hidden="true" />
-      <input type="search" value={q} placeholder="서재에서 찾기" aria-label="서재에서 찾기" onChange={(e)=> setQ(e.target.value)} onKeyDown={(e)=>{ if(e.key === "Enter" && rest[0]) go(rest[0]); }} />
-    </div>
+    <SearchField className="doc-search" label="서재에서 찾기" value={q} onChange={setQ} onKeyDown={(e)=>{ if(e.key === "Enter" && rest[0]) go(rest[0]); }} />
     <div className="doc-list">
       {!want && !tabs && list.length > 0 && <>
         <h5>열린 책</h5>

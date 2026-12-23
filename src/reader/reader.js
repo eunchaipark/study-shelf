@@ -2,31 +2,40 @@ import { stayAwake } from "../app/awake.js";
 import { syncBackGuard } from "../app/back.js";
 import { isTabletUp, readerScreenVisible } from "../app/screens.js";
 import { resolvedUi } from "../app/theme.js";
+import { readBook } from "../core/books.js";
 import { $ } from "../core/dom.js";
 import { files, readLine, readLineByScreen } from "../core/state.js";
-import { S } from "../core/storage.js";
 import { escapeHtml } from "../core/text.js";
-import { dropInk, loadInk, penMode, setInkStrokes } from "../ink/ink.js";
+import { dropInk, forgetInk, inkDrawing, loadInk, penMode } from "../ink/ink.js";
 import { setPenMode } from "../ink/tools.js";
-import { setPendingSearchTerm, pendingSearchTerm, highlightInChapter } from "../library/search.js";
 import { showBars } from "./bars.js";
-import { bookmarkBlock, refreshBookmarkUI } from "./bookmarks.js";
+import { bookmarkBlock, currentAnchor, refreshBookmarkUI } from "./bookmarks.js";
 import { splitChapters } from "./chapters.js";
 import { openDrawer, closeDrawer, tocStartsOpen } from "./contents-panel.js";
+import { endFind, find, findFrom, setFindQuery, showSpot, spotOnPage } from "./find.js";
 import { clearFlow, goInFlow, leaveFlow } from "./flow.js";
-import { closeHlBar, forgetHighlights, highlightPlace, loadHighlights, readerBlocks } from "./highlights.js";
+import { closeHlBar, forgetHighlights, highlightPlace, hlBarEl, loadHighlights, readerBlocks, selectionSpans } from "./highlights.js";
 import { hintWide } from "./image-zoom.js";
 import { offerWayBack } from "./jump.js";
+import { matchChapters } from "./match.js";
 import { flowing, paging, readMode } from "./mode.js";
+import { watchWheel } from "./navigation.js";
 import { landOnPage, playTurn } from "./pages.js";
-import { goTo, goToFrac, measureInset, noteHold, scrollPane } from "./place.js";
-import { savedPlace, saveProgress, updateProgress } from "./progress.js";
+import { goTo, goToFrac, measureInset, picturesComing, whenIn } from "./place.js";
+import {
+  atPlace, followAwhile, followNoLonger, leaveProgress, noteOpened, placeElsewhere, placeKept, placeMoved, savedChapter, savedPlace, saveDue, saveProgress,
+  saveSoon, updateProgress
+} from "./progress.js";
 import { noteTab } from "./tabs.js";
+import { pageTools } from "./tools.js";
 import { READ_SIZE_MIN, READ_SIZE_MAX, applyFont, applyReadStyle, applyTheme } from "./type.js";
+import { syncAwaited } from "../sync/auth.js";
 import { fileContentTs } from "../sync/merge.js";
 import { bodyMissing } from "../sync/payloads.js";
+import { textsComing } from "../sync/state.js";
 import { still } from "../ui/motion.js";
 import { notify } from "../ui/store.js";
+import { toast } from "../ui/toast.js";
 
 /* ---------------- reader state ---------------- */
 export let readerScreen;
@@ -64,7 +73,7 @@ export function afterScreenMotion(token, fn){
 // A phone at 10px and a tablet at 18px are different choices. Reading
 // position and the theme still travel with the book.
 export const SCREEN_CLASSES = ["phone", "tablet", "desk"];
-export const FONT_DEFAULT = 18;
+const FONT_DEFAULT = 18;
 export const LINE_CHOICES = [1.55, 1.85, 2.2];
 export function screenClass(){
   const w = window.innerWidth;
@@ -72,7 +81,7 @@ export function screenClass(){
   if(w < 1280) return "tablet";
   return "desk";
 }
-export function validFont(n){
+function validFont(n){
   n = Number(n);
   if(!Number.isFinite(n)) return null;
   n = Math.round(n);
@@ -107,21 +116,19 @@ export function lineMap(src){
 // The size saved before screens were split belongs to the screen the book
 // is opened on. The others start at the default, so a phone's 10px does
 // not become the tablet's size.
-export function claimFontForScreen(p){
+function claimFontForScreen(p){
   if(!p || Object.keys(fontMap(p)).length) return;
   const shared = validFont(p.fontSize);
   if(shared == null) return;
   p.fontByScreen = { [screenClass()]: shared };
 }
-export function fontFor(p, cls){
-  cls = cls || screenClass();
+export function fontFor(p, cls = screenClass()){
   const map = fontMap(p);
   if(map[cls] != null) return map[cls];
   if(Object.keys(map).length) return FONT_DEFAULT;
   return validFont(p && p.fontSize) || FONT_DEFAULT;
 }
-export function lineFor(cls){
-  cls = cls || screenClass();
+export function lineFor(cls = screenClass()){
   if(readLineByScreen[cls] != null) return readLineByScreen[cls];
   if(Object.keys(readLineByScreen).length) return 1.85;
   const shared = Number(readLine);
@@ -134,35 +141,98 @@ export let fontScreen = screenClass();
 const atHand = new Map();
 async function chaptersOf(f){
   const ts = fileContentTs(f), had = atHand.get(f.id);
-  if(had && ts > 0 && had.ts === ts && had.title === f.title){ atHand.delete(f.id); atHand.set(f.id, had); return had.chapters; }
-  const text = await S.getText("file-content:"+f.id);
+  if(had && ts > 0 && had.ts === ts && had.title === f.title){ atHand.delete(f.id); atHand.set(f.id, had); return had; }
+  const { text, pics, at } = await readBook(f);
   if(text == null) return null;
-  const chapters = splitChapters(text, f.title, await S.getJSON("assets:"+f.id, null));
+  await pageTools(text);
+  const got = { ts: at, title: f.title, chapters: splitChapters(text, f.title, pics) };
   atHand.delete(f.id);
-  // read while a save or a sync was replacing it: used, but not kept
-  if(fileContentTs(f) === ts) atHand.set(f.id, { ts, title: f.title, chapters });
+  atHand.set(f.id, got);
   if(atHand.size > 4) atHand.delete(atHand.keys().next().value);
-  return chapters;
+  return got;
+}
+/* The open book's text can be changed on another device. What is on the page
+   is then how it was, and a mark made on it would be filed under a chapter
+   that may be another one by now. The new text takes its place, with the same
+   words on the same line, as soon as nothing is being written or picked out. */
+let textTs = 0;         // the clock of the text activeChapters were made from
+export const textBehind = ()=> pageDrawn() && fileContentTs(activeFile) !== textTs;
+const busyOnPage = ()=> !!inkDrawing || !!hlBarEl || selectionSpans().length > 0;
+let renewTimer = null;
+export async function renewText(){
+  clearTimeout(renewTimer);
+  if(!textBehind()) return;
+  const f = activeFile, was = activeChapters, got = busyOnPage() ? null : await chaptersOf(f).catch(()=> null);
+  if(activeFile !== f || activeChapters !== was) return;     // opened again meanwhile
+  if(!got || busyOnPage()){ renewTimer = setTimeout(renewText, 1000); return; }
+  const p = placeElsewhere() ? f.progress : null, looking = find.q;
+  const to = p ? savedChapter(p, got.chapters).ch : matchChapters(was, got.chapters).get(chapterIdx);
+  const place = p ? { frac: p.frac || 0, at: savedPlace(p) } : { at: currentAnchor() };
+  // the record has this page's own place, by a number that is another chapter's now
+  const recount = !p && placeKept() && to !== undefined && to !== chapterIdx;
+  activeChapters = got.chapters;
+  textTs = got.ts;
+  toast("다른 기기에서 고친 글로 바꿨어요");
+  const drawn = renderChapter(to === undefined ? chapterIdx : to, { ...place, announce: false, keep: saveDue() || recount });
+  if(p) atPlace();
+  if(looking) setFindQuery(looking);
+  await drawn;
+  followPlace();
+}
+/* A sync has been in, or the app has been come back to. Has another device
+   read on in this book, the page goes there too: see progress.js for when.
+   early: the sync has only just begun to bring things in. */
+export function followPlace(early){
+  if(!pageDrawn() || textBehind()) return;
+  if(placeElsewhere()){
+    if(busyOnPage()) return;
+    const p = activeFile.progress, { ch, sure } = savedChapter(p, activeChapters), at = savedPlace(p), here = currentAnchor();
+    // in a text that isn't here yet: with it, or where the words are in this one
+    if(textsComing.has(activeFile.id) && (early || !sure)){ followAwhile(Infinity); return; }
+    // (the same words, saved again there, are no move)
+    if(!(ch === chapterIdx && at && here && at.b === here.b && Math.abs(at.o - here.o) < .1))
+      offerWayBack(()=> renderChapter(ch, { frac: p.frac || 0, at, announce: false, keep: false }), "다른 기기에서 읽던 곳으로 옮겼어요", "되돌리기");
+    atPlace();
+  }
+  followNoLonger();
+  if(!saveDue()) saveProgress();
+}
+// Which chapter a mark belongs to that was being made on this page when the
+// text was changed: the new text is put in, and it is where its words went.
+export async function chapterOnceRenewed(ch){
+  if(!textBehind()) return ch;
+  const was = activeChapters;
+  await renewText();
+  const to = activeChapters === was ? undefined : matchChapters(was, activeChapters).get(ch);
+  return to === undefined ? ch : to;
 }
 let openSeq = 0;
-// true once it is open
-export async function openBook(id, targetChapter, mark){
+/* Opens a book where it was left, or at a chapter — at one of its highlights
+   (mark), or at a word that was searched for. True once it is open.
+   byItself: nobody asked for it, the app is back where it was. */
+export async function openBook(id, targetChapter, { mark, word, byItself } = {}){
   const f = files.find(x=>x.id===id);
   if(!f) return false;
-  // The word being looked for belongs to this opening. Another book can be
-  // asked for while this one is read from storage, and then only the last
-  // one asked for opens.
-  const seq = ++openSeq, term = pendingSearchTerm;
-  const chapters = await chaptersOf(f);
+  // Another book can be asked for while this one is read from storage: only
+  // the last one asked for opens.
+  const seq = ++openSeq;
+  let got;
+  try{ got = await chaptersOf(f); }
+  catch(e){
+    console.warn("book not opened", e);
+    if(seq === openSeq) toast("책을 펼치지 못했어요. " + (navigator.onLine ? "앱을 다시 열어 주세요" : "인터넷 연결을 확인해 주세요"));
+    return false;
+  }
   if(seq !== openSeq) return true;     // another one is on its way
-  if(!chapters){ setPendingSearchTerm(null); bodyMissing(f); return false; }
+  if(!got){ bodyMissing(f); return false; }
   // the book this one takes the place of keeps its own, to the line
-  if(activeFile && readerScreenVisible()){ clearTimeout(readScroll._t); saveProgress(); }
+  if(activeFile && readerScreenVisible()) saveProgress(true);
   closeHlBar();
+  endFind();
   clearFlow();        // its marks are read afresh, even if it is the same book
   activeFile = f;
-  activeChapters = chapters;
-  setPendingSearchTerm(term);
+  activeChapters = got.chapters;
+  textTs = got.ts;
   noteTab(id);
   if(!f.progress) f.progress = {};
   claimFontForScreen(f.progress);
@@ -170,6 +240,7 @@ export async function openBook(id, targetChapter, mark){
   fontSize = fontFor(f.progress);
   theme = (f.progress && f.progress.theme) || (resolvedUi() === "dark" ? "night" : "light");
   applyFont(); applyTheme(); applyReadStyle();
+  noteOpened(byItself);
 
   notify();
 
@@ -194,8 +265,14 @@ export async function openBook(id, targetChapter, mark){
     if(derived > 0 && derived < 1) frac = derived;
   }
   // opening a book is not a page turn, so it is not announced as one
-  if(typeof targetChapter === "number") renderChapter(targetChapter, { mark, announce: false });
-  else renderChapter(prog.chapterIdx || 0, { frac, at: savedPlace(prog), announce: false });
+  if(typeof targetChapter === "number") renderChapter(targetChapter, { mark, word: word && { q: word, n: 0 }, announce: false });
+  else {
+    const { ch, sure } = savedChapter(prog, activeChapters);
+    renderChapter(ch, { frac, at: savedPlace(prog), announce: false, keep: false });
+    atPlace(sure || !textsComing.has(id));
+    saveProgress();
+  }
+  if(word) findFrom(word, targetChapter);
   // the arrow keys and Space scroll the page without its being clicked first
   readScroll.focus({ preventScroll: true });
   stayAwake();
@@ -219,39 +296,26 @@ export async function openBook(id, targetChapter, mark){
 // at the top and nothing under it. It is laid out as a title page. The
 // line under the title is drawn by CSS from an attribute, so the text a
 // highlight counts its place in is the same as before.
-export function markCoverPage(el, idx){
+function markCoverPage(el, idx){
   const blocks = readerBlocks(el);
   const cover = blocks.length === 1 && blocks[0].tagName === "H1";
   el.classList.toggle("cover", cover);
   delete el.dataset.sub;
   if(!cover || idx !== 0 || activeChapters.length < 2) return;
-  const chars = activeChapters.reduce((n, c)=> n + (c.len || 0), 0);
+  const chars = activeChapters.reduce((n, c)=> n + c.text.length, 0);
   const mins = Math.round(chars / 500);   // about how fast Korean study text is read
   el.dataset.sub = (activeChapters.length - 1) + "개의 장" + (mins >= 1 ? " · 읽는 데 약 " + (mins >= 60 ? Math.floor(mins/60) + "시간" + (mins % 60 ? " " + (mins % 60) + "분" : "") : mins + "분") : "");
-}
-// Tables come out of the markdown renderer bare; give each one its own
-// horizontal scroll box so a wide one scrolls in place instead of
-// displacing the column around it.
-export function wrapWideTables(root){
-  root.querySelectorAll("table").forEach(t=>{
-    if(t.parentElement && t.parentElement.classList.contains("table-scroll")) return;
-    const wrap = document.createElement("div");
-    wrap.className = "table-scroll";
-    t.parentNode.insertBefore(wrap, t);
-    wrap.appendChild(t);
-  });
 }
 // A chapter's text into its element, the way the reader shows it.
 export function drawChapter(el, idx){
   el.innerHTML = activeChapters[idx].html;
   el.dataset.ch = idx;
   el.style.paddingBottom = "";        // room a note in the last one needed (see ink.js)
-  wrapWideTables(el);
   markCoverPage(el, idx);
 }
-export let chapterFlashTimer = null;
-export let turnClassTimer = null;
-export function showChapterFlash(html, edge){
+let chapterFlashTimer = null;
+let turnClassTimer = null;
+function showChapterFlash(html, edge){
   const el = $("chapterFlash");
   if(!el) return;
   el.classList.toggle("edge", !!edge);
@@ -260,7 +324,7 @@ export function showChapterFlash(html, edge){
   clearTimeout(chapterFlashTimer);
   chapterFlashTimer = setTimeout(()=> el.classList.remove("show"), 1700);
 }
-export function announceChapter(dir){
+function announceChapter(dir){
   if(paging()){ playTurn(dir); return; }     // the chapter's name is on every page
   // elsewhere it is in the bar below, which the pen takes the place of
   if(penMode) showChapterFlash(
@@ -276,35 +340,30 @@ export function announceChapter(dir){
   clearTimeout(turnClassTimer);
   turnClassTimer = setTimeout(()=> readInner.classList.remove("turn-next", "turn-prev"), 1200);
 }
-export function announceEdge(dir){
-  showChapterFlash(dir > 0 ? "마지막 장이에요" : "첫 장이에요", true);
-}
+export const flash = (words)=> showChapterFlash(words, true);
+export function announceEdge(dir){ flash(dir > 0 ? "마지막 장이에요" : "첫 장이에요"); }
 export function goChapter(delta){
   const next = chapterIdx + delta;
   if(next < 0 || next > activeChapters.length - 1){ announceEdge(delta); return; }
   offerWayBack(()=> renderChapter(next));
 }
 /* Shows a chapter: from its start, or from a place in it — at, the words
-   themselves ({ b, o, t }, see progress.js), mark, one of its highlights, or
-   frac, how far down.
+   themselves ({ b, o, t }, see progress.js), mark, one of its highlights,
+   word, what is being looked for ({ q, n }, see find.js), or frac, how far
+   down. keep: false when it wasn't the reader who moved — someone reading on
+   another device would be brought back to here.
    Two renders can overlap: the highlights and ink are read from storage
    after the text is in, and a second turn can land during that wait. The
    older render then painted the older chapter's highlights and ink onto
    the newer chapter's text — so each render checks, after every wait,
    that it is still the one that matters. */
-export let renderSeq = 0;
+let renderSeq = 0;
 let drawn = null;       // the chapters (activeChapters) the page was drawn from
 // false while another book is being put in: what is measured then is the old one
 export const pageDrawn = ()=> !!activeFile && drawn === activeChapters && readerScreenVisible();
-export async function renderChapter(idx, { frac = 0, at = null, mark = null, announce = true } = {}){
+export async function renderChapter(idx, { frac = 0, at = null, mark = null, word = null, announce = true, keep = true } = {}){
   const seq = ++renderSeq, f = activeFile, cameFrom = chapterIdx;
   const to = Math.max(0, Math.min(idx, activeChapters.length-1));
-  // Taken whether or not it is found. A term matched in the raw markdown
-  // can be missing from the rendered page (inside a link address, a
-  // formula, code split up by colouring), and left waiting it marked the
-  // word on some later page, in some other book.
-  const searchTerm = pendingSearchTerm;
-  setPendingSearchTerm(null);
   drawn = activeChapters;
   measureInset();
   if(flowing()) goInFlow(to);
@@ -314,25 +373,19 @@ export async function renderChapter(idx, { frac = 0, at = null, mark = null, ann
     // and an undo or a save in that gap filed them under it.
     chapterIdx = to;
     forgetHighlights();
-    dropInk();
-    setInkStrokes([], -1);
+    forgetInk();
     drawChapter(readInner, to);
   }
   // gathered before anything waits: a picture that finishes loading during
   // the reads below would otherwise never be counted
-  const pending = Array.from(readInner.querySelectorAll("img")).filter(im=> !im.complete);
-  const hit = searchTerm ? highlightInChapter(searchTerm) : null;
+  const pending = picturesComing();
+  const spot = word ? spotOnPage(word) : null;
   const blocks = readerBlocks(), place = mark ? highlightPlace(mark, blocks) : at && blocks.length ? { el: blocks[bookmarkBlock(at, blocks)], o: at.o || 0 } : null;
   // Everything moves at once, without the pane's smooth scrolling: the text
   // was just replaced wholesale, and gliding from wherever the last chapter
   // had been scrolled to read as the page lurching.
-  if(paging()) landOnPage(frac, hit ? { el: hit, o: 0 } : place);
-  else if(hit){
-    // land on the word that was searched for, not the top of its chapter
-    const r = hit.getBoundingClientRect(), pane = readScroll.getBoundingClientRect();
-    scrollPane(readScroll.scrollTop + r.top - pane.top - (readScroll.clientHeight - r.height) / 2);
-    noteHold();
-  }
+  if(spot) showSpot(spot, true);
+  else if(paging()) landOnPage(frac, place);
   else if(place) goTo(place.el, place.o);
   else goToFrac(frac, pending);
   // The turn is announced here, the instant the new text is in place —
@@ -348,7 +401,12 @@ export async function renderChapter(idx, { frac = 0, at = null, mark = null, ann
   // measured now, before they have any height, it reads short — and a
   // chapter that fits one screen without them read as 0%, overwriting
   // the real place for good.
-  if(!((frac || at || mark) && pending.length)) saveProgress();
+  if(!keep) leaveProgress();
+  else {
+    placeMoved();
+    if((frac || at || mark || word) && pending.length) whenIn(pending, ()=>{ if(seq === renderSeq) saveSoon(); });
+    else saveProgress();
+  }
   hintWide();
   if(flowing()) return;     // each chapter there brings its own marks
   await loadHighlights(f, to, readInner, ()=> seq === renderSeq);
@@ -359,7 +417,8 @@ export function redrawFor(place){
   if(!flowing()){ leaveFlow(); readInner = $("readInner"); }
   else { dropInk(); $("readInner").replaceChildren(); }
   readerScreen.dataset.mode = readMode();
-  renderChapter(chapterIdx, { at: place, announce: false });
+  watchWheel();
+  renderChapter(chapterIdx, { at: place, announce: false, keep: false });
 }
 
 // Other modules read these directly and change them through here.

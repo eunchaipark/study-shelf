@@ -2,6 +2,7 @@
    in the room is not a property of the library, and syncing it would drag a
    phone's night setting onto a desktop at noon. index.html applies both
    before the first paint. */
+import { local } from "../core/local.js";
 import { readerScreen } from "../reader/reader.js";
 import { recolour } from "../ui/motion.js";
 import { notify } from "../ui/store.js";
@@ -14,7 +15,7 @@ export const ACCENTS = [
 ];
 export let uiTheme = "auto";
 export let uiAccent = ACCENTS[0].hex;
-export const darkQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+const darkQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
 export function resolvedUi(){
   return uiTheme === "auto" ? (darkQuery && darkQuery.matches ? "dark" : "light") : uiTheme;
 }
@@ -37,12 +38,12 @@ export function applyUiTheme(){
 }
 export function setUiTheme(value){
   uiTheme = value;
-  try{ localStorage.setItem("uiTheme", value); }catch(e){}
+  local.set("uiTheme", value);
   recolour("ui", ()=>{ applyUiTheme(); notify(); });
 }
 export function setUiAccent(hex){
   uiAccent = hex;
-  try{ localStorage.setItem("uiAccent", hex); }catch(e){}
+  local.set("uiAccent", hex);
   recolour("accent", ()=>{ document.documentElement.style.setProperty("--accent", hex); notify(); });
 }
 
@@ -52,11 +53,9 @@ export function watchReaderTheme(){
 }
 
 export function initTheme(){
-  try{
-    uiTheme = localStorage.getItem("uiTheme") || "auto";
-    const a = localStorage.getItem("uiAccent");
-    if(ACCENTS.some(x=> x.hex === a)) uiAccent = a;
-  }catch(e){}
+  uiTheme = local.get("uiTheme") || "auto";
+  const a = local.get("uiAccent");
+  if(ACCENTS.some(x=> x.hex === a)) uiAccent = a;
   if(darkQuery && darkQuery.addEventListener){
     darkQuery.addEventListener("change", ()=>{ if(uiTheme === "auto") recolour("ui", ()=>{ applyUiTheme(); notify(); }); });
   }

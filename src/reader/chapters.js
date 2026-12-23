@@ -1,5 +1,5 @@
-import { cleanTitle } from "../core/text.js";
-import { wrapWideTables } from "./reader.js";
+import { pictureFor } from "../core/pictures.js";
+import { cleanTitle, escapeHtml } from "../core/text.js";
 
 /* ---------------- markdown -> chapters ---------------- */
 // LaTeX math ($...$ inline, $$...$$ block) is pulled out into placeholders
@@ -13,7 +13,7 @@ export function mapOutsideCode(md, fn){
   const segments = md.split(/(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/g);
   return segments.map((seg, i)=> (i % 2 === 1) ? seg : fn(seg)).join("");
 }
-export function extractMath(md){
+function extractMath(md){
   const store = [];
   const text = mapOutsideCode(md, (seg)=>{
     let out = seg.replace(/\$\$([\s\S]+?)\$\$/g, (m, expr)=>{
@@ -30,11 +30,12 @@ export function extractMath(md){
   });
   return {text, store};
 }
-export function injectMath(html, store){
-  if(!store.length || typeof katex === "undefined") return html;
+function injectMath(html, store){
   return html.replace(/@@MATH(\d+)@@/g, (m, i)=>{
     const entry = store[Number(i)];
     if(!entry) return m;
+    // KaTeX didn't arrive: the formula as it was typed
+    if(typeof katex === "undefined"){ const d = entry.display ? "$$" : "$"; return escapeHtml(d + entry.expr + d); }
     try{ return katex.renderToString(entry.expr, {throwOnError:false, displayMode:entry.display}); }
     catch(e){ return m; }
   });
@@ -51,7 +52,7 @@ export function injectMath(html, store){
 // end-of-line) already works fine and is left to marked as-is. Code spans
 // and fenced code blocks are skipped so `**` used as an operator (e.g.
 // Python's 2**3) is never touched.
-export function fixAttachedEmphasis(md){
+function fixAttachedEmphasis(md){
   return mapOutsideCode(md, (seg)=>{
     let out = seg.replace(/\*\*([^\*\n]+?)\*\*(?=[\p{L}\p{N}])/gu, (m, inner)=>
       "<strong>"+marked.parseInline(inner)+"</strong>");
@@ -62,13 +63,10 @@ export function fixAttachedEmphasis(md){
 }
 // Rewrites <img src="relative-name.png"> to the matching data: URL from an
 // uploaded-alongside-the-md asset map; remote/data URLs pass through untouched.
-export function applyLocalImages(html, assetMap){
+function applyLocalImages(html, assetMap){
   if(!assetMap || !Object.keys(assetMap).length) return html;
   return html.replace(/(<img\b[^>]*\bsrc=")([^"]+)(")/gi, (m, pre, src, post)=>{
-    if(/^(https?:|data:)/i.test(src)) return m;
-    let name = src;
-    try{ name = decodeURIComponent(src); }catch(e){}
-    const asset = assetMap[src] || assetMap[name] || assetMap[name.split("/").pop()];
+    const asset = /^(https?:|data:)/i.test(src) ? null : pictureFor(assetMap, src);
     return asset ? (pre + asset + post) : m;
   });
 }
@@ -108,6 +106,17 @@ export function chapterChunks(md, fallbackTitle){
   }
   return chunks;
 }
+// Tables come out of the markdown renderer bare; give each one its own
+// horizontal scroll box so a wide one scrolls in place instead of
+// displacing the column around it.
+function wrapWideTables(root){
+  root.querySelectorAll("table").forEach(t=>{
+    const box = document.createElement("div");
+    box.className = "table-scroll";
+    t.replaceWith(box);
+    box.append(t);
+  });
+}
 export function renderChapterHtml(text, assetMap){
   const {text: mathSafeText, store} = extractMath(text);
   const safeText = fixAttachedEmphasis(mathSafeText);
@@ -120,18 +129,41 @@ export function renderChapterHtml(text, assetMap){
   // named means trying every language. Done here it happens once, and the
   // result is part of what gets cached. Its output is built from the
   // block's text and escaped, so it stays as safe as what went in.
-  if(!/<(pre|table)\b/i.test(clean)) return clean;
+  if(!/<(pre|table|style|form)\b|position/i.test(clean)) return clean;
   const tpl = document.createElement("template");
   tpl.innerHTML = clean;
   wrapWideTables(tpl.content);
+  // What a book is written in stays the book's: a style sheet in it would dress
+  // the whole app, and a form take the window somewhere else. Something is
+  // left where each was: what is written on a chapter goes by its blocks.
+  tpl.content.querySelectorAll("style").forEach(el=> el.replaceChildren());
+  tpl.content.querySelectorAll("form").forEach(el=>{ const box = document.createElement("div"); box.append(...el.childNodes); el.replaceWith(box); });
+  // nothing lies over the text, or hangs in the window (see .read-scroll too)
+  tpl.content.querySelectorAll('[style*="position" i]').forEach(el=>{ if(/fixed|absolute/.test(el.style.position)) el.style.position = ""; });
   tpl.content.querySelectorAll("pre code").forEach(block=>{ try{ hljs.highlightElement(block); }catch(e){} });
   return tpl.innerHTML;
+}
+// A chapter's text taken apart the way it is drawn, block by block, and which
+// line of it each line of that came from: a formula over several is one there.
+export function chapterTokens(text){
+  const { text: safe, store } = extractMath(text), lines = [];
+  let more = 0;
+  safe.split("\n").forEach((l, i)=>{
+    lines.push(i + more);
+    for(const m of l.matchAll(/@@MATH(\d+)@@/g)) if(store[m[1]]) more += store[m[1]].expr.split("\n").length - 1;
+  });
+  return { tokens: new marked.Lexer().blockTokens(fixAttachedEmphasis(safe).replace(/\r\n?/g, "\n"), []), lines };
+}
+// The same text for finding words in, with nothing in it to look at: a
+// formula is there as the one thing it is (see reader/find.js).
+export function chapterWords(text){
+  return marked.parse(fixAttachedEmphasis(extractMath(text).text)).replace(/@@MATH\d+@@/g, '<span class="katex"></span>');
 }
 // Each chapter's HTML is made the first time it is asked for: opening a
 // long book used to parse every chapter before the first could show.
 export function splitChapters(md, fallbackTitle, assetMap){
   return chapterChunks(md, fallbackTitle).map(c=>{
     let html = null;
-    return { title: c.title, len: c.text.length, get html(){ if(html === null) html = renderChapterHtml(c.text, assetMap); return html; } };
+    return { title: c.title, text: c.text, get html(){ if(html === null) html = renderChapterHtml(c.text, assetMap); return html; } };
   });
 }

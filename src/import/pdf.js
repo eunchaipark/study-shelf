@@ -1,5 +1,5 @@
 import { blocksToMarkdown } from "./blocks.js";
-import { userError } from "./convert.js";
+import { noTool, userError } from "./convert.js";
 import { assignHeadings } from "./headings.js";
 
 /* ---- PDF ----
@@ -11,12 +11,12 @@ import { assignHeadings } from "./headings.js";
    dropped. A page with no text layer (a scan) comes in as a picture. */
 // a line that opens a new item: its symbol stays (□ ○ - carry meaning in
 // Korean reports), but it never joins the line above
-export const PDF_BULLET_RE = /^(?:[•●○◦▪■□◆◇►▶▸·∙‣⁃※ㅇ]\s*|-\s+)/;
+const PDF_BULLET_RE = /^(?:[•●○◦▪■□◆◇►▶▸·∙‣⁃※ㅇ]\s*|-\s+)/;
 export async function convertPdf(buf, progress){
   const base = new URL("./vendor/pdfjs/", location.href).href;
   let pdfjs;
   try{ pdfjs = await import(base + "pdf.min.mjs"); }
-  catch(e){ throw userError("PDF 도구를 불러오지 못했어요 · 연결을 확인해주세요"); }
+  catch(e){ throw noTool(); }
   pdfjs.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.mjs";
   let doc;
   try{
@@ -113,18 +113,17 @@ export async function convertPdf(buf, progress){
     try{ await doc.destroy(); }catch(e){}
   }
 }
-// positioned pieces → lines, in the order the page draws them (for most
-// documents that is reading order, columns included)
 // Bullets set in Wingdings without a Unicode map arrive as the letters
 // that share their codes ("Ÿ" for •), or as private-use characters.
-export const WINGDINGS = { "": "•", "": "•", "": "▪", "": "■", "": "❑", "": "➢", "": "✓", "": "◆", "": "❖", "": "→" };
-export function pdfGlyphs(s){
+const WINGDINGS = { "": "•", "": "•", "": "▪", "": "■", "": "❑", "": "➢", "": "✓", "": "◆", "": "❖", "": "→" };
+function pdfGlyphs(s){
   return s.replace(/[-]/g, (c)=> WINGDINGS[c] || "•").replace(/^\s*[Ÿ§](?=\s|$)/, (m)=> m.trim() === "§" ? "▪" : "•");
 }
-// Pieces go on one line by where they sit: on the same baseline, each to
-// the right of the last. The end-of-line hints the text layer gives can't
+// Positioned pieces → lines, in the order the page draws them (for most
+// documents that is reading order, columns included). Pieces go on one line
+// by where they sit: on the same baseline, each to the right of the last. The end-of-line hints the text layer gives can't
 // be trusted for this — justified text came back one word per line.
-export function pdfLines(items){
+function pdfLines(items){
   const lines = [];
   let cur = null;
   for(const it of items){
@@ -159,7 +158,7 @@ export function pdfLines(items){
 }
 // running heads, footers and page numbers: the same line in the top or
 // bottom margin of many pages
-export function dropRunningLines(pages){
+function dropRunningLines(pages){
   const key = (t)=> t.replace(/\d+/g, "#").replace(/\s+/g, "");
   const inMargin = (l, h)=> l.y > h * 0.9 || l.y < h * 0.1;
   const count = new Map();
@@ -174,11 +173,11 @@ export function dropRunningLines(pages){
     pg.lines = pg.lines.filter(l=> !(inMargin(l, pg.height) && (count.get(key(l.text)) >= need || pageNo.test(l.text))));
   }
 }
-export function joinPdfLines(a, b){
+function joinPdfLines(a, b){
   if(/[A-Za-z]-$/.test(a) && /^[a-z]/.test(b)) return a.slice(0, -1) + b;   // a word hyphenated across the break
   return a + " " + b;
 }
-export function pdfParagraphs(lines){
+function pdfParagraphs(lines){
   const out = [];
   if(!lines.length) return out;
   const gaps = [];
@@ -213,7 +212,7 @@ export function pdfParagraphs(lines){
   return out;
 }
 // the document's bookmarks: [{ page (0-based), title, level }]
-export async function pdfOutline(doc){
+async function pdfOutline(doc){
   let outline = null;
   try{ outline = await doc.getOutline(); }catch(e){}
   if(!outline || !outline.length) return null;
@@ -237,7 +236,7 @@ export async function pdfOutline(doc){
   await walk(outline, 1);
   return marks.length >= 2 ? marks : null;
 }
-export async function pdfPageImage(doc, n){
+async function pdfPageImage(doc, n){
   let canvas = null;
   try{
     const page = await doc.getPage(n);
@@ -263,7 +262,7 @@ export async function pdfPageImage(doc, n){
   }
 }
 // ten pages to a chapter, named by their pages
-export function addPageChapters(blocks, pages){
+function addPageChapters(blocks, pages){
   const n = pages.length, step = n > 300 ? Math.ceil(n / 30) : 10;
   for(let from = 1; from <= n; from += step){
     const to = Math.min(n, from + step - 1);
@@ -272,19 +271,4 @@ export function addPageChapters(blocks, pages){
     // where the previous group ran on into this one, the chapter starts at the first block of the group
     blocks.splice(at, 0, { type: "h", level: 2, text: from + "–" + to + "쪽", page: from });
   }
-}
-// A table that is one row of a few short cells — a boxed title, a
-// numbered question, a callout — is layout, not data. It reads as one
-// paragraph, and can be a heading. Returns null for a real table.
-export function boxedLine(rows){
-  const cells = rows.flat();
-  if(rows.length !== 1 || !cells.length || cells.length > 3) return null;
-  if(!cells.every(c=> (c.parts || []).every(p=> p.text != null))) return null;
-  // a label in a cell of its own, spaced out ("참 고"), is one word — only
-  // a short one standing whole: the text beside it is left as written
-  const texts = cells.map(c=> c.parts.map(p=> p.text).join("\n").trim()).filter(Boolean)
-    .map((t, k)=> k === 0 && cells.length > 1 && /^[가-힣](?: [가-힣]){1,3}$/.test(t) ? t.replace(/ /g, "") : t);
-  const text = texts.join(cells.length > 1 ? " " : "\n");
-  if(cells.length > 1 && (texts.some(t=> t.length > 80 || t.includes("\n")) || text.length > 120)) return null;
-  return { type: "p", text, size: Math.max(0, ...cells.map(c=> c.size || 0)), boxed: true };
 }

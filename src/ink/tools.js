@@ -4,21 +4,32 @@ import {
   inkCanvas, setInkColor, setInkSize, setInkTool, assignPenMode, penMode, setInkToolsFolded, inkToolsFolded, setInkPressClosedFlyout,
   showInk, wipeInk, hideInkCursor
 } from "./ink.js";
+import { pageIsPaper } from "./pen.js";
 import { firstTime } from "../core/hints.js";
-import { showBars } from "../reader/bars.js";
+import { showBars, touchFirst } from "../reader/bars.js";
 import { closeDrawer } from "../reader/contents-panel.js";
 import { openForClearing, penMoved } from "../reader/flow.js";
 import { flowing, paging } from "../reader/mode.js";
+import { stayHere } from "../reader/progress.js";
 import { readerScreen } from "../reader/reader.js";
 import { closeSettings } from "../ui/overlays.js";
 import { toast } from "../ui/toast.js";
 import { notify } from "../ui/store.js";
 
-export function setPenMode(on){
+// byPen: it was the pen that touched the page (see pen.js). The page stays as
+// it is under it, and the tools come folded.
+export function setPenMode(on, byPen){
   assignPenMode(on);
   readerScreen.classList.toggle("pen-on", on);
-  if(inkCanvas) inkCanvas.classList.toggle("inactive", !penMode);
-  if(on){ showBars(true); closeSettings(); if(!isTabletUp()) closeDrawer(); openInkPop(); showPenGestureHint(); }
+  if(inkCanvas) inkCanvas.classList.toggle("inactive", !pageIsPaper());
+  if(on){
+    stayHere();
+    closeSettings();
+    if(!isTabletUp()) closeDrawer();
+    if(!byPen) showBars(true);
+    openInkPop(byPen);
+    showPenGestureHint();
+  }
   else { closeInkPop(); hideInkCursor(); }
   if(flowing()) penMoved(); else showInk();
   syncBackGuard();
@@ -29,14 +40,13 @@ export function setPenMode(on){
 // the whole time you're drawing.
 // Neither gesture has a button to find it by, so say so once, the first
 // time the pen comes out on a touch screen.
-export function showPenGestureHint(){
-  if(!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches)) return;
-  if(!firstTime("penGestures")) return;
+function showPenGestureHint(){
+  if(!pageIsPaper() || !touchFirst() || !firstTime("penGestures")) return;
   toast("본문을 톡 치면 도구가 접혀요 · 두 손가락으로 " + (flowing() ? "밀면 화면이 움직여요" : "옆으로 밀면 " + (paging() ? "쪽이" : "장이") + " 넘어가요"));
 }
 export let inkFly = null;            // null | color | size: the flyout that is open
-export function openInkPop(){ setInkToolsFolded(false); notify(); }
-export function closeInkPop(){ inkFly = null; notify(); }
+function openInkPop(folded){ setInkToolsFolded(!!folded); notify(); }
+function closeInkPop(){ inkFly = null; notify(); }
 /* The tools fold down to a pill — a tap on the page, or the chevron — so
    the whole screen is there to write on; the pill, or another tap, brings
    them back. They float over the page, so nothing on it moves. */

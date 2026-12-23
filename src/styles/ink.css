@@ -1,8 +1,12 @@
 .ink-canvas{position:absolute; top:0; left:0; width:100%; height:100%; touch-action:none; z-index:5;}
 .ink-canvas.inactive{pointer-events:none;}
+/* a pen that writes by itself is over the page: nothing scrolls under it */
+#readScroll.pen-near, .pen-near :is(.table-scroll, pre, .katex-display){touch-action:none;}
 .ink-canvas.highlight-layer{z-index:4; pointer-events:none; mix-blend-mode:multiply;}
-.ink-cursor{position:fixed; top:0; left:0; pointer-events:none; border-radius:50%; z-index:200; display:none; box-sizing:border-box;}
-
+/* what a pen or a mouse is about to draw with, under its tip */
+.ink-cursor{position:fixed; top:0; left:0; z-index:200; pointer-events:none; border-radius:50%; border:1px solid rgba(255,255,255,.65); background:var(--sw); opacity:.55;}
+.ink-cursor[data-tool="highlighter"]{border-radius:3px; border-color:rgba(63,58,52,.35); opacity:.5;}
+.ink-cursor[data-tool="eraser"]{border:1.5px solid rgba(63,58,52,.55); background:rgba(63,58,52,.08); opacity:1;}
 
 /* The pen's tools float over the bottom of the page in one row, in place
    of the chapter controls, for as long as the pen is out. A tap on the

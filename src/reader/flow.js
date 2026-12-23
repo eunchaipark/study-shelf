@@ -11,9 +11,10 @@
 import { readerScreenVisible } from "../app/screens.js";
 import { $ } from "../core/dom.js";
 import {
-  dropInk, emptyPad, inkCanvas, inkDrawing, inkStrokes, padNow, penMode, redrawInk, resizeInkCanvas, setInkDrawing,
-  setInkStrokes, showInk, syncInkWindow, takeInk, usePad
+  dropInk, emptyPad, forgetInk, inkCanvas, inkDrawing, inkStrokes, padNow, penMode, redrawInk, resizeInkCanvas,
+  setInkDrawing, showInk, syncInkWindow, takeInk, usePad
 } from "../ink/ink.js";
+import { pageIsPaper } from "../ink/pen.js";
 import { notify } from "../ui/store.js";
 import { refreshBookmarkUI } from "./bookmarks.js";
 import { forgetHighlights, loadHighlights } from "./highlights.js";
@@ -85,12 +86,12 @@ function sheetAt(y){
 const midScreen = ()=> readScroll.scrollTop + readScroll.clientHeight / 2;
 function sheetBeingRead(){
   const top = readScroll.scrollTop;
-  if(!penMode) return sheetAt(top + inset() + 25);
   // With the pen out it is the one 되돌리기 and 지우기 are for: where was just
   // written, for as long as that is in sight, else what fills the screen —
-  // not a chapter whose last line is still at the top of it.
-  if(penned && sheets.includes(penned) && penned.el.offsetTop < top + readScroll.clientHeight && bottomOf(penned) > top) return penned;
-  return sheetAt(midScreen());
+  // not a chapter whose last line is still at the top of it. (While a pen
+  // writes by itself a finger goes on reading, and so does this.)
+  if(penMode && penned && sheets.includes(penned) && penned.el.offsetTop < top + readScroll.clientHeight && bottomOf(penned) > top) return penned;
+  return sheetAt(pageIsPaper() ? midScreen() : top + inset() + 25);
 }
 // The pen has come out, or gone away: which chapter that is, is asked again.
 export function penMoved(){
@@ -150,7 +151,7 @@ export function clearFlow(){
   clearTimeout(growTimer); clearTimeout(tidyTimer);
   for(const s of sheets) gone(s);
   sheets = []; open = penned = book = null;
-  setInkStrokes([], -1);
+  forgetInk();
 }
 export function leaveFlow(){ clearFlow(); end.style.minHeight = ""; }
 
@@ -239,7 +240,7 @@ export function inkForScreen(){
     const y = s.el.offsetTop, near = y < bottom + 200 && y + s.el.offsetHeight > top - 200;
     const canvas = s === open ? inkCanvas : s.pad.ink, written = (s === open ? inkStrokes : s.pad.strokes).length;
     if(near && (penMode || written)){
-      if(canvas) canvas.classList.toggle("inactive", !penMode);
+      if(canvas) canvas.classList.toggle("inactive", !pageIsPaper());
       inSheet(s, canvas ? syncInkWindow : showInk);
     } else if(canvas) inSheet(s, dropInk);
   }

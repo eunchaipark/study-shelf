@@ -20,15 +20,21 @@ export function account(){
   const user = confirmed ? fb.currentUser : (!authResolved && cachedAuthUser) || null;
   return { user, confirmed, state: confirmed ? (syncState || "synced") : "syncing", label: confirmed ? syncStatusLabel() : "연결 중…", name: user ? user.displayName || user.email || "" : "" };
 }
-export function GoogleMark(){
+function GoogleMark(){
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.24 1.3-1.7 3.8-5.5 3.8-3.3 0-6-2.7-6-6.1s2.7-6.1 6-6.1c1.9 0 3.1.8 3.9 1.5l2.6-2.5C16.9 3.2 14.7 2.2 12 2.2 6.9 2.2 2.8 6.4 2.8 11.6S6.9 21 12 21c6.9 0 8.9-4.9 8.9-8.9 0-.6-.1-1.1-.2-1.6H12z" /></svg>;
+}
+// in its menu, and kept up while that is open
+function Who(){
+  useApp();
+  const { state, label, name } = account();
+  return <><div className="menu-account-id">{name}</div><div className={`menu-sync-line${state === "error" ? " error" : ""}`}>{label}</div></>;
 }
 /* small: the face or the G alone, where the words have no room. spare: the
    folded sidebar's own, there beside the open one's, and so without ids. */
 export function Account({ small, spare, side = "top", align = "start" }){
   const id = (name)=> spare ? undefined : name;
   useApp();
-  const { user, state, label, name } = account();
+  const { user, state, label } = account();
   if(!user) return (
     <div className="lib-account" id={id("railAccount")}>
       <Tip label={lastAuthError ? "로그인 실패: " + lastAuthError : "Google로 로그인"} side="top">
@@ -47,7 +53,7 @@ export function Account({ small, spare, side = "top", align = "start" }){
             <span className={`account-sync-dot ${state}`} />
           </span>
         </button>}
-        header={<><div className="menu-account-id">{name}</div><div className={`menu-sync-line${state === "error" ? " error" : ""}`}>{label}</div></>}
+        header={<Who />}
         items={[
           { label: "지금 동기화", icon: RefreshCw, onSelect: (e)=>{ e.preventDefault(); retrySync(); } },
           "-",

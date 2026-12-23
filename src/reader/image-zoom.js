@@ -1,7 +1,8 @@
 import { syncBackGuard } from "../app/back.js";
 import { readerScreenVisible } from "../app/screens.js";
 import { firstTime } from "../core/hints.js";
-import { penMode } from "../ink/ink.js";
+import { penBusy } from "../ink/ink.js";
+import { pageIsPaper } from "../ink/pen.js";
 import { toast } from "../ui/toast.js";
 import { ui } from "../ui/ui-state.js";
 import { touchFirst } from "./bars.js";
@@ -25,7 +26,7 @@ export function closeImageZoom(){
   setTimeout(()=>{ if(el.parentNode) el.remove(); }, 200);
   syncBackGuard();
 }
-export function openImageZoom(src, alt){
+function openImageZoom(src, alt){
   if(!src || imgZoomEl) return;
   const wrap = document.createElement("div");
   wrap.className = "img-zoom";
@@ -145,7 +146,7 @@ export function overflowing(el){
   return box && box.scrollWidth > box.clientWidth + 1 ? box.closest(WIDE) : null;
 }
 const WIDE_MIN = 0.4, WIDE_MAX = 3;
-export function openWide(box){
+function openWide(box){
   if(imgZoomEl) return;
   const wrap = document.createElement("div");
   wrap.className = "wide-view";
@@ -216,7 +217,7 @@ export function initImageZoom(){
   let marking = false;     // the press found words selected: the tap is about those
   readScroll.addEventListener("pointerdown", ()=>{ const s = window.getSelection(); marking = !!hlBarEl || (!!s && !s.isCollapsed); });
   readScroll.addEventListener("click", (e)=>{
-    if(penMode || !readerScreenVisible()) return;
+    if(pageIsPaper() || penBusy() || !readerScreenVisible()) return;
     const t = e.target, img = t && t.closest && t.closest(".read-inner img");
     if(img){ openImageZoom(img.currentSrc || img.src, img.alt); return; }
     // with a mouse the box scrolls well enough, and a click may be the start of a selection

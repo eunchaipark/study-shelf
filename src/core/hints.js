@@ -1,9 +1,10 @@
+import { local } from "./local.js";
+
+export const wasTold = (name)=> !!local.get("hint." + name);
 /* Something worth saying once: true the first time it is asked on this
-   device, and never again. */
+   device, and never again — nor where that can't be remembered. */
 export function firstTime(name){
-  try{
-    if(localStorage.getItem("hint." + name)) return false;
-    localStorage.setItem("hint." + name, "1");
-    return true;
-  }catch(e){ return false; }
+  if(wasTold(name)) return false;
+  local.set("hint." + name, "1");
+  return wasTold(name);
 }

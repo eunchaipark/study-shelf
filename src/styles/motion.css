@@ -16,7 +16,7 @@
 @keyframes sheet-in{from{translate:0 100%;}}
 @keyframes sheet-out{to{translate:0 100%;}}
 
-.menu-pop, .pop{transform-origin:var(--radix-dropdown-menu-content-transform-origin, var(--radix-context-menu-content-transform-origin, var(--radix-popover-content-transform-origin, top)));}
+.menu-pop, .pop{transform-origin:var(--radix-dropdown-menu-content-transform-origin, var(--radix-popover-content-transform-origin, top));}
 :is(.menu-pop, .pop)[data-side="top"]{--away:6px;}
 .modal{--away:8px;}
 .menu-pop, .pop, .modal{animation:pop-in var(--dur) var(--ease);}
@@ -45,7 +45,7 @@
 /* another place on the shelf, another list in a panel */
 .view{animation:view-in var(--dur) var(--ease);}
 @keyframes view-in{from{opacity:0; translate:0 6px;}}
-.cover-grid, .file-rows, .toc-list, .bar-set, .shelf-head.picking, .book-parts, #editorPreviewScroll, #editorTextarea{animation:fade-in var(--dur) var(--ease);}
+.cover-grid, .file-rows, .toc-list, .bar-set, .chapternav, .shelf-head.picking, .book-parts, #editorPreviewScroll, #editorTextarea{animation:fade-in var(--dur) var(--ease);}
 
 /* the editor, over the screen it was opened from (editor.js) */
 #editorScreen.arriving{animation:book-enter var(--dur-slow) var(--ease) both;}

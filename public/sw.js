@@ -3,18 +3,14 @@
 // reader still opens offline; book content itself lives in IndexedDB, not here.
 // A template: vite.config.js fills in the version and the built files.
 const SHELL_CACHE = "seojae-shell-v__VERSION__-__BUILD__";
-const RUNTIME_CACHE = "seojae-runtime-v__VERSION__";
-// The Firebase SDK is fetched from a versioned URL, so a copy never goes
-// stale — but it lived in the runtime cache, which every deploy deletes.
-// The first offline launch after an update then had no SDK, and sync stayed
-// dead for the rest of that session. It keeps its own cache now, one that
-// outlives deploys.
+// The Firebase SDK and the typefaces come from other addresses and are kept
+// from one version to the next: thrown away with every deploy, they left the
+// first offline launch after it without sync and in a stand-in font.
 const SDK_CACHE = "seojae-sdk";
-// Typefaces likewise: in the runtime cache they were thrown away by every
-// deploy, so the first launch after an update without a connection showed
-// the books in a stand-in font. Font files never change under one URL.
 const FONT_CACHE = "seojae-fonts";
-const CURRENT_CACHES = [SHELL_CACHE, RUNTIME_CACHE, SDK_CACHE, FONT_CACHE];
+// What another app shared with this one, until the page takes it in.
+const SHARED_CACHE = "seojae-shared";
+const CURRENT_CACHES = [SHELL_CACHE, SDK_CACHE, FONT_CACHE, SHARED_CACHE];
 
 // The scripts and styles this build made: the page names them, by names that
 // change with their content.
@@ -27,27 +23,6 @@ const SHELL_URLS = [
   "./vendor/marked.min.js",
   "./vendor/purify.min.js",
   "./vendor/highlight.min.js",
-  "./vendor/hljs-languages/bash.min.js",
-  "./vendor/hljs-languages/c.min.js",
-  "./vendor/hljs-languages/cpp.min.js",
-  "./vendor/hljs-languages/csharp.min.js",
-  "./vendor/hljs-languages/css.min.js",
-  "./vendor/hljs-languages/go.min.js",
-  "./vendor/hljs-languages/java.min.js",
-  "./vendor/hljs-languages/javascript.min.js",
-  "./vendor/hljs-languages/json.min.js",
-  "./vendor/hljs-languages/kotlin.min.js",
-  "./vendor/hljs-languages/markdown.min.js",
-  "./vendor/hljs-languages/php.min.js",
-  "./vendor/hljs-languages/plaintext.min.js",
-  "./vendor/hljs-languages/python.min.js",
-  "./vendor/hljs-languages/ruby.min.js",
-  "./vendor/hljs-languages/rust.min.js",
-  "./vendor/hljs-languages/sql.min.js",
-  "./vendor/hljs-languages/swift.min.js",
-  "./vendor/hljs-languages/typescript.min.js",
-  "./vendor/hljs-languages/xml.min.js",
-  "./vendor/hljs-languages/yaml.min.js",
   "./vendor/jszip/jszip.min.js",
   "./vendor/katex/katex.min.css",
   "./vendor/katex/katex.min.js",
@@ -104,29 +79,10 @@ self.addEventListener("install", (event) => {
   );
 });
 
-// SDK files an older version kept in its runtime cache move across before
-// that cache goes, so this update isn't the one that strands them.
-async function keepSdkCopies(oldNames) {
-  const sdk = await caches.open(SDK_CACHE);
-  for (const name of oldNames) {
-    if (!name.startsWith("seojae-runtime-")) continue;
-    const old = await caches.open(name);
-    for (const req of await old.keys()) {
-      if (!isFirebaseSdkRequest(new URL(req.url)) || (await sdk.match(req))) continue;
-      const res = await old.match(req);
-      if (res) await sdk.put(req, res);
-    }
-  }
-}
-
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then(async (names) => {
-        const stale = names.filter((n) => !CURRENT_CACHES.includes(n));
-        try { await keepSdkCopies(stale); } catch (e) {}
-        await Promise.all(stale.map((n) => caches.delete(n)));
-      })
+      .then((names) => Promise.all(names.filter((n) => !CURRENT_CACHES.includes(n)).map((n) => caches.delete(n))))
       .then(() => self.clients.claim())
   );
 });
@@ -137,31 +93,20 @@ function isFontRequest(url) {
     (url.hostname === "hangeul.pstatic.net" && url.pathname.startsWith("/hangeul_static/webfont/"));
 }
 
-// Firebase SDK modules (loaded lazily for optional cloud sync) — cache them
-// the same way as fonts so sync can still boot from cache when briefly
-// offline. Firestore's own API traffic (firestore.googleapis.com) is live
-// data, not a static asset, and is intentionally left uncached.
+// The SDK's own files, so that sync still starts offline. What Firestore
+// sends and receives (firestore.googleapis.com) is live data and is left alone.
 function isFirebaseSdkRequest(url) {
   return url.hostname === "www.gstatic.com" && url.pathname.startsWith("/firebasejs/");
 }
 
-// Stale-while-revalidate: serve cached copy instantly, refresh in the background.
-async function handleRuntimeCacheRequest(request, cacheName) {
-  const cache = await caches.open(cacheName || RUNTIME_CACHE);
-  const cached = await cache.match(request);
-  const network = fetch(request)
-    .then((res) => { if (res && res.ok) cache.put(request, res.clone()); return res; })
-    .catch(() => null);
-  return cached || (await network) || Response.error();
-}
-
-// Font files are cache-first and never refetched: one URL is one file for
-// good. The stylesheets that list them can change, so a cached one is used
-// at once and refreshed behind it. Both must be fetched in CORS mode (the
-// page's <link>s say crossorigin): a no-cors answer is opaque, can't be
-// told apart from a failure, and was never being stored at all.
-async function handleFontRequest(request, url) {
-  const cache = await caches.open(FONT_CACHE);
+// Both have their version in the address: one URL is one file for good, and a
+// copy of it is used without asking again. The stylesheets that list the fonts
+// can change, so a cached one is used at once and refreshed behind it. They
+// must be fetched in CORS mode (the page's <link>s say crossorigin): a no-cors
+// answer is opaque, can't be told apart from a failure, and was never being
+// stored at all.
+async function handleKept(request, url, cacheName) {
+  const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
   const sheet = url.hostname === "fonts.googleapis.com" || url.pathname.endsWith(".css");
   if (cached && !sheet) return cached;
@@ -225,10 +170,35 @@ function isAppShellNavigation(url) {
     (url.pathname === base || url.pathname === base + "index.html");
 }
 
+// Files shared from another app arrive as a form sent to the page (see
+// share_target in manifest.json). They are put aside, and the page opened to
+// take them in. Words on their own become a note.
+async function takeShared(request) {
+  try {
+    const form = await request.formData();
+    const files = form.getAll("files").filter((f) => f && f.size);
+    const words = [form.get("text"), form.get("url")].filter(Boolean).join("\n\n").trim();
+    if (!files.length && words) {
+      const name = String(form.get("title") || words).trim().split("\n")[0].replace(/[\\/:*?"<>|#]/g, " ").trim().slice(0, 40) || "공유한 글";
+      files.push(new File([words], name + ".md", { type: "text/markdown" }));
+    }
+    // under one name for all that came together
+    const cache = await caches.open(SHARED_CACHE), at = Date.now();
+    await Promise.all(files.map((file, i) => cache.put("./shared/" + at + "-" + i, new Response(file, {
+      headers: { "content-type": file.type || "application/octet-stream", "x-name": encodeURIComponent(file.name) },
+    }))));
+  } catch (e) {}   // the page finds nothing, and says so
+  return Response.redirect("./index.html?shared", 303);
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET") return;
   const url = new URL(request.url);
+  if (request.method === "POST" && url.searchParams.has("share") && isAppShellNavigation(url)) {
+    event.respondWith(takeShared(request));
+    return;
+  }
+  if (request.method !== "GET") return;
 
   // The page compares this file with the version it was built with, and the
   // install file is downloaded on purpose. Either one stuck in the shell
@@ -245,11 +215,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (isFirebaseSdkRequest(url)) {
-    event.respondWith(handleRuntimeCacheRequest(request, SDK_CACHE));
+    event.respondWith(handleKept(request, url, SDK_CACHE));
     return;
   }
   if (isFontRequest(url)) {
-    event.respondWith(handleFontRequest(request, url));
+    event.respondWith(handleKept(request, url, FONT_CACHE));
     return;
   }
   if (url.origin === self.location.origin) {
