@@ -29,7 +29,6 @@ import {
 import { noteTab } from "./tabs.js";
 import { pageTools } from "./tools.js";
 import { READ_SIZE_MIN, READ_SIZE_MAX, applyFont, applyReadStyle, applyTheme } from "./type.js";
-import { syncAwaited } from "../sync/auth.js";
 import { fileContentTs } from "../sync/merge.js";
 import { bodyMissing } from "../sync/payloads.js";
 import { textsComing } from "../sync/state.js";
@@ -139,7 +138,7 @@ export let fontScreen = screenClass();
 // forth between two of them doesn't start over each time. Good for as long as
 // the text and the title are what they were.
 const atHand = new Map();
-async function chaptersOf(f){
+export async function chaptersOf(f){
   const ts = fileContentTs(f), had = atHand.get(f.id);
   if(had && ts > 0 && had.ts === ts && had.title === f.title){ atHand.delete(f.id); atHand.set(f.id, had); return had; }
   const { text, pics, at } = await readBook(f);

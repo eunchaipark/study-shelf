@@ -1,4 +1,4 @@
-import { ALargeSmall, ArrowLeft, Bookmark, Download, Ellipsis, PanelLeft, PencilLine, Search, SquarePen } from "lucide-react";
+import { ALargeSmall, ArrowLeft, Bookmark, Download, Ellipsis, FileDown, PanelLeft, PencilLine, Search, SquarePen } from "lucide-react";
 import { openEditor } from "../../editor/editor.js";
 import { useApp } from "../../hooks/useApp.js";
 import { useMediaQuery, usePhone } from "../../hooks/useMediaQuery.js";
@@ -8,7 +8,8 @@ import { exportFileAsMarkdown } from "../../library/backup.js";
 import { bookmarkHere, toggleBookmark } from "../../reader/bookmarks.js";
 import { drawerOpen, toggleDrawer } from "../../reader/contents-panel.js";
 import { openFind } from "../../reader/find.js";
-import { leaveReader } from "../../reader/navigation.js";
+import { leaveReader, savePdf } from "../../reader/navigation.js";
+import { canPrint } from "../../reader/print.js";
 import { activeFile } from "../../reader/reader.js";
 import { closeAllOverlays } from "../../ui/overlays.js";
 import { Button, IconButton } from "../ui/Button.jsx";
@@ -25,6 +26,7 @@ export function ReaderBar(){
     ...(tight ? [{ label: "펜으로 쓰기", icon: PencilLine, onSelect: ()=> setPenMode(true) }] : []),
     { label: "이 책에서 찾기", icon: Search, hint: "Ctrl+F", onSelect: openFind },
     { label: "본문 편집", icon: SquarePen, onSelect: ()=> activeFile && openEditor(activeFile) },
+    ...(canPrint ? [{ label: "PDF로 저장", icon: FileDown, hint: "Ctrl+P", onSelect: savePdf }] : []),
     { label: "마크다운으로 저장", icon: Download, onSelect: ()=> activeFile && exportFileAsMarkdown(activeFile) },
   ];
   return (

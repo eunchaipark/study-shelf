@@ -244,6 +244,8 @@ export function syncInkWindow(){
   if(inkDrawing) return;            // never move the surface mid-stroke
   if(layoutInkWindow(false)) redrawInk();
 }
+// how a line of each is drawn, here and on paper (reader/print.js)
+export const LINE = { pen: { cap: "round", alpha: 1 }, highlighter: { cap: "butt", alpha: .45 } };
 function ctxForTool(tool){ return tool==="highlighter" ? highlightCtx : inkCtx; }
 function applyStrokeStyle(ctx, tool, color, width){
   ctx.lineJoin = "round";
@@ -253,18 +255,13 @@ function applyStrokeStyle(ctx, tool, color, width){
     ctx.strokeStyle = "#000";
     ctx.lineWidth = width;
     ctx.lineCap = "round";
-  } else if(tool==="highlighter"){
-    ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = 0.45;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.lineCap = "butt";
   } else {
+    const { cap, alpha } = LINE[tool] || LINE.pen;
     ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = alpha;
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
-    ctx.lineCap = "round";
+    ctx.lineCap = cap;
   }
 }
 /* ---- strokes are anchored to the block they were written on ------------

@@ -14,24 +14,24 @@ import { activeChapters, activeFile, readInner } from "./reader.js";
 
 // Every program makes its own link names out of a heading — spaces to dashes,
 // this or that sign left out. The letters and digits are the same in all.
-const bare = (s)=> String(s || "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
-const HEADS = "h1, h2, h3, h4, h5, h6";
+export const headKey = (s)=> String(s || "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+export const HEADS = "h1, h2, h3, h4, h5, h6";
 function named(root, name){
   return Array.from(root.querySelectorAll("[id], [name]")).find(el=> el.id === name || el.getAttribute("name") === name)
-    || Array.from(root.querySelectorAll(HEADS)).find(h=> bare(h.textContent) === bare(name));
+    || Array.from(root.querySelectorAll(HEADS)).find(h=> headKey(h.textContent) === headKey(name));
 }
 // { ch, b, o, t } for a name that isn't in the chapter on the page
 function placeOf(name){
-  const ch = activeChapters.findIndex(c=> bare(c.title) === bare(name));
+  const ch = activeChapters.findIndex(c=> headKey(c.title) === headKey(name));
   if(ch >= 0) return { ch, b: 0, o: 0, t: "" };
   // a second heading of the same words is called "…-1", a third "…-2"
-  const again = /^(.+)-(\d+)$/.exec(name), base = again && bare(again[1]);
+  const again = /^(.+)-(\d+)$/.exec(name), base = again && headKey(again[1]);
   let left = again ? Number(again[2]) : 0;
   for(let i = 0; i < activeChapters.length; i++){
     const page = document.createElement("template");
     page.innerHTML = activeChapters[i].html;
     let el = named(page.content, name);
-    if(!el && base) el = Array.from(page.content.querySelectorAll(HEADS)).find(h=> bare(h.textContent) === base && left-- === 0);
+    if(!el && base) el = Array.from(page.content.querySelectorAll(HEADS)).find(h=> headKey(h.textContent) === base && left-- === 0);
     if(!el) continue;
     while(el.parentNode !== page.content) el = el.parentNode;
     return { ch: i, b: Math.max(0, readerBlocks(page.content).indexOf(el)), o: 0, t: blockSnippet(el) };

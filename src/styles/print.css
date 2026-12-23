@@ -1,0 +1,72 @@
+/* ============ ON PAPER ============
+   A book being saved as a PDF (reader/print.js). Until the browser prints, the
+   sheet lies beside the app, laid out and out of sight. */
+#printout{
+  position:fixed; left:-9999px; top:0; visibility:hidden; pointer-events:none;
+  --read-bg:#fff; --read-text:#1d1e21; --read-accent-theme:#A85F30;
+  -webkit-print-color-adjust:exact; print-color-adjust:exact;
+  /* letters as wide as they are drawn, not rounded to the dots of this screen:
+     the lines end at the same words here, on paper and on a tablet, and what
+     was written under one of them stays there */
+  text-rendering:geometricPrecision;
+}
+/* one thing too wide would have the browser make the whole book smaller */
+#printout .read-inner{max-width:none; margin:0; padding:0 5.1px; overflow-x:clip;}      /* 5.1: SIDE in print.js */
+#printout > * + .read-inner{margin-top:42px;}
+/* a chapter that is done isn't laid out again with every one that comes after it */
+@supports not (font:-apple-system-body){ #printout > .aside{content-visibility:hidden;} }
+/* nothing on paper scrolls sideways */
+#printout :is(pre, pre code.hljs, .table-scroll, .katex-display){overflow:visible;}
+#printout :is(pre, pre code.hljs){white-space:pre-wrap; overflow-wrap:anywhere;}
+/* what the page has in pixels is smaller with the rest of it */
+#printout pre{padding:11.9px 13.6px;}
+#printout :is(th, td){padding:7.65px 11.05px;}
+#printout blockquote{border-left-width:2.55px;}
+#printout .tight table{width:100%; min-width:0;}
+#printout .tight :is(th, td){padding:.5em .7em; white-space:normal; overflow-wrap:break-word;}
+#printout img{height:auto;}
+#printout :is(a, mark){color:inherit; cursor:auto;}
+#printout a[href]{color:var(--read-accent);}
+#printout a:not([href]){text-decoration:none;}
+
+/* where a page may end */
+#printout :is(h1, h2, h3, h4, h5, h6){break-after:avoid; break-inside:avoid;}
+#printout :is(.whole, img, tr, .katex-display){break-inside:avoid;}
+#printout :is(p, li, blockquote){orphans:2; widows:2;}
+#printout li:first-child:not(:last-child){break-after:avoid;}
+#printout li:last-child:not(:first-child){break-before:avoid;}
+#printout thead{display:table-header-group;}
+
+/* A phrase that was explained has a number, and the words are under its
+   chapter. It stands over the end of the phrase in no more room than the dot
+   has on the screen (mark.term in overlays.css): what was written on the rest
+   of the line stays on its words. */
+#printout mark.term::after{width:4.25px; height:4.25px; margin-left:.85px; background:none; box-shadow:none;}
+#printout mark.term[data-n]::after{
+  content:attr(data-n); font-size:.62em; font-weight:600; line-height:4.25px; vertical-align:1.15em; white-space:nowrap; color:var(--read-accent);
+}
+.print-notes{
+  margin:18px 5.1px 0; padding:10px 0 0; border-top:1px solid rgba(29,30,33,.16); list-style:none;
+  font-family:var(--read-font); font-size:calc(var(--read-size) * .8); line-height:1.6; color:#55565c; word-break:keep-all; overflow-wrap:anywhere;
+}
+.print-notes li{position:relative; margin-bottom:.3em; padding-left:2em; white-space:pre-wrap; break-inside:avoid;}
+.print-notes .n{position:absolute; left:0; font-weight:600; color:#A85F30; font-variant-numeric:tabular-nums;}
+.print-notes b{font-weight:600; color:#1d1e21;}
+
+/* a block with what was written on it: the two go to the next page together */
+.inked{position:relative;}
+.ink-line{position:absolute; overflow:visible; pointer-events:none;}
+.ink-line.wash{mix-blend-mode:multiply;}
+
+/* as wide as #printout is laid out: 210mm less the two sides */
+@page{
+  size:A4; margin:20mm 24mm 22mm;
+  @top-center{content:"";}
+  @bottom-center{content:counter(page); font:500 9pt 'Pretendard Variable', Pretendard, sans-serif; color:#8a8a8f; -webkit-print-color-adjust:exact; print-color-adjust:exact;}
+}
+@media print{
+  :root.printing, :root.printing body{height:auto !important; overflow:visible !important; position:static !important; background:#fff !important;}
+  :root.printing body > :not(#printout){display:none !important;}
+  #printout{position:static; visibility:visible; margin:0 auto;}
+  #printout > .aside{content-visibility:visible;}
+}

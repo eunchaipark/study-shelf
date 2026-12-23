@@ -9,6 +9,7 @@ import { toast } from "../../ui/toast.js";
 import { closeDialog, ui } from "../../ui/ui-state.js";
 import { Button } from "../ui/Button.jsx";
 import { Dialog, Leaving } from "../ui/Dialog.jsx";
+import { SavePdf } from "./SavePdf.jsx";
 import { Settings } from "./Settings.jsx";
 
 // the book or folder was deleted (by a sync, say) while its window was up
@@ -99,6 +100,7 @@ function Window({ d }){
     case "deleteBooks": return <DeleteBooks ids={d.ids} />;
     case "deleteFolder": return <DeleteFolder id={d.id} />;
     case "leaveEditor": return <Confirm title="저장하지 않고 나갈까요?" no="계속 쓰기" yes="나가기" onYes={closeEditor}><p>고친 내용이 사라져요.</p></Confirm>;
+    case "savePdf": return files.some(x=> x.id === d.id) ? <SavePdf id={d.id} reading={d.reading} /> : <Gone />;
     case "settings": return <Settings />;
     case "install": return <Install {...d} />;
     default: return null;

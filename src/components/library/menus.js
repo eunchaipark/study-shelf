@@ -1,12 +1,13 @@
 // What the menus on the shelf offer. The ⋯ button and a right-click take
 // the same list.
-import { CheckSquare, Download, FolderInput, PencilLine, SquarePen, Trash2 } from "lucide-react";
+import { CheckSquare, Download, FileDown, FolderInput, PencilLine, SquarePen, Trash2 } from "lucide-react";
 import { folders } from "../../core/state.js";
 import { openEditor } from "../../editor/editor.js";
 import { moveBooks } from "../../library/actions.js";
 import { exportFileAsMarkdown } from "../../library/backup.js";
 import { coverFormat, progressWords } from "../../library/covers.js";
 import { byName, folderPathLabel } from "../../library/folders.js";
+import { canPrint } from "../../reader/print.js";
 import { startPicking } from "../../ui/shelf-nav.js";
 import { openDialog } from "../../ui/ui-state.js";
 
@@ -28,6 +29,7 @@ export function bookMenu(f){
     { heading: facts(f) },
     { label: "본문 편집", icon: SquarePen, onSelect: ()=> openEditor(f) },
     { label: "이름 바꾸기", icon: PencilLine, hint: "F2", onSelect: ()=> openDialog("renameBook", { id: f.id }) },
+    ...(canPrint ? [{ label: "PDF로 저장", icon: FileDown, onSelect: ()=> openDialog("savePdf", { id: f.id }) }] : []),
     { label: "마크다운으로 저장", icon: Download, onSelect: ()=> exportFileAsMarkdown(f) },
     { label: "폴더로 옮기기", icon: FolderInput, items: folderChoices((id)=> moveBooks([f.id], id), f.folderId || null) },
     { label: "여러 권 선택", icon: CheckSquare, onSelect: ()=> startPicking(f.id) },

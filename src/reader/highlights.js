@@ -133,7 +133,7 @@ function wrapOffsets(block, start, end, cls, data){
 }
 // The text underneath is left as it is: what was painted before comes off
 // and the list goes on, so nothing is drawn again and no picture blinks.
-function paintHighlights(el, list){
+export function paintHighlights(el, list){
   const old = el.querySelectorAll("mark.hl, mark.term");
   if(!old.length && !list.length) return;
   const touched = new Set();

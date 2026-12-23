@@ -33,14 +33,14 @@ export async function installApp(){
   }
   openInstallHelp();
 }
+const isIpad = ()=> /iPad/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+export const appleTouch = ()=> isIpad() || /iPhone|iPod/i.test(navigator.userAgent);
+// a browser inside another app (KakaoTalk, Naver, Instagram…) can neither install nor print
+export const inApp = /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|FB_IAB|Line\/|DaumApps|everytimeApp|; wv\)/i.test(navigator.userAgent);
 function openInstallHelp(){
-  const ua = navigator.userAgent || "";
-  const ipad = /iPad/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-  const ios = ipad || /iPhone|iPod/i.test(ua);
+  const ua = navigator.userAgent || "", ipad = isIpad(), ios = appleTouch();
   const samsung = /SamsungBrowser/i.test(ua);
   const android = /Android/i.test(ua);
-  // a browser inside another app (KakaoTalk, Naver, Instagram…) can't install
-  const inApp = /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|FB_IAB|Line\/|DaumApps|everytimeApp|; wv\)/i.test(ua);
   const iosOther = ios && /CriOS|FxiOS|EdgiOS|Whale/i.test(ua);
   const firefox = /Firefox\//i.test(ua) && !android && !ios;
   const edge = /Edg\//i.test(ua);

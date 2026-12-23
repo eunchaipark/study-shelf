@@ -13,6 +13,7 @@ import { flowing, paging } from "./mode.js";
 import { tapTurns, turnPage, turnToEnd } from "./pages.js";
 import { enlarged } from "./pinch.js";
 import { inset } from "./place.js";
+import { canPrint } from "./print.js";
 import { saveProgress } from "./progress.js";
 import {
   readerScreen, libraryScreen, readScroll, setScreenMotionToken, screenMotionToken,
@@ -25,6 +26,7 @@ import { still } from "../ui/motion.js";
 import { closeSettings, syncOverlay } from "../ui/overlays.js";
 import { renderAll } from "../ui/store.js";
 import { layersOpen } from "../ui/layers.js";
+import { openDialog } from "../ui/ui-state.js";
 
 export function leaveReader(){
   // the position is read off the pane while it is still laid out — hidden,
@@ -108,6 +110,8 @@ export function setDrawerDragActive(v){ return (drawerDragActive = v); }
 function onPage(fn){ return (e)=>{ if(e.target.closest("#readScroll, .page-band")) fn(e); }; }
 const selecting = ()=>{ const s = window.getSelection(); return !!s && !s.isCollapsed; };
 
+export function savePdf(){ if(activeFile) openDialog("savePdf", { id: activeFile.id, reading: true }); }
+
 /* ---- keys ---- */
 function onKey(e){
   // a menu or window that is open has the keys; a row of choices that used
@@ -115,6 +119,8 @@ function onKey(e){
   if(e.defaultPrevented || !readerScreenVisible() || layersOpen()) return;
   // the browser's own search sees only the chapters that are on the page
   if((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyF" && !penMode){ e.preventDefault(); openFind(); return; }
+  // and prints the screen, not the book
+  if((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyP" && canPrint){ e.preventDefault(); savePdf(); return; }
   const t = e.target;
   if(t && (/INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable)) return;
   if(e.key==="Escape"){
