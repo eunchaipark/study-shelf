@@ -6,6 +6,7 @@ import {
   setReadLineByScreen, setReadFamily, famMarked, famOf, prefsMarked, setPrefsMarked, prefsRecord,
   storeFiles
 } from "../core/state.js";
+import { bookKeys } from "../core/books.js";
 import { S } from "../core/storage.js";
 import { settledTitle } from "../core/text.js";
 import { reconcileFolderTree } from "../library/folders.js";
@@ -13,7 +14,7 @@ import { dropCachedContent } from "../library/search.js";
 import { refreshBookmarkUI } from "../reader/bookmarks.js";
 import { chapterShown } from "../reader/flow.js";
 import { hlTsMap } from "../reader/highlights.js";
-import { refreshMarks } from "../reader/marks.js";
+import { markClock, markKey, refreshMarks } from "../reader/marks.js";
 import {
   readerScreen, activeFile, setActiveFile, followPlace, fontMap, mergeFontMaps, mergeKeyed, lineMap
 } from "../reader/reader.js";
@@ -31,6 +32,7 @@ import {
   unbackedClaims, UNBACKED_RECHECK_MS, revivedSent, inStep, outOfStep, setReadFrom, textsComing
 } from "./state.js";
 import { friendlySyncError, setSyncStatus } from "./status.js";
+import { forgetUnsent, madeOn, spent } from "./unsent.js";
 import { renderAll } from "../ui/store.js";
 import { toast } from "../ui/toast.js";
 
@@ -216,8 +218,13 @@ export async function syncNow(){
           const lt = mine[k]||0, ct = cloudSays(lt, theirs[k]||0);
           local[k] = lt;
           cloud[k] = ct;
-          if(ct > lt) markPulls.push({ kind, rec, idx:+k, ts:ct, lts:lt });
-          else if(lt > ct) markPushes.push({ kind, rec, idx:+k, ts:lt });
+          // Changed here since the two were the same, and there as well: what
+          // is there comes down first, whichever is the newer.
+          const from = madeOn(markKey(kind, rec, k), lt), lts = from === null ? lt : from;
+          // (claimed to be none: whoever says so couldn't read what is there)
+          const job = { kind, rec, idx:+k, ts:ct, lts, again:revived || !ct };
+          if(ct > lts && ct !== lt) markPulls.push(job);
+          else if(lt > ct || from !== null) markPushes.push(job);
         }
         rec[kind + "Ts"] = local;
         cloudMarks[kind][id] = cloud;
@@ -239,21 +246,21 @@ export async function syncNow(){
     // where another device has read on to: not only when all of this is through
     if(mergedFiles.includes(activeFile)) followPlace(true);
 
-    for(const p of purged) dropCachedContent(p.id);
-    await S.del(...purged.flatMap(p=> ["file-content:"+p.id, "assets:"+p.id, ...p.ink.map(k=> "ink:"+p.id+":"+k), ...p.hl.map(k=> "hl:"+p.id+":"+k)]));
+    for(const p of purged){ dropCachedContent(p.id); forgetUnsent(p.id); }
+    await S.del(...purged.flatMap(p=> bookKeys(p.id, p)));
 
     // Every transfer is isolated. One book too large for a document, or a
     // blip on a single request, must not take the rest of the sync down
     // with it — least of all the library write below, whose failure is
     // what used to make the entire library invisible on other devices.
-    // what a job for a list of marks came back with; true if it has been stored
+    // what a job for a list of marks came back with
     const settleMarks = (job, got)=>{
       cloudMarks[job.kind][job.rec.id][job.idx] = got.ver;
-      // ours is at least as new as what the cloud really holds: send it
-      if(got.stale && job.lts > got.ver) markPushes.push({ ...job, ts: job.lts });
-      // (marked here meanwhile, it is the newer, and the next pass sends it)
-      return !got.stale && !got.superseded;
+      // there is more here than the cloud really holds: that is sent now
+      if(markClock(job.kind, job.rec, job.idx) > got.ver) markPushes.push(job);
     };
+    // one for a chapter on the page has to reach the reader too
+    const seen = (job)=>{ if(job.took && activeFile && job.rec.id === activeFile.id && chapterShown(job.idx)) openMarksChanged = true; };
     const marksMissing = (job, e)=>{ cloudMarks[job.kind][job.rec.id][job.idx] = 0; fail(e, job.kind+" pull failed", job.rec.id, job.idx); };
     // A book the library claims isn't there, or not all of it. Publishing what
     // the cloud really holds — nothing — is what makes the device holding it
@@ -299,7 +306,10 @@ export async function syncNow(){
         // other for good.
         // to the page at once: there may be other books to wait for
         if(got.news && activeFile && activeFile.id === id) refreshMarks();
-        for(const m of marks) if(m.got) settleMarks(m, m.got); else marksMissing(m, new Error("클라우드에 없음"));
+        for(const m of marks){
+          if(m.got) settleMarks(m, m.got); else marksMissing(m, new Error("클라우드에 없음"));
+          seen(m);
+        }
         if(got.owed){
           if(got.owed.cloudMissing) notThere(job);
           fail(got.owed, "pictures not there", id);
@@ -326,19 +336,17 @@ export async function syncNow(){
     }
     for(const job of markPulls){
       if(job.held) continue;
-      try{
-        // one for a chapter on the page has to reach the reader too
-        if(settleMarks(job, await pullMarks(job, uid)) && activeFile && job.rec.id === activeFile.id && chapterShown(job.idx)) openMarksChanged = true;
-      }catch(e){
+      try{ settleMarks(job, await pullMarks(job, uid)); }
+      catch(e){
         if(e && e.cloudMissing) marksMissing(job, e);
         else fail(e, job.kind+" pull failed", job.rec.id, job.idx);
       }
+      seen(job);
     }
     for(const job of markPushes){
-      try{
-        await pushMarks(job, uid);
-        cloudMarks[job.kind][job.rec.id][job.idx] = job.ts;
-      }catch(e){ if(files.includes(job.rec)) fail(e, job.kind+" push failed", job.rec.id, job.idx); }
+      try{ cloudMarks[job.kind][job.rec.id][job.idx] = await pushMarks(job, uid); }
+      catch(e){ if(files.includes(job.rec)) fail(e, job.kind+" push failed", job.rec.id, job.idx); }
+      seen(job);
     }
 
     // ---- this device's deletes, told to the cloud ----
@@ -393,7 +401,8 @@ export async function syncNow(){
     if(libraryRev !== revAtStart) setSyncQueued(true);
 
     const localChanged = libraryRev !== revAtStart || librarySig(folders, files) !== localSigBefore;
-    if(localChanged) await storeFiles({ "app:folders": folders }).catch(()=>{});
+    // (or only what was noted of unsent marks that have arrived)
+    if(localChanged || spent.size) await storeFiles({ "app:folders": folders }).catch(()=>{});
 
     // The published record advertises what the *cloud* holds, which stays
     // newer than the local copy whenever a pull failed — publishing the

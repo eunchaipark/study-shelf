@@ -1,11 +1,14 @@
-import { files, persistFiles } from "../core/state.js";
+import { later } from "../core/clock.js";
+import { files, persistFiles, storeFiles } from "../core/state.js";
 import { S } from "../core/storage.js";
-import { holdMarks, markClock, markKey } from "../reader/marks.js";
-import { writeChunked, cloudMissing, readChunked, deleteChunked } from "./chunks.js";
+import { holdMarks, markClock, markKey, readMarks } from "../reader/marks.js";
+import { writeChunked, replaceChunked, cloudMissing, readChunked, deleteChunked, hashOf } from "./chunks.js";
 import { syncNow } from "./engine.js";
 import { encodeStrokes, decodeStrokes } from "./ink-wire.js";
+import { mergeMarks } from "./merge-marks.js";
 import { fileContentTs } from "./merge.js";
 import { fb } from "./state.js";
+import { arrived, goneInto, heldInCommon, leaving, madeOn, signed, spent } from "./unsent.js";
 import { toast } from "../ui/toast.js";
 
 /* ---- per-file payload transfer -------------------------------------- */
@@ -16,10 +19,7 @@ const docVersion = (got)=> typeof got.meta.updatedAt === "number" ? got.meta.upd
 function assetsSig(assets){
   const keys = assets ? Object.keys(assets).sort() : [];
   if(!keys.length) return "";
-  const s = keys.map(k=> k + ":" + String(assets[k]).length + ":" + String(assets[k]).slice(-24)).join("|");
-  let h = 0x811c9dc5;
-  for(let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  return (h >>> 0).toString(36) + "." + keys.length;
+  return hashOf(keys.map(k=> k + ":" + String(assets[k]).length + ":" + String(assets[k]).slice(-24)).join("|")) + "." + keys.length;
 }
 // id -> { sig, ver }: the pictures the cloud held alongside body version
 // ver, as last seen here. Trusted only while the cloud's body is still
@@ -63,9 +63,54 @@ const PACK = {
   ink: { to: encodeStrokes, from: decodeStrokes, none: "클라우드에 필기 없음" },
   hl: { to: (list)=> JSON.stringify(list || []), from: (raw)=> raw, none: "클라우드에 하이라이트 없음" },
 };
-export async function pushMarks({ kind, rec, idx, ts }, uid){
-  const list = await S.read(markKey(kind, rec, idx), []);
-  await writeChunked(uid, kind, rec.id+"_"+idx, PACK[kind].to(list), { updatedAt: ts });
+/* A job is one chapter's list: { kind, rec, idx }, with ts, the version the
+   library claims the cloud has of it, and lts, the last one this device had
+   in common with it, or the one that is here.
+
+   Sends the list that is here, under the clock it has, in place of the version
+   it was made on. If the cloud has another one by now, that is fetched and the
+   two are put together first (job.took: something came in with it). Answers
+   with the version the cloud has then. */
+const TRIES = 5;
+export async function pushMarks(job, uid){
+  const { kind, rec, idx } = job, key = markKey(kind, rec, idx);
+  let unreadable = null;
+  for(let i = 0; i < TRIES && files.includes(rec); i++){
+    const { list, at } = await readMarks(kind, rec, idx), from = madeOn(key, at), known = from === null ? at : from, now = ()=> markClock(kind, rec, idx);
+    const { sent } = from === null ? {} : await heldInCommon(key, from, at);
+    let there = 0;
+    const newer = await replaceChunked(uid, kind, rec.id+"_"+idx, PACK[kind].to(list), async (d)=>{
+      let by = null;
+      if(d){
+        there = typeof d.updatedAt === "number" ? d.updatedAt : job.ts;
+        // the very list that this device sent under that number? (two devices
+        // can give the same one to different lists)
+        const mine = goneInto(d.by) === there, here = there === at && (mine || from === null), before = !!sent && mine && there === sent.at;
+        if(here && !job.again) return "there";
+        if(!here && !before && there > known && there !== unreadable) return "newer";
+        if(before) arrived(key, there, sent.list, now());
+        if(there >= known && there !== unreadable) by = d.by;
+      }
+      if(leaving(key, at, list, now())) await storeFiles({}).catch(()=>{});
+      return { updatedAt: at, by: signed(by, at) };
+    }) === "newer";
+    if(!newer){
+      arrived(key, at, list, now());
+      return at;
+    }
+    let got;
+    try{ got = await fetchMarks({ ...job, lts: known }, uid); }
+    catch(e){
+      if(!e.cloudMissing) throw e;
+      unreadable = there;       // nobody can make anything of it: ours goes there
+      continue;
+    }
+    if(got.stale) continue;
+    const put = await putInPlace(rec, [{ ...job, ...got }]);
+    if(put && put.length) job.took = true;
+    if(now() === got.ver) return got.ver;
+  }
+  throw new Error("다른 기기와 동시에 바뀌고 있어요");
 }
 // The version a chapter's marks really are is the one written on their
 // document, not the library's claim. Labelled with the claim, marks uploaded
@@ -82,32 +127,58 @@ async function fetchMarks({ kind, rec, idx, ts, lts }, uid){
   let raw = null;
   try{ raw = JSON.parse(got.text); }catch(e){}
   if(!Array.isArray(raw)) throw cloudMissing(PACK[kind].none);
-  return { ver: ver != null ? ver : ts, list: PACK[kind].from(raw) };
+  return { ver: ver != null ? ver : ts, list: PACK[kind].from(raw), by: got.meta.by };
+}
+/* What a list that came down for a chapter comes to with the one that is here:
+   itself, if nothing was changed here that the cloud hasn't had, or the two
+   put together, which is a version of its own and has to go up. null if there
+   is nothing new in it. here: the clock this holds for. */
+async function broughtTogether(f, { kind, idx, ver, list: theirs, by }){
+  const { list, at } = await readMarks(kind, f, idx), key = markKey(kind, f, idx), from = madeOn(key, at);
+  if(ver <= (from === null ? at : from)) return null;
+  const had = goneInto(by);        // ours may have got there without this device hearing of it
+  let next = theirs;
+  if(from !== null && had !== at){
+    const { was, sent } = await heldInCommon(key, from, at);
+    next = sent && sent.at === had ? mergeMarks(kind, sent.list, null, list, theirs)
+      : mergeMarks(kind, was && was.list, had <= from ? null : sent && sent.list, list, theirs);
+  }
+  // Under its own number only where that is a new one here: whoever holds a
+  // list goes by it, and two can't be told apart under the same.
+  const asItIs = next === theirs && (ver > at || had === at);
+  return { kind, idx, here: at, ...(asItIs ? { list: theirs, at: ver } : { list: next, at: later(Math.max(at, ver)), ver, theirs }) };
 }
 /* Puts in place what came down for a book: a text, lists of marks (marks: the
-   jobs they were fetched for, with { ver, list }), all of it or none. false if
-   any of that was changed here meanwhile, or the book deleted: what is here is
-   the newer then. The clocks move first, in the same moment as it is asked:
-   whoever reads or changes one of these from here on waits for what is being
-   written, and builds on it. */
+   jobs they were fetched for, with { ver, list }), all of it or none. Answers
+   with the lists that are other ones now; or null if the text was changed here
+   meanwhile, or the book deleted: what is here is the newer then. The clocks
+   move first, in the same moment as it is asked: whoever reads or changes one
+   of these from here on waits for what is being written, and builds on it. */
 async function putInPlace(f, marks, text){
-  if(!files.includes(f) || (text && fileContentTs(f) !== text.lts) || marks.some(m=> markClock(m.kind, f, m.idx) !== m.lts)) return false;
-  const putBack = holdMarks(f, marks.map(m=> ({ ...m, at: m.ver })));
-  if(text) f.contentTs = text.ver;
-  try{ await S.putAll({ ...(text && text.vals), ...Object.fromEntries(marks.map(m=> [markKey(m.kind, f, m.idx), m.list])) }); }
-  catch(e){
-    putBack();
-    if(text && f.contentTs === text.ver) f.contentTs = text.lts;
-    throw e;
+  for(;;){
+    const lists = (await Promise.all(marks.map(m=> broughtTogether(f, m)))).filter(Boolean);
+    if(!files.includes(f) || (text && fileContentTs(f) !== text.lts)) return null;
+    if(lists.some(m=> markClock(m.kind, f, m.idx) !== m.here)) continue;       // marked here meanwhile: with that, then
+    if(!lists.length && !text) return lists;
+    const putBack = holdMarks(f, lists);
+    if(text) f.contentTs = text.ver;
+    const vals = { ...(text && text.vals), ...Object.fromEntries(lists.map(m=> [markKey(m.kind, f, m.idx), m.list])) };
+    // a list of our own making is stored with its clock, and with what it was
+    // made from; one that takes the place of such a list, without that
+    try{ await (spent.size || lists.some(m=> m.theirs) ? storeFiles(vals) : S.putAll(vals)); }
+    catch(e){
+      putBack();
+      if(text && f.contentTs === text.ver) f.contentTs = text.lts;
+      throw e;
+    }
+    return lists;
   }
-  return true;
 }
-// { ver } once stored; { ver, stale } when ours are as new; { ver, superseded }
-// when the chapter was marked here, or the book deleted, while it came down.
+// { ver } once it is in place; { ver, stale } when ours are as new.
 export async function pullMarks(job, uid){
-  const got = await fetchMarks(job, uid);
-  if(got.stale || await putInPlace(job.rec, [{ ...job, ...got }])) return got;
-  return { ver: got.ver, superseded: true };
+  const got = await fetchMarks(job, uid), put = !got.stale && await putInPlace(job.rec, [{ ...job, ...got }]);
+  if(put && put.length) job.took = true;
+  return got;
 }
 // a few at a time
 async function each(list, fn){
@@ -125,8 +196,8 @@ async function each(list, fn){
    received, whether its text was new here and what kept its pictures from
    coming along, and each job with its own answer (got; null if there is
    nothing to be had) — or { ver, stale } when what the cloud really has is no
-   newer than ours, or { ver, superseded } when the book was edited, marked or
-   deleted here while the download ran. Nothing is written in either case. */
+   newer than ours, or { ver, superseded } when the book was edited or deleted
+   here while the download ran. Nothing is written in either case. */
 export async function pullContentFromCloud(uid, f, claim, localTs, marks){
   const got = await readChunked(uid, "content", f.id);
   if(!got || got.text == null) throw cloudMissing("클라우드에 본문 없음");
@@ -161,7 +232,9 @@ export async function pullContentFromCloud(uid, f, claim, localTs, marks){
   // without, but this isn't the whole of that version yet. Its clock says so,
   // and it is asked for again.
   const said = ver != null ? ver : claim, now = said - (owed ? 1 : 0), news = now !== localTs;
-  if(!(await putInPlace(f, marks.filter(m=> m.got && !m.got.stale).map(m=> ({ ...m, ...m.got })), news ? { ver: now, lts: localTs, vals } : null))) return { ver: said, superseded: true };
+  const put = await putInPlace(f, marks.filter(m=> m.got && !m.got.stale).map(m=> ({ ...m, ...m.got })), news ? { ver: now, lts: localTs, vals } : null);
+  if(!put) return { ver: said, superseded: true };
+  for(const m of marks) m.took = put.some(x=> x.kind === m.kind && x.idx === m.idx);
   if(sig !== null && ver != null && !owed) cloudAssetsSig.set(f.id, { sig, ver });
   return { ver: said, news, owed };
 }

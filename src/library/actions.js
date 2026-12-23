@@ -1,12 +1,13 @@
 /* What the menus and windows do to books and folders. */
+import { bookKeys } from "../core/books.js";
 import { later } from "../core/clock.js";
 import { S } from "../core/storage.js";
 import {
   expandedFolders, files, folderPath, folders, persistFiles, persistFolders, setFiles, setFolderPath, setFolders, setLibView
 } from "../core/state.js";
 import { genId, labelTitle } from "../core/text.js";
-import { hlTsMap } from "../reader/highlights.js";
 import { pendingTombs, persistTombs, tombFor } from "../sync/state.js";
+import { forgetUnsent } from "../sync/unsent.js";
 import { renderAll } from "../ui/store.js";
 import { descendantFolderIds } from "./folders.js";
 import { dropCachedContent } from "./search.js";
@@ -49,6 +50,7 @@ export async function deleteBooks(ids){
     const tomb = tombFor(f);
     pendingTombs.ids[f.id] = tomb;
     delete pendingTombs.revive[f.id];   // deleted again since it was restored
+    forgetUnsent(f.id);
     gone.push({ f, tomb });
   }
   if(!gone.length) return 0;
@@ -64,10 +66,7 @@ export async function deleteBooks(ids){
   const keys = [];
   for(const { f, tomb } of gone){
     dropCachedContent(f.id);
-    if(bookById(f.id)) continue;
-    keys.push("file-content:"+f.id, "assets:"+f.id);
-    for(const idx of tomb.ink) keys.push("ink:"+f.id+":"+idx);
-    for(const idx of Object.keys(hlTsMap(f))) keys.push("hl:"+f.id+":"+idx);
+    if(!bookById(f.id)) keys.push(...bookKeys(f.id, tomb));
   }
   await S.del(...keys);
   return gone.length;

@@ -1,6 +1,6 @@
 import { loadScript } from "../core/load.js";
 import { local } from "../core/local.js";
-import { folders, files } from "../core/state.js";
+import { folders, files, storeFiles } from "../core/state.js";
 import { lastChunkCount } from "./chunks.js";
 import { syncNow } from "./engine.js";
 import { cloudAssetsSig } from "./payloads.js";
@@ -9,6 +9,7 @@ import {
   firebaseConfig, FB_SDK, fb, setFb, inStep, outOfStep, setLastSyncTs, unbackedClaims, setLastAuthError, authDebug
 } from "./state.js";
 import { setSyncStatus } from "./status.js";
+import { forgetUnsent } from "./unsent.js";
 import { notify } from "../ui/store.js";
 import { toast } from "../ui/toast.js";
 
@@ -45,7 +46,12 @@ function claimLibraryFor(user){
     if(!ok) return false;
   }
   local.set("libraryOwner", user.uid);
-  if(owner !== user.uid){ unbackedClaims.clear(); lastChunkCount.clear(); cloudAssetsSig.clear(); }
+  if(owner !== user.uid){
+    unbackedClaims.clear(); lastChunkCount.clear(); cloudAssetsSig.clear();
+    // what this device last had in common with the other cloud says nothing of this one
+    forgetUnsent();
+    if(owner) storeFiles({}).catch(()=>{});
+  }
   return true;
 }
 export async function ensureFirebase(){

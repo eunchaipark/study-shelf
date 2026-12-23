@@ -24,6 +24,7 @@ import { notify } from "../ui/store.js";
 export let inkCanvas = null, inkCtx = null;
 let highlightCanvas = null, highlightCtx = null;
 export let inkStrokes = [];
+let inkKept = [];           // the same as they are stored: what is drawn or taken back makes another list
 let inkAt = -1;             // the clock they were read or saved under (see marks.js); -1 before that
 export let inkColor = "#3F3A34";
 export let inkSize = 4.5;
@@ -42,21 +43,21 @@ export let inkRedoStack = [];          // per-chapter; a fresh stroke clears it,
 let inkGesture = null;            // { lastX, lastY, dx, dy, horizontal, fingers } — sticky until every finger lifts
 // Everything above that belongs to one chapter. In 이어서 several chapters
 // are on the page, and each brings its own in turn under these names.
-export const emptyPad = ()=> ({ strokes: [], at: -1, redo: [], ink: null, inkC: null, hi: null, hiC: null, top: 0, h: 0 });
-export const padNow = ()=> ({ strokes: inkStrokes, at: inkAt, redo: inkRedoStack, ink: inkCanvas, inkC: inkCtx, hi: highlightCanvas, hiC: highlightCtx, top: inkWinTop, h: inkWinH });
+export const emptyPad = ()=> ({ strokes: [], kept: [], at: -1, redo: [], ink: null, inkC: null, hi: null, hiC: null, top: 0, h: 0 });
+export const padNow = ()=> ({ strokes: inkStrokes, kept: inkKept, at: inkAt, redo: inkRedoStack, ink: inkCanvas, inkC: inkCtx, hi: highlightCanvas, hiC: highlightCtx, top: inkWinTop, h: inkWinH });
 export function usePad(p){
-  inkStrokes = p.strokes; inkAt = p.at; inkRedoStack = p.redo;
+  inkStrokes = p.strokes; inkKept = p.kept; inkAt = p.at; inkRedoStack = p.redo;
   inkCanvas = p.ink; inkCtx = p.inkC; highlightCanvas = p.hi; highlightCtx = p.hiC; inkWinTop = p.top; inkWinH = p.h;
 }
 
-export function takeInk({ list, at }){ inkStrokes = list; inkAt = at; inkRedoStack = []; roomForInk(); }
+export function takeInk({ list, at }){ inkStrokes = inkKept = list; inkAt = at; inkRedoStack = []; roomForInk(); }
 // The open chapter's strokes from storage, unless the page has moved on by
 // the time they are here.
 export async function loadInk(f, idx, still){
   const got = await readMarks("ink", f, idx).catch(()=> null);
   if(!got || !still()) return;
   takeInk(got);
-  if(!flowing() && inkStrokes.some(st=> st && st.block == null)) pinOldStrokes();
+  if(!flowing() && !inkBehind() && inkStrokes.some(st=> st && st.block == null)) pinOldStrokes();
   showInk();
   updateInkUndoButtons();
 }
@@ -73,7 +74,12 @@ function pinOldStrokes(){
   readInner.style.paddingBottom = "";
   const boxes = inkBlockBoxes();
   if(boxes.length){
-    inkStrokes.forEach(st=> anchorStroke(st, boxes));
+    inkStrokes = inkStrokes.map(st=>{
+      if(!st || st.block != null) return st;
+      const pinned = { ...st };
+      anchorStroke(pinned, boxes);
+      return pinned;
+    });
     saveInkForChapter();
   }
   readerScreen.dataset.mode = mode;
@@ -82,8 +88,9 @@ function pinOldStrokes(){
 }
 function saveInkForChapter(){
   if(!activeFile) return Promise.resolve();
-  const { at, done } = writeMarks("ink", activeFile, chapterIdx, inkStrokes);
+  const { at, done } = writeMarks("ink", activeFile, chapterIdx, inkStrokes, inkKept);
   inkAt = at;
+  inkKept = inkStrokes;
   return done;
 }
 // Another device's strokes have come in since these were read.
@@ -92,9 +99,9 @@ const inkBehind = ()=> !!activeFile && inkAt !== markClock("ink", activeFile, ch
 // open by now.
 async function changeStoredInk(f, idx, change){
   if(f === activeFile) idx = await chapterOnceRenewed(idx);
-  let got;
-  try{ got = await readMarks("ink", f, idx); }catch(e){ notKept(e); return; }
-  const strokes = change(got.list), { at, done } = writeMarks("ink", f, idx, strokes);
+  let got = null;
+  try{ while(!got || got.at !== markClock("ink", f, idx)) got = await readMarks("ink", f, idx); }catch(e){ notKept(e); return; }
+  const strokes = change(got.list), { at, done } = writeMarks("ink", f, idx, strokes, got.list);
   if(activeFile === f && chapterShown(idx)) inkOnSheet(idx, ()=>{
     takeInk({ list: strokes, at });
     showInk();
@@ -144,7 +151,7 @@ export function dropInk(){
 // no chapter is open: its strokes are let go of, and a line being drawn
 export function forgetInk(){
   dropInk();
-  inkStrokes = []; inkRedoStack = []; inkAt = -1;
+  inkStrokes = inkKept = []; inkRedoStack = []; inkAt = -1;
   inkDrawing = null; inkActivePointerId = null;
 }
 function setupInkCanvas(){
@@ -455,7 +462,8 @@ function strokeWidthFor(e, tool){
 export function undoLastStroke(){
   return onFreshInk(()=>{
     if(inkStrokes.length===0) return;
-    inkRedoStack.push(inkStrokes.pop());
+    inkRedoStack.push(inkStrokes[inkStrokes.length-1]);
+    inkStrokes = inkStrokes.slice(0, -1);
     saveInkForChapter();
     redrawInk();
     updateInkUndoButtons();
@@ -464,7 +472,7 @@ export function undoLastStroke(){
 export function redoLastStroke(){
   return onFreshInk(()=>{
     if(inkRedoStack.length===0) return;
-    inkStrokes.push(inkRedoStack.pop());
+    inkStrokes = inkStrokes.concat(inkRedoStack.pop());
     saveInkForChapter();
     redrawInk();
     updateInkUndoButtons();
@@ -621,7 +629,7 @@ function wireInkPointerEvents(){
         const lastPt = inkDrawing.points[inkDrawing.points.length-1].slice();
         if(inkDrawing.points.length>1){
           anchorStroke(inkDrawing);
-          inkStrokes.push(inkDrawing);
+          inkStrokes = inkStrokes.concat(inkDrawing);
           inkPressStrokes.push(inkDrawing);   // saved when the pen lifts, however short what follows
           inkRedoStack = [];
         }
@@ -676,7 +684,7 @@ function wireInkPointerEvents(){
     inkPressStrokes = [];
     if(finished.points.length>1){
       anchorStroke(finished);
-      inkStrokes.push(finished);
+      inkStrokes = inkStrokes.concat(finished);
       committed.push(finished);
     }
     if(committed.length){

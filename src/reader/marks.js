@@ -5,13 +5,15 @@
    that is stored: a sync may have brought another device's marks in since
    it was read, and saving the older one over them would erase them. Whoever
    holds a list therefore holds its clock too, and reads again when the
-   record's has moved on. */
+   record's has moved on. A list is never changed itself: a change makes
+   another one, and says which it was made from (see sync/unsent.js). */
 import { readerScreenVisible } from "../app/screens.js";
 import { later } from "../core/clock.js";
 import { persistFiles } from "../core/state.js";
 import { inHand, S } from "../core/storage.js";
 import { refreshInk } from "../ink/ink.js";
 import { inkTsMap } from "../sync/merge.js";
+import { changedHere, joinedWith, nothingUnsent } from "../sync/unsent.js";
 import { hlTsMap, refreshHighlights } from "./highlights.js";
 import { activeFile, renewText, textBehind } from "./reader.js";
 import { toast } from "../ui/toast.js";
@@ -29,16 +31,20 @@ function noteMarks(kind, f, idx, at, any){
 }
 /* New lists for chapters of a book ([{ kind, idx, list, at }]), the same
    moment with the clocks they are under: whoever asks for one from here on is
-   given it, stored or not yet. Storing them is the caller's next step, in one
+   given it, stored or not yet. One changed here says what it was (from), one
+   put together with the cloud's says with which ({ ver, theirs }); the others
+   are as they are elsewhere. Storing them is the caller's next step, in one
    write with whatever belongs to them; what this answers takes them back,
    where nothing newer has come since. */
 export function holdMarks(f, marks){
-  const undo = marks.map(({ kind, idx, list, at })=>{
+  const undo = marks.map(({ kind, idx, list, at, from, ver, theirs })=>{
     const key = markKey(kind, f, idx), had = (f[kind + "Chapters"] || []).includes(idx), was = markClock(kind, f, idx), held = inHand.get(key);
+    const unnote = from ? changedHere(key, was, from, at) : theirs ? joinedWith(key, ver, theirs, at) : nothingUnsent(key);
     noteMarks(kind, f, idx, at, list.length > 0);
     inHand.set(key, list);
     return ()=>{
       if(markClock(kind, f, idx) !== at) return;
+      unnote();
       noteMarks(kind, f, idx, was, had);
       if(held) inHand.set(key, held); else inHand.delete(key);
     };
@@ -66,12 +72,12 @@ export function notKept(e){ console.warn("marks not read", e); toast("저장하�
 // the reader or the app sends them at once.
 export const MARKS_SYNC_DELAY = 10000;
 // The book, the chapter and the list are the caller's, not whatever is open
-// by the time the write is done. The clock moves at once, before the write:
-// a download of this chapter that checks in between knows it has been
-// overtaken.
-export function writeMarks(kind, f, idx, list){
+// by the time the write is done; from is the list it was made from, the one
+// that is stored. The clock moves at once, before the write: a download of
+// this chapter that checks in between knows it has been overtaken.
+export function writeMarks(kind, f, idx, list, from){
   const at = later(markClock(kind, f, idx));
-  holdMarks(f, [{ kind, idx, list, at }]);
+  holdMarks(f, [{ kind, idx, list, at, from }]);
   return { at, done: persistFiles(MARKS_SYNC_DELAY, true) };
 }
 

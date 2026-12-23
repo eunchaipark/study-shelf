@@ -1,7 +1,7 @@
 import {
   folders, files, customBg, setCustomBg, customText, setCustomText, readLine, setReadLine,
   readLineByScreen, setReadLineByScreen, setReadFamily, famOf, libraryReady, persistFolders,
-  persistFiles, persistPrefs, prefsRecord
+  persistFiles, persistPrefs, prefsRecord, storeFiles
 } from "../core/state.js";
 import { bookData, readBook } from "../core/books.js";
 import { pictureFor } from "../core/pictures.js";
@@ -113,7 +113,7 @@ async function takeBackupMarks(rec, backupRec, marks){
     .filter(m=> m.at > markClock(m.kind, rec, m.idx));
   if(!newer.length) return false;
   const putBack = holdMarks(rec, newer);
-  try{ await S.putAll(Object.fromEntries(newer.map(m=> [markKey(m.kind, rec, m.idx), m.list]))); }
+  try{ await storeFiles(Object.fromEntries(newer.map(m=> [markKey(m.kind, rec, m.idx), m.list]))); }
   catch(e){ putBack(); return false; }
   return true;
 }

@@ -27,7 +27,7 @@ let editorResizeTimer = null;
 // of the chapters that hold these words, the nearest to where they were; -1 for none
 const chapterWith = (plain, words, from)=> !words ? -1 : plain.reduce((at, t, j)=> t.includes(words) && (at < 0 || Math.abs(j - from) < Math.abs(at - from)) ? j : at, -1);
 // Where each chapter's marks go: the lists that are other ones once the text
-// is newChunks, [{ kind, idx, list }]. Every slot that changes is saved with a
+// is newChunks, [{ kind, idx, list, from }]. Every slot that changes is saved with a
 // fresh clock, so sync carries the move to the other devices instead of their
 // old copies coming back. Nothing is ever dropped: a chapter with no
 // counterpart (merged into another, or rewritten past recognition) hands each
@@ -65,8 +65,8 @@ async function movedMarks(f, oldChunks, newChunks, map){
       } else add(homeFor(i), list);
     }
     for(const idx of new Set([...lists.keys(), ...dest.keys()])){
-      const list = dest.get(idx) || [];
-      if(JSON.stringify(list) !== JSON.stringify(lists.get(idx) || [])) moved.push({ kind, idx, list });
+      const list = dest.get(idx) || [], from = lists.get(idx) || [];
+      if(JSON.stringify(list) !== JSON.stringify(from)) moved.push({ kind, idx, list, from });
     }
   }
   return moved;

@@ -58,11 +58,10 @@ async function changeHighlights(ch, change, f = activeFile){
   if(!f) return ch;
   if(f === activeFile) stayHere();
   if(f === activeFile && textBehind()) ch = await chapterOnceRenewed(ch);
-  const have = held.get(ch);
-  let list;
-  try{ list = have && have.at === markClock("hl", f, ch) ? have.list : (await readMarks("hl", f, ch)).list; }
+  let have = held.get(ch);
+  try{ while(!have || have.at !== markClock("hl", f, ch)) have = await readMarks("hl", f, ch); }
   catch(e){ notKept(e); return ch; }
-  const next = change(list), { at, done } = writeMarks("hl", f, ch, next);
+  const next = change(have.list), { at, done } = writeMarks("hl", f, ch, next, have.list);
   const el = activeFile === f && elementOf(ch);
   if(el){ held.set(ch, { list: next, at }); paintHighlights(el, next); paintFind(); }
   await done;

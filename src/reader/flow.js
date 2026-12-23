@@ -126,7 +126,7 @@ async function loadSheetInk(f, s, still){
   const got = await readMarks("ink", f, s.ch).catch(()=> null);
   // mid-stroke the two are put together as the pen lifts
   if(!got || !still() || (s === open && inkDrawing)) return;
-  inSheet(s, ()=> takeInk(got));
+  inSheet(s, ()=>{ takeInk(got); if(inkCanvas) showInk(); });
   inkForScreen();
   if(s === open) notify();
 }

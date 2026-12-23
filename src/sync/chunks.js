@@ -50,6 +50,41 @@ export async function writeChunked(uid, coll, id, payload, meta){
   }
   lastChunkCount.set(key, parts.length);
 }
+// short for a long string, to tell it from another by
+export function hashOf(s){
+  let h = 0x811c9dc5;
+  for(let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(36);
+}
+/* A payload in place of the one that is there, which is looked at first:
+   judge(d) is told what the base doc holds (null for nothing), and answers
+   with what is to be written on the new one, or says why not (a string).
+   Looked at and written in one step: what another device puts there in
+   between can't be written over unseen; it is asked again then. Answers with
+   the string, or null.
+   A long payload is all in the parts behind the base doc: looking would mean
+   fetching it every time. */
+const AT_ONCE = 12;           // parts that go in one request: Firestore takes 10 MiB
+const LONG = 40000;
+export async function replaceChunked(uid, coll, id, payload, judge){
+  const { doc, getDoc, runTransaction } = fb.fsMod;
+  const parts = splitForFirestore(payload), part = (i)=> doc(fb.db, "users", uid, coll, i ? id+"__"+i : id);
+  const look = async (snap)=>{ const d = snap.exists() ? snap.data() : null; return [d, await judge(d)]; };
+  if(parts.length > AT_ONCE){
+    const [, meta] = await look(await getDoc(part(0)));
+    if(typeof meta === "string") return meta;
+    await writeChunked(uid, coll, id, payload, meta);
+    return null;
+  }
+  if(payload.length > LONG) parts.unshift("");
+  return runTransaction(fb.db, async (tx)=>{
+    const [d, meta] = await look(await tx.get(part(0)));
+    if(typeof meta === "string") return meta;
+    parts.forEach((c, i)=> tx.set(part(i), i ? { c, v: meta.updatedAt } : { c, chunks: parts.length, ...meta }));
+    for(let i = parts.length; i < ((d && d.chunks) || 1); i++) tx.delete(part(i));
+    return null;
+  });
+}
 // "The cloud cannot serve this" — as opposed to a network failure. The
 // library advertised something that isn't there (or isn't all there), so
 // the honest thing to publish is that the cloud holds nothing, which is
@@ -60,7 +95,7 @@ export function cloudMissing(msg){
   return err;
 }
 // null when there is nothing; throws while a new version is on its way up
-export async function readChunked(uid, coll, id){
+export async function readChunked(uid, coll, id, tries = 3){
   const { doc, getDoc } = fb.fsMod, base = doc(fb.db, "users", uid, coll, id), key = coll+"/"+id;
   const snap = await getDoc(base);
   if(!snap.exists()) return null;
@@ -76,11 +111,13 @@ export async function readChunked(uid, coll, id){
     const s = await getDoc(doc(fb.db, "users", uid, coll, id+"__"+i));
     const part = s.exists() ? s.data() : null;
     if(part && (typeof part.v !== "number" || typeof d.updatedAt !== "number" || part.v === d.updatedAt)){ out += part.c; continue; }
-    // gone or another's, because a newer version is being sent, or has been
-    // since: it is all there on the next pass. Unless whoever was sending it
-    // stopped half-way; then what was there is gone, and is asked for again.
-    const now = part ? null : await getDoc(base);
-    if(part || !now.exists() || now.data().updatedAt !== d.updatedAt){
+    // gone or another's, because a newer version has come in since, or is
+    // being sent: then it is all there on the next pass. Unless whoever was
+    // sending it stopped half-way; what was there is gone, and is asked for
+    // again.
+    const now = await getDoc(base), moved = !now.exists() || now.data().updatedAt !== d.updatedAt;
+    if(moved && tries > 1) return readChunked(uid, coll, id, tries - 1);
+    if(part || moved){
       const seen = halfWay.get(key), since = seen && seen.v === d.updatedAt ? seen.at : Date.now();
       halfWay.set(key, { v: d.updatedAt, at: since });
       if(Date.now() - since < GIVEN_UP) throw Object.assign(new Error("다른 기기가 아직 올리는 중이에요"), { halfWay: true });

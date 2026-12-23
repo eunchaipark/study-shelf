@@ -6,6 +6,7 @@ import { lineMap } from "../reader/reader.js";
 import { fileContentTs, inkTsMap } from "../sync/merge.js";
 import { scheduleSync } from "../sync/schedule.js";
 import { setPrefsUpdatedTs, prefsUpdatedTs, bumpLibraryRev, setPendingTombs } from "../sync/state.js";
+import { setUnsent, spent, unsent } from "../sync/unsent.js";
 import { motionBefore } from "../ui/motion.js";
 
 /* ---------------- library state ---------------- */
@@ -66,9 +67,10 @@ async function kept(key, fallback){
   return S.read(key, fallback);
 }
 export async function loadLibrary(){
-  const [keptFolders, keptFiles, tombs] = await Promise.all([kept("app:folders", []), kept("app:files", []), kept("app:pendingTombs")]);
+  const [keptFolders, keptFiles, tombs, notSent] = await Promise.all([kept("app:folders", []), kept("app:files", []), kept("app:pendingTombs"), kept("app:unsent")]);
   folders = keptFolders;
   files = keptFiles;
+  setUnsent(notSent);
   setPendingTombs({ ids: (tombs && tombs.ids) || {}, folders: (tombs && tombs.folders) || {}, revive: (tombs && tombs.revive) || {} });
   // a library saved in a broken shape must not be able to hang the app on
   // every subsequent launch
@@ -111,10 +113,12 @@ export async function loadLibrary(){
 export async function persistFolders(){ bumpLibraryRev(); await S.set("app:folders", folders); scheduleSync(); }
 // The shelf's record, with what its clocks speak of: { key: value } to store
 // and keys to take out in the same moment, or not at all.
-export function storeFiles(vals, gone = [], aloud){
-  const all = { ...Object.fromEntries(inHand), ...vals, "app:files": files };
+export async function storeFiles(vals, gone = [], aloud){
+  const all = { ...Object.fromEntries(inHand), ...vals, "app:files": files, "app:unsent": unsent }, done = [...spent];
   for(const k of gone) delete all[k];
-  return S.putAll(all, gone, aloud);
+  spent.clear();
+  try{ await S.putAll(all, [...gone, ...done], aloud); }
+  catch(e){ for(const k of done) if(!inHand.has(k)) spent.add(k); throw e; }
 }
 // aloud: it is what the reader has just made that is saved
 export async function persistFiles(syncDelay, aloud){
