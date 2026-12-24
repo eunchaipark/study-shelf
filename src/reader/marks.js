@@ -12,6 +12,7 @@ import { later } from "../core/clock.js";
 import { persistFiles } from "../core/state.js";
 import { inHand, S } from "../core/storage.js";
 import { refreshInk } from "../ink/ink.js";
+import { tr } from "../lang/index.js";
 import { inkTsMap } from "../sync/merge.js";
 import { changedHere, joinedWith, nothingUnsent } from "../sync/unsent.js";
 import { hlTsMap, refreshHighlights } from "./highlights.js";
@@ -64,7 +65,7 @@ export async function readMarks(kind, f, idx){
   }
 }
 
-export function notKept(e){ console.warn("marks not read", e); toast("저장하지 못했어요. 앱을 다시 열어 주세요"); }
+export function notKept(e){ console.warn("marks not read", e); toast(tr("notSaved")); }
 
 // Marks sync on a slower lane than a book edit. Each stroke ending began
 // a full upload of the chapter's ink a second and a half later, so steady

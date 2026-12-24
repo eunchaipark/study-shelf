@@ -1,3 +1,4 @@
+import { tr } from "../lang/index.js";
 import { blocksToMarkdown } from "./blocks.js";
 import { noTool, userError } from "./convert.js";
 import { assignHeadings } from "./headings.js";
@@ -26,8 +27,8 @@ export async function convertPdf(buf, progress){
       isEvalSupported: false, enableXfa: false,
     }).promise;
   }catch(e){
-    if(e && e.name === "PasswordException") throw userError("암호가 걸린 PDF는 열 수 없어요");
-    throw userError("PDF를 열지 못했어요 · 파일이 손상됐을 수 있어요");
+    if(e && e.name === "PasswordException") throw userError(tr("pdfIn.locked"));
+    throw userError(tr("pdfIn.broken"));
   }
   try{
     const pages = [];
@@ -106,8 +107,8 @@ export async function convertPdf(buf, progress){
     const splits = blocks.filter(b=> b.type === "h" && b.level <= 2).length;
     if(splits < 2 && pages.length > 12) addPageChapters(blocks, pages);
     const notes = [];
-    if(pictures) notes.push("글자가 없는 " + pictures + "쪽은 그림으로 넣었어요");
-    if(picturesSkipped) notes.push(picturesSkipped + "쪽은 그림이 너무 많아 뺐어요");
+    if(pictures) notes.push(tr("pdfIn.asPictures", { n: pictures }));
+    if(picturesSkipped) notes.push(tr("pdfIn.tooMany", { n: picturesSkipped }));
     return { text: blocksToMarkdown(blocks), assets, note: notes.join(" · ") };
   }finally{
     try{ await doc.destroy(); }catch(e){}
@@ -269,6 +270,6 @@ function addPageChapters(blocks, pages){
     const at = blocks.findIndex(b=> (b.page || 0) >= from);
     if(at < 0) break;
     // where the previous group ran on into this one, the chapter starts at the first block of the group
-    blocks.splice(at, 0, { type: "h", level: 2, text: from + "–" + to + "쪽", page: from });
+    blocks.splice(at, 0, { type: "h", level: 2, text: tr("pdfIn.pages", { from, to }), page: from });
   }
 }

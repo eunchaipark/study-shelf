@@ -1,7 +1,8 @@
 import { readerScreenVisible } from "../app/screens.js";
-import { genId } from "../core/text.js";
+import { escapeHtml, genId } from "../core/text.js";
 import { penBusy, redrawInk } from "../ink/ink.js";
 import { pageIsPaper } from "../ink/pen.js";
+import { tr } from "../lang/index.js";
 import { paintFind } from "./find.js";
 import { chapterOf, elementOf, shownChapters } from "./flow.js";
 import { markClock, notKept, readMarks, writeMarks } from "./marks.js";
@@ -20,10 +21,10 @@ import { toast } from "../ui/toast.js";
    by character offsets within that block's text rather than by position,
    so it survives a reflow exactly rather than approximately. */
 const HL_COLORS = [
-  { key: "y", css: "#F4C84A", label: "노랑" },
-  { key: "g", css: "#8FCB8A", label: "초록" },
-  { key: "b", css: "#9CC7E8", label: "파랑" },
-  { key: "p", css: "#EE9DBB", label: "분홍" },
+  { key: "y", css: "#F4C84A", label: tr("marker.yellow") },
+  { key: "g", css: "#8FCB8A", label: tr("marker.green") },
+  { key: "b", css: "#9CC7E8", label: tr("marker.blue") },
+  { key: "p", css: "#EE9DBB", label: tr("marker.pink") },
 ];
 export const hlColorCss = (key)=> (HL_COLORS.find(c=> c.key === key) || HL_COLORS[0]).css;
 const held = new Map();     // chapter on the page -> { list, at }: its highlights, and the clock they were read under
@@ -231,11 +232,11 @@ function showHlBar(rect, opts){
   let html = "";
   if(opts.colors){
     html += HL_COLORS.map(c=>
-      '<button class="hl-swatch" data-color="'+c.key+'" style="--sw:'+c.css+'" aria-label="'+c.label+' 형광펜"></button>').join("");
-    html += '<button class="hl-act" data-act="copy">복사</button>';
-    html += '<button class="hl-act" data-act="term">설명</button>';
+      '<button class="hl-swatch" data-color="'+c.key+'" style="--sw:'+c.css+'" aria-label="'+escapeHtml(c.label)+'"></button>').join("");
+    html += '<button class="hl-act" data-act="copy">'+escapeHtml(tr("copy"))+'</button>';
+    html += '<button class="hl-act" data-act="term">'+escapeHtml(tr("term"))+'</button>';
   }
-  if(opts.remove) html += '<button class="hl-act danger" data-act="remove">지우기</button>';
+  if(opts.remove) html += '<button class="hl-act danger" data-act="remove">'+escapeHtml(tr("erase"))+'</button>';
   bar.innerHTML = html;
   document.body.appendChild(bar);
   placeFloater(bar, rect);
@@ -250,7 +251,7 @@ function showHlBar(rect, opts){
     closeHlBar();
     if(!text) return;
     if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(text).then(()=> toast("복사했어요"), ()=> toast("복사하지 못했어요"));
+      navigator.clipboard.writeText(text).then(()=> toast(tr("copied")), ()=> toast(tr("notCopied")));
     }
   });
   const termBtn = bar.querySelector('[data-act="term"]');
@@ -283,13 +284,13 @@ function openTermEditor(rect, spans, existing){
   input.className = "term-input";
   input.rows = 3;
   input.maxLength = 400;
-  input.placeholder = "이 용어가 무슨 뜻인지";
+  input.placeholder = tr("term.placeholder");
   input.value = found && found.note ? found.note : "";
   const acts = document.createElement("div");
   acts.className = "term-acts";
-  acts.innerHTML = '<button type="button" data-act="cancel">취소</button>' +
-    (found ? '<button type="button" class="danger" data-act="delete">지우기</button>' : '') +
-    '<button type="button" class="primary" data-act="save">저장</button>';
+  acts.innerHTML = '<button type="button" data-act="cancel">'+escapeHtml(tr("cancel"))+'</button>' +
+    (found ? '<button type="button" class="danger" data-act="delete">'+escapeHtml(tr("erase"))+'</button>' : '') +
+    '<button type="button" class="primary" data-act="save">'+escapeHtml(tr("save"))+'</button>';
   bubble.appendChild(k);
   bubble.appendChild(input);
   bubble.appendChild(acts);
@@ -322,7 +323,7 @@ function showTermNote(mark){
   body.textContent = h.note || "";
   const acts = document.createElement("div");
   acts.className = "term-acts";
-  acts.innerHTML = '<button type="button" data-act="edit">고치기</button><button type="button" class="danger" data-act="delete">지우기</button>';
+  acts.innerHTML = '<button type="button" data-act="edit">'+escapeHtml(tr("edit"))+'</button><button type="button" class="danger" data-act="delete">'+escapeHtml(tr("erase"))+'</button>';
   bubble.appendChild(k);
   bubble.appendChild(body);
   bubble.appendChild(acts);
@@ -340,7 +341,7 @@ function showTermNote(mark){
 }
 async function saveTerm(spans, existing, raw){
   const note = String(raw || "").trim();
-  if(!note){ toast("설명을 입력해 주세요"); return; }
+  if(!note){ toast(tr("term.empty")); return; }
   closeHlBar();
   const stamp = Date.now(), ch = spans[0].ch, made = existing ? [] : spans.filter(sp=> sp.ch === ch).map((sp, i)=>
     ({ id: genId() + i, block: sp.block, start: sp.start, end: sp.end, text: sp.text, note, ts: stamp }));

@@ -3,6 +3,7 @@
    note. Left to the browser it changed the address, which the app takes for
    the back button, and the reader was out on the shelf. A link to the web
    opens beside the book, not in its place. */
+import { tr } from "../lang/index.js";
 import { toast } from "../ui/toast.js";
 import { blockSnippet } from "./bookmarks.js";
 import { readerBlocks } from "./highlights.js";
@@ -22,7 +23,7 @@ function named(root, name){
 }
 // { ch, b, o, t } for a name that isn't in the chapter on the page
 function placeOf(name){
-  const ch = activeChapters.findIndex(c=> headKey(c.title) === headKey(name));
+  const ch = activeChapters.findIndex(c=> !c.own && headKey(c.title) === headKey(name));
   if(ch >= 0) return { ch, b: 0, o: 0, t: "" };
   // a second heading of the same words is called "…-1", a third "…-2"
   const again = /^(.+)-(\d+)$/.exec(name), base = again && headKey(again[1]);
@@ -39,7 +40,7 @@ function placeOf(name){
   return null;
 }
 function follow(name){
-  const here = named(readInner, name), said = "링크를 따라 옮겼어요";
+  const here = named(readInner, name), said = tr("link.followed");
   if(here){
     let block = here;
     while(block.parentNode && block.parentNode !== readInner) block = block.parentNode;
@@ -49,7 +50,7 @@ function follow(name){
   }
   const to = placeOf(name);
   if(to) offerWayBack(()=> goToPlace(to), said);
-  else toast("이 책에 없는 곳을 가리키는 링크예요");
+  else toast(tr("link.nowhere"));
 }
 
 // Ran as the page loaded; boot.js calls it once the elements are there.
@@ -62,7 +63,7 @@ export function initLinks(){
     if(/^(https?:)?\/\//i.test(to)){ a.setAttribute("target", "_blank"); a.setAttribute("rel", "noopener noreferrer"); return; }
     if(/^[a-z][a-z0-9+.-]*:/i.test(to)) return;        // mail, a telephone
     e.preventDefault();
-    if(to[0] !== "#"){ toast("다른 파일로 가는 링크라 여기서는 열 수 없어요"); return; }
+    if(to[0] !== "#"){ toast(tr("link.file")); return; }
     let name = to.slice(1);
     try{ name = decodeURIComponent(name); }catch(err){}
     const preview = a.closest("#editorPreviewPane");

@@ -6,6 +6,7 @@ import {
 import { bookData, readBook } from "../core/books.js";
 import { pictureFor } from "../core/pictures.js";
 import { S } from "../core/storage.js";
+import { tr } from "../lang/index.js";
 import { reconcileFolderTree } from "./folders.js";
 import { holdMarks, markClock, markClocks, markKey, readMarks } from "../reader/marks.js";
 import { mergeFontMaps, mergeKeyed, lineMap } from "../reader/reader.js";
@@ -39,7 +40,7 @@ export const stamp = ()=>{
 };
 // a filename the OS will actually accept, without losing the title
 export function safeName(title){
-  return String(title || "제목 없음").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "제목 없음";
+  return String(title || tr("untitled")).replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || tr("untitled");
 }
 // One self-contained .md: pictures are inlined, so the file opens with
 // everything it needs in any editor rather than pointing at names that
@@ -64,7 +65,7 @@ export async function markdownOf(f){
 }
 export async function exportFileAsMarkdown(f){
   const out = await markdownOf(f).catch(()=> null);
-  if(out == null){ toast("본문을 찾을 수 없어요"); return; }
+  if(out == null){ toast(tr("book.noText")); return; }
   downloadBlob(safeName(f.title) + ".md", new Blob([out], { type: "text/markdown;charset=utf-8" }));
 }
 async function buildBackup(){
@@ -93,16 +94,16 @@ async function buildBackup(){
   };
 }
 export async function exportBackup(){
-  toast("백업을 만드는 중이에요…");
+  toast(tr("backup.making"));
   try{
     const data = await buildBackup();
     downloadBlob("study-shelf-" + stamp() + ".json",
       new Blob([JSON.stringify(data)], { type: "application/json" }));
     const n = Object.keys(data.content).length, without = data.files.length - n;
-    toast(n + "권을 백업했어요" + (without ? " · " + without + "권은 아직 내려받지 못해 빠졌어요" : ""));
+    toast(tr("backup.done", { n }) + (without ? " · " + tr("backup.without", { n: without }) : ""));
   }catch(e){
     console.warn("backup failed", e);
-    toast("백업을 만들지 못했어요");
+    toast(tr("backup.failed"));
   }
 }
 // Keeps each backed-up chapter's marks only where they are newer than
@@ -122,9 +123,9 @@ async function takeBackupMarks(rec, backupRec, marks){
 export async function importBackup(file){
   let data;
   try{ data = JSON.parse(await file.text()); }
-  catch(e){ toast("백업 파일을 읽지 못했어요"); return; }
+  catch(e){ toast(tr("backup.notRead")); return; }
   if(!data || data.app !== "study-shelf" || !Array.isArray(data.files)){
-    toast("이 앱의 백업 파일이 아니에요");
+    toast(tr("backup.notOurs"));
     return;
   }
   await libraryReady;
@@ -233,5 +234,5 @@ export async function importBackup(file){
   await persistFolders();
   await persistFiles();
   renderAll();
-  toast(added + "권을 새로 가져오고 " + updated + "권을 갱신했어요");
+  toast(tr("backup.restored", { added, updated }));
 }

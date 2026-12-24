@@ -1,5 +1,6 @@
 import { pictureFor } from "../core/pictures.js";
 import { cleanTitle, escapeHtml } from "../core/text.js";
+import { tr } from "../lang/index.js";
 
 /* ---------------- markdown -> chapters ---------------- */
 // LaTeX math ($...$ inline, $$...$$ block) is pulled out into placeholders
@@ -72,7 +73,8 @@ function applyLocalImages(html, assetMap){
 }
 // Splitting is shared with body search, which needs exactly the same
 // chapter boundaries as the reader in order to say which chapter a hit
-// is in.
+// is in. own: the book has no name for it, and title is one the app made
+// up, in the language of the screens (see headingOf).
 export function chapterChunks(md, fallbackTitle){
   const lines = md.split("\n");
   const headIdx = [];
@@ -92,20 +94,23 @@ export function chapterChunks(md, fallbackTitle){
   if(headIdx.length >= 2){
     if(headIdx[0] > 0){
       const intro = lines.slice(0, headIdx[0]).join("\n").trim();
-      if(intro) chunks.push({title:"들어가며", text:intro});
+      if(intro) chunks.push({title:tr("chapter.intro"), own:true, text:intro});
     }
     for(let i=0;i<headIdx.length;i++){
       const start = headIdx[i];
       const end = i+1<headIdx.length ? headIdx[i+1] : lines.length;
       const text = lines.slice(start,end).join("\n");
-      const m = lines[start].match(/^#{1,2}\s+(.*)/);
-      chunks.push({title: m ? (cleanTitle(m[1]) || "챕터 "+(i+1)) : "챕터 "+(i+1), text});
+      const m = lines[start].match(/^#{1,2}\s+(.*)/), title = m && cleanTitle(m[1]);
+      chunks.push({title: title || tr("chapter.n", { n: i + 1 }), own: !title, text});
     }
   } else {
     chunks.push({title: fallbackTitle, text: md});
   }
   return chunks;
 }
+// What the book itself calls a chapter, "" where it doesn't: the name to go by
+// in what is kept, and for what the book says of it.
+export const headingOf = (c)=> c.own ? "" : c.title;
 // Tables come out of the markdown renderer bare; give each one its own
 // horizontal scroll box so a wide one scrolls in place instead of
 // displacing the column around it.
@@ -164,6 +169,6 @@ export function chapterWords(text){
 export function splitChapters(md, fallbackTitle, assetMap){
   return chapterChunks(md, fallbackTitle).map(c=>{
     let html = null;
-    return { title: c.title, text: c.text, get html(){ if(html === null) html = renderChapterHtml(c.text, assetMap); return html; } };
+    return { title: c.title, own: c.own, text: c.text, get html(){ if(html === null) html = renderChapterHtml(c.text, assetMap); return html; } };
   });
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { files, folders } from "../../core/state.js";
 import { closeEditor } from "../../editor/editor.js";
 import { useApp } from "../../hooks/useApp.js";
+import { tr } from "../../lang/index.js";
 import { createFolder, deleteBooks, deleteFolder, folderContents, renameBook, renameFolder } from "../../library/actions.js";
 import { folderPathLabel } from "../../library/folders.js";
 import { stopPicking } from "../../ui/shelf-nav.js";
@@ -9,6 +10,7 @@ import { toast } from "../../ui/toast.js";
 import { closeDialog, ui } from "../../ui/ui-state.js";
 import { Button } from "../ui/Button.jsx";
 import { Dialog, Leaving } from "../ui/Dialog.jsx";
+import { Rich } from "../ui/Rich.jsx";
 import { SavePdf } from "./SavePdf.jsx";
 import { Settings } from "./Settings.jsx";
 
@@ -29,7 +31,7 @@ function NameDialog({ title, hint, value = "", placeholder, confirm, onSave }){
       <form onSubmit={save}>
         <input type="text" value={name} placeholder={placeholder} aria-label={title} autoFocus onFocus={(e)=> e.target.select()} onChange={(e)=> setName(e.target.value)} />
         <div className="modal-actions">
-          <Button onClick={closeDialog}>취소</Button>
+          <Button onClick={closeDialog}>{tr("cancel")}</Button>
           <Button kind="primary" type="submit" disabled={!name.trim()}>{confirm}</Button>
         </div>
       </form>
@@ -37,7 +39,7 @@ function NameDialog({ title, hint, value = "", placeholder, confirm, onSave }){
   );
 }
 
-function Confirm({ title, children, no = "취소", yes = "삭제", onYes }){
+function Confirm({ title, children, no = tr("cancel"), yes = tr("delete"), onYes }){
   return (
     <Dialog title={title} alert onClose={closeDialog}>
       {children}
@@ -54,15 +56,15 @@ function DeleteBooks({ ids }){
   if(!books.length) return <Gone />;
   const many = books.length > 1;
   return (
-    <Confirm title={many ? `책 ${books.length}권을 삭제할까요?` : "이 책을 삭제할까요?"} onYes={async ()=>{
+    <Confirm title={many ? tr("delete.books", { n: books.length }) : tr("delete.book")} onYes={async ()=>{
       stopPicking();
       const n = await deleteBooks(ids);
-      if(n > 1) toast(`${n}권을 삭제했어요`);
+      if(n > 1) toast(tr("delete.done", { n }));
     }}>
       {many
-        ? <ul className="modal-list">{books.slice(0, 5).map(f=> <li key={f.id}>{f.title}</li>)}{books.length > 5 && <li className="more">외 {books.length - 5}권</li>}</ul>
+        ? <ul className="modal-list">{books.slice(0, 5).map(f=> <li key={f.id}>{f.title}</li>)}{books.length > 5 && <li className="more">{tr("delete.more", { n: books.length - 5 })}</li>}</ul>
         : <p className="modal-name">{books[0].title}</p>}
-      <p>필기와 하이라이트까지 서재에서 사라지고, 되돌릴 수 없어요.</p>
+      <p>{tr("delete.warning")}</p>
     </Confirm>
   );
 }
@@ -72,21 +74,21 @@ function DeleteFolder({ id }){
   if(!fo) return <Gone />;
   const { books, subfolders } = folderContents(id);
   return (
-    <Confirm title="이 폴더를 삭제할까요?" onYes={()=> deleteFolder(id)}>
-      <p className="modal-name">{fo.name}{subfolders && " 및 하위 폴더"}</p>
-      {books > 0 && <p>안에 있던 책 {books}권은 삭제되지 않고 미분류로 옮겨져요.</p>}
+    <Confirm title={tr("folder.deleteAsk")} onYes={()=> deleteFolder(id)}>
+      <p className="modal-name">{subfolders ? tr("folder.withInside", { name: fo.name }) : fo.name}</p>
+      {books > 0 && <p>{tr("folder.booksStay", { n: books })}</p>}
     </Confirm>
   );
 }
 
 function Install({ steps, note, android }){
   return (
-    <Dialog title="앱으로 설치하기" onClose={closeDialog}>
-      <p dangerouslySetInnerHTML={{ __html: steps }} />
+    <Dialog title={tr("install.title")} onClose={closeDialog}>
+      <p><Rich text={steps} /></p>
       {note && <p className="modal-hint">{note}</p>}
       <div className="modal-actions">
-        {android && <a className="btn btn-ghost" href="./downloads/study-shelf.apk" download="study-shelf.apk">설치 파일 받기</a>}
-        <Button kind="primary" onClick={closeDialog}>알겠어요</Button>
+        {android && <a className="btn btn-ghost" href="./downloads/study-shelf.apk" download="study-shelf.apk">{tr("install.apk")}</a>}
+        <Button kind="primary" onClick={closeDialog}>{tr("gotIt")}</Button>
       </div>
     </Dialog>
   );
@@ -94,12 +96,12 @@ function Install({ steps, note, android }){
 
 function Window({ d }){
   switch(d.type){
-    case "renameBook": { const f = files.find(x=> x.id === d.id); return f ? <NameDialog title="이름 바꾸기" value={f.title} confirm="저장" onSave={(v)=> renameBook(d.id, v)} /> : <Gone />; }
-    case "newFolder": return <NameDialog title="새 폴더 만들기" hint={d.parentId ? folderPathLabel(d.parentId) + " 안에" : ""} placeholder="예: 전공 서적" confirm="만들기" onSave={(v)=> createFolder(v, d.parentId)} />;
-    case "renameFolder": { const fo = folders.find(x=> x.id === d.id); return fo ? <NameDialog title="폴더 이름 바꾸기" value={fo.name} confirm="저장" onSave={(v)=> renameFolder(d.id, v)} /> : <Gone />; }
+    case "renameBook": { const f = files.find(x=> x.id === d.id); return f ? <NameDialog title={tr("rename")} value={f.title} confirm={tr("save")} onSave={(v)=> renameBook(d.id, v)} /> : <Gone />; }
+    case "newFolder": return <NameDialog title={tr("folder.make")} hint={d.parentId ? tr("folder.inside", { name: folderPathLabel(d.parentId) }) : ""} placeholder={tr("folder.example")} confirm={tr("create")} onSave={(v)=> createFolder(v, d.parentId)} />;
+    case "renameFolder": { const fo = folders.find(x=> x.id === d.id); return fo ? <NameDialog title={tr("folder.rename")} value={fo.name} confirm={tr("save")} onSave={(v)=> renameFolder(d.id, v)} /> : <Gone />; }
     case "deleteBooks": return <DeleteBooks ids={d.ids} />;
     case "deleteFolder": return <DeleteFolder id={d.id} />;
-    case "leaveEditor": return <Confirm title="저장하지 않고 나갈까요?" no="계속 쓰기" yes="나가기" onYes={closeEditor}><p>고친 내용이 사라져요.</p></Confirm>;
+    case "leaveEditor": return <Confirm title={tr("editor.leaveAsk")} no={tr("editor.stay")} yes={tr("editor.leave")} onYes={closeEditor}><p>{tr("editor.leaveWarning")}</p></Confirm>;
     case "savePdf": return files.some(x=> x.id === d.id) ? <SavePdf id={d.id} reading={d.reading} /> : <Gone />;
     case "settings": return <Settings />;
     case "install": return <Install {...d} />;

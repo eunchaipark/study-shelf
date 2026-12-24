@@ -1,6 +1,7 @@
 import { BookOpen, ChevronRight, CircleCheck, Ellipsis, Folder, Highlighter, Inbox, LibraryBig, PanelLeft, Plus, Settings } from "lucide-react";
 import { expandedFolders, folderPath, folders, libView, searchQuery } from "../../core/state.js";
 import { useApp } from "../../hooks/useApp.js";
+import { tr } from "../../lang/index.js";
 import { childFolders, currentParentId } from "../../library/folders.js";
 import { showFolder, showShelf } from "../../ui/shelf-nav.js";
 import { notify } from "../../ui/store.js";
@@ -41,7 +42,7 @@ function FolderRow({ fo, depth, nested }){
         <Folder className="icon" aria-hidden="true" />
         <span className="tree-name">{fo.name}</span>
         <span className="tree-more" onClick={(e)=> e.stopPropagation()}>
-          <Menu items={()=> folderMenu(fo)} trigger={<button type="button" className="tree-kebab-btn" aria-label={`${fo.name} 폴더 메뉴`}><Ellipsis className="icon" aria-hidden="true" /></button>} />
+          <Menu items={()=> folderMenu(fo)} trigger={<button type="button" className="tree-kebab-btn" aria-label={tr("folder.menu", { name: fo.name })}><Ellipsis className="icon" aria-hidden="true" /></button>} />
         </span>
       </div>
     </RightClickMenu>
@@ -56,16 +57,16 @@ function Shelves(){
   return (
     <div className="rail-scroll">
       <div className="rail-sec">
-        <RailItem icon={LibraryBig} label="전체" active={on("all")} onClick={()=> showShelf("all")} />
-        <RailItem icon={BookOpen} label="읽는 중" active={on("reading")} onClick={()=> showShelf("reading")} />
-        <RailItem icon={CircleCheck} label="다 읽음" active={on("done")} onClick={()=> showShelf("done")} />
-        <RailItem icon={Highlighter} label="하이라이트" active={on("highlights")} onClick={()=> showShelf("highlights")} />
+        <RailItem icon={LibraryBig} label={tr("shelf.all")} active={on("all")} onClick={()=> showShelf("all")} />
+        <RailItem icon={BookOpen} label={tr("shelf.reading")} active={on("reading")} onClick={()=> showShelf("reading")} />
+        <RailItem icon={CircleCheck} label={tr("shelf.done")} active={on("done")} onClick={()=> showShelf("done")} />
+        <RailItem icon={Highlighter} label={tr("highlights")} active={on("highlights")} onClick={()=> showShelf("highlights")} />
       </div>
       <div className="rail-sec">
-        <div className="rail-head">폴더<IconButton icon={Plus} label="새 폴더" onClick={newFolderHere} /></div>
+        <div className="rail-head">{tr("folders")}<IconButton icon={Plus} label={tr("folder.new")} onClick={newFolderHere} /></div>
         {childFolders(null).map(fo=> <FolderRow key={fo.id} fo={fo} depth={0} nested={nested} />)}
         {/* with no folders every book is 미분류, which is only 전체 again */}
-        {folders.length > 0 && <RailItem icon={Inbox} label="미분류" dropFolder
+        {folders.length > 0 && <RailItem icon={Inbox} label={tr("uncategorized")} dropFolder
           active={on("uncategorized") || (on("browse") && !folderPath.length)} onClick={()=> showShelf("uncategorized")} />}
       </div>
     </div>
@@ -78,9 +79,9 @@ function Shelves(){
 export function Sidebar({ mini }){
   useApp();
   return (
-    <nav className={`folder-rail${mini ? " mini" : ""}`} id="folderRail" aria-label="서재와 폴더">
+    <nav className={`folder-rail${mini ? " mini" : ""}`} id="folderRail" aria-label={tr("rail")}>
       <div className="rail-top">
-        <IconButton icon={PanelLeft} label={mini ? "사이드바 펼치기" : "사이드바 접기"} id="railBtn" aria-expanded={!mini} onClick={()=> setRailClosed(!mini)} />
+        <IconButton icon={PanelLeft} label={mini ? tr("rail.open") : tr("rail.close")} id="railBtn" aria-expanded={!mini} onClick={()=> setRailClosed(!mini)} />
         <div className="lib-brand" aria-hidden={mini}><Logo /><span>Study Shelf</span></div>
       </div>
       <div className="rail-faces">
@@ -88,7 +89,7 @@ export function Sidebar({ mini }){
           <Shelves />
           <div className="rail-foot">
             <Account />
-            <IconButton icon={Settings} label="설정" id="libMoreBtn" onClick={()=> openDialog("settings")} />
+            <IconButton icon={Settings} label={tr("settings")} id="libMoreBtn" onClick={()=> openDialog("settings")} />
           </div>
         </div>
         <div className="rail-face icons" inert={!mini}>

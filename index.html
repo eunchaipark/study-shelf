@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Study Shelf</title>
-<meta name="description" content="마크다운, 워드, PDF, 한글 문서를 올려 읽고, 표시하고, 필기하는 개인 서재">
+<meta name="description" content="마크다운, 워드, PDF, 한글 문서를 올려 읽고, 표시하고, 필기하는 개인 서재 · Your own library: read, highlight and write by hand on Markdown, Word, PDF and Hangul documents">
 
 <!-- PWA -->
 <link rel="manifest" href="/manifest.json">
@@ -24,6 +24,30 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'" crossorigin="anonymous">
 <script>
+  // The language of the screens, before anything of them is drawn: the one
+  // picked in 설정, else the first of the device's own there is a file for in
+  // src/lang, else English. Up to version 90 there was Korean alone: where
+  // somebody signed in or had a book open by then, it goes on in that.
+  // bootNote: what each of them says if the app itself doesn't arrive; the
+  // build takes it from those files.
+  var bootNote = "__BOOT_NOTES__";
+  (function(){
+    var have = Object.keys(bootNote), picked, asked = navigator.languages || [];
+    try{
+      picked = localStorage.getItem("lang");
+      if(picked === null) localStorage.setItem("lang", picked = localStorage.getItem("libraryOwner") || localStorage.getItem("reader.tabs") ? "ko" : "");
+    }catch(e){}
+    function parts(tag){ try{ var l = new Intl.Locale(tag).maximize(); return [l.language, l.script]; }catch(e){ return [String(tag).split("-")[0]]; } }
+    function fit(tag){
+      var want = parts(tag), near = have.filter(function(l){ return parts(l)[0] === want[0]; });
+      return near.filter(function(l){ return parts(l)[1] === want[1]; })[0] || near[0];
+    }
+    var lang = have.indexOf(picked) >= 0 ? picked : "";
+    for(var i = 0; !lang && i < asked.length; i++) lang = fit(asked[i]);
+    document.documentElement.lang = lang || "en";
+  })();
+</script>
+<script>
   // Device-local on purpose: which screen you are looking at, and the light
   // in the room, are not properties of the library — syncing this would drag
   // a phone's night setting onto a desktop at noon.
@@ -36,6 +60,11 @@
     if(a && /^#[0-9a-f]{6}$/i.test(a)) document.documentElement.style.setProperty("--accent", a);
   }catch(e){ document.documentElement.dataset.ui = "light"; }
 </script>
+<script>
+  // The browser may offer to install the app before the app is there to hear
+  // of it; it is asked for in app/install.js.
+  addEventListener("beforeinstallprompt", function(e){ e.preventDefault(); window.installOffer = e; });
+</script>
 <style>
   /* seen only if the app itself doesn't arrive */
   .boot-note{margin:0; padding:40vh 24px 0; text-align:center; font:400 14px/1.5 system-ui, sans-serif; color:#6E6E73; opacity:0; animation:boot-note 0s 8s forwards;}
@@ -44,19 +73,23 @@
 <script>
   // Up to version 85 the app was one file, and its worker kept each new page as
   // soon as it saw it. Cut off right then, a device still on one of those has
-  // this page without its scripts; its own page is still in its cache.
-  addEventListener("error", function(e){
-    var s = e.target;
-    if(!s || s.tagName !== "SCRIPT" || s.type !== "module" || !window.caches) return;
-    caches.match("./").then(function(r){ return r && r.text(); }).then(function(page){
+  // this page without its scripts, or with the first alone (main.jsx); its own
+  // page is still in its cache.
+  function withoutScripts(){
+    if(window.caches) caches.match("./").then(function(r){ return r && r.text(); }).then(function(page){
       if(!page || page.indexOf("./assets/") >= 0) return;
       document.open(); document.write(page); document.close();
     }).catch(function(){});
+  }
+  addEventListener("error", function(e){
+    var s = e.target;
+    if(s && s.tagName === "SCRIPT" && s.type === "module") withoutScripts();
   }, true);
 </script>
 <script type="module" src="/src/main.jsx"></script>
 </head>
 <body>
-<div id="app"><p class="boot-note">앱을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.</p></div>
+<div id="app"><p class="boot-note"></p></div>
+<script>document.querySelector(".boot-note").textContent = bootNote[document.documentElement.lang];</script>
 </body>
 </html>

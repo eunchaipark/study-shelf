@@ -4,6 +4,7 @@ import { $ } from "../../core/dom.js";
 import { folderPath, libView, searchQuery } from "../../core/state.js";
 import { useApp } from "../../hooks/useApp.js";
 import { useShelfLayout } from "../../hooks/useMediaQuery.js";
+import { tr } from "../../lang/index.js";
 import { stopPicking } from "../../ui/shelf-nav.js";
 import { openDialog, ui } from "../../ui/ui-state.js";
 import { Button } from "../ui/Button.jsx";
@@ -28,7 +29,7 @@ function Column(){
   // While a book is open over it the shelf keeps what it last showed: a page
   // turned or a bookmark set has nothing to say to a hidden list of books.
   const last = useRef(null), screen = $("libraryScreen");
-  if(ui.unread) return <Empty icon={CircleAlert} title="서재를 불러오지 못했어요" action={<Button kind="primary" onClick={()=> location.reload()}>다시 시도</Button>} />;
+  if(ui.unread) return <Empty icon={CircleAlert} title={tr("shelf.unread")} action={<Button kind="primary" onClick={()=> location.reload()}>{tr("retry")}</Button>} />;
   if(last.current && screen && screen.classList.contains("hidden")) return last.current;
   return last.current = (
     <div className={`library${ui.picking ? " selecting" : ""}`}>

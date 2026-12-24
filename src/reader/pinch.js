@@ -5,6 +5,7 @@
    (see relaid). */
 import { penBusy } from "../ink/ink.js";
 import { pageIsPaper } from "../ink/pen.js";
+import { tr } from "../lang/index.js";
 import { saveProgress } from "./progress.js";
 import { flash, fontSize, readScroll } from "./reader.js";
 import { clampSize, stepFont } from "./type.js";
@@ -19,7 +20,7 @@ function apply(){
   frame = 0;
   if(!from || want === fontSize) return;
   stepFont(want - fontSize, true);
-  flash("글자 " + fontSize);
+  flash(tr("type.now", { n: fontSize }));
 }
 function onMove(e){
   if(e.cancelable) e.preventDefault();

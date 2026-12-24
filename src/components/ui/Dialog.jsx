@@ -2,6 +2,7 @@ import * as D from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { createContext, useContext } from "react";
 import { useLayer } from "../../hooks/useLayer.js";
+import { tr } from "../../lang/index.js";
 import { IconButton } from "./Button.jsx";
 import { Grip } from "./Grip.jsx";
 /* A window over a dimmed screen; a `sheet` comes up from the bottom of a
@@ -34,7 +35,7 @@ export function Dialog({ title, hint, onClose, className = "", closable, alert, 
           {sheet && <Grip onClose={onClose} />}
           <div className="modal-head">
             <D.Title asChild><h4>{title}{hint && <span className="modal-hint"> · {hint}</span>}</h4></D.Title>
-            {closable && <IconButton icon={X} label="닫기" muted onClick={onClose} />}
+            {closable && <IconButton icon={X} label={tr("close")} muted onClick={onClose} />}
           </div>
           {children}
         </D.Content>

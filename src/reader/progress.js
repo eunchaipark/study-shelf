@@ -10,6 +10,7 @@ import { syncAwaited } from "../sync/auth.js";
 import { stableStr } from "../sync/merge.js";
 import { currentAnchor, queueBookmarkCheck } from "./bookmarks.js";
 import { bookEndInView, flowScrolled } from "./flow.js";
+import { headingOf } from "./chapters.js";
 import { flowing, paging } from "./mode.js";
 import { pageCount, pageNo, pageScrolled } from "./pages.js";
 import { chapterSpan, chapterTop, movedByHand, noteHold, picturesComing, whenIn } from "./place.js";
@@ -41,7 +42,7 @@ export function updateProgress(){
 const PROGRESS_SYNC_DELAY = 30000;
 /* The place is kept twice. frac is what every version reads: how far down
    the chapter, which on another screen, in other type, is some other line.
-   at is the words themselves — { c: chapter, h: its heading, b: block, o: how
+   at is the words themselves — { c: chapter, h: its heading ("": it has none), b: block, o: how
    far into it, t: its opening words, f: the frac it was saved with }. A
    version that doesn't know it moves frac and leaves at behind, so at counts
    only while the two still agree. */
@@ -100,7 +101,7 @@ export async function saveProgress(leaving){
   if(moved){
     const frac = fracNow(), a = currentAnchor();
     Object.assign(next, { chapterIdx, pct, frac });
-    if(a) next.at = { c: chapterIdx, h: activeChapters[chapterIdx].title, f: frac, ...a }; else delete next.at;
+    if(a) next.at = { c: chapterIdx, h: headingOf(activeChapters[chapterIdx]), f: frac, ...a }; else delete next.at;
   } else {
     if(!first && !restyled()) return;
     // It is the book last read, and what fits the screen has been read
@@ -154,10 +155,11 @@ export function savedPlace(p){
    text that was changed since, or is still to come, counts another way. So it
    is the nearest one with its heading and the words, or with one of the two;
    when none has either, the number is all there is to go by. */
+const INTRO = "들어가며";      // the heading kept up to version 90 for the text before the first one
 export function savedChapter(p, chapters){
   const from = Math.max(0, Math.min(p.chapterIdx || 0, chapters.length - 1)), at = savedPlace(p);
   if(!at || chapters.length < 2) return { ch: from, sure: true };
-  const words = plainish(at.t), named = (i)=> chapters[i].title === p.at.h, holds = (i)=> !!words && plainish(chapters[i].text).includes(words);
+  const words = plainish(at.t), named = (i)=> headingOf(chapters[i]) === p.at.h || (chapters[i].own && p.at.h === INTRO), holds = (i)=> !!words && plainish(chapters[i].text).includes(words);
   const near = [...chapters.keys()].sort((a, b)=> Math.abs(a - from) - Math.abs(b - from));
   for(const fits of [(i)=> named(i) && holds(i), named, holds]){
     const ch = near.find(fits);

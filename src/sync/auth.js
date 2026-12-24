@@ -1,6 +1,7 @@
 import { loadScript } from "../core/load.js";
 import { local } from "../core/local.js";
 import { folders, files, storeFiles } from "../core/state.js";
+import { tr } from "../lang/index.js";
 import { lastChunkCount } from "./chunks.js";
 import { syncNow } from "./engine.js";
 import { cloudAssetsSig } from "./payloads.js";
@@ -41,8 +42,7 @@ let firebaseLoadingPromise = null;
 function claimLibraryFor(user){
   const owner = local.get("libraryOwner");
   if(owner && owner !== user.uid && (files.length || folders.length)){
-    const ok = confirm("이 기기의 서재는 다른 Google 계정과 동기화되던 서재예요.\n" +
-      (user.email || "이 계정") + "의 서재와 합칠까요?\n\n취소하면 로그아웃돼요.");
+    const ok = confirm(tr("signIn.other", { who: user.email || tr("signIn.thisAccount") }));
     if(!ok) return false;
   }
   local.set("libraryOwner", user.uid);
@@ -70,7 +70,7 @@ export async function ensureFirebase(){
       setFb({ app, auth, db, authMod, fsMod, currentUser: null });
       try{
         await authMod.setPersistence(auth, authMod.browserLocalPersistence);
-      }catch(e){ authDebug("지속성 설정 실패: "+e); }
+      }catch(e){ authDebug("persistence not set: "+e); }
       authMod.onAuthStateChanged(auth, (user)=>{
         if(user && !claimLibraryFor(user)){ authMod.signOut(auth); return; }   // runs again, signed out
         fb.currentUser = user;
@@ -82,7 +82,7 @@ export async function ensureFirebase(){
       });
       return fb;
     }catch(e){
-      authDebug("Firebase 로드 자체 실패: "+e);
+      authDebug("Firebase didn't load: "+e);
       // not remembered: the next sign-in tap or reconnect tries again
       firebaseLoadingPromise = null;
       return null;
@@ -114,33 +114,33 @@ export async function prepareGis(){
         client_id: GOOGLE_CLIENT_ID,
         scope: "openid email profile",
         callback: onGisToken,
-        error_callback: (err)=>{ authDebug("GIS 팝업 에러: "+(err && (err.type||err.message) || err)); },
+        error_callback: (err)=>{ authDebug("GIS popup: "+(err && (err.type||err.message) || err)); },
       });
     }
   }catch(e){
-    authDebug("GIS 준비 실패: "+e);
+    authDebug("GIS not ready: "+e);
   }
 }
 async function onGisToken(resp){
-  if(!resp || resp.error){ authDebug("GIS 토큰 에러: "+(resp && resp.error)); return; }
-  authDebug("액세스 토큰 수신, Firebase 로그인 중...");
+  if(!resp || resp.error){ authDebug("GIS token: "+(resp && resp.error)); return; }
+  authDebug("token here, signing in to Firebase");
   const inst = await ensureFirebase();
-  if(!inst){ authDebug("Firebase 미준비로 로그인 중단"); return; }
+  if(!inst){ authDebug("no Firebase, sign-in given up"); return; }
   try{
     const credential = inst.authMod.GoogleAuthProvider.credential(null, resp.access_token);
     await inst.authMod.signInWithCredential(inst.auth, credential);
     setLastAuthError(null);
-    authDebug("Firebase 로그인 성공");
+    authDebug("signed in to Firebase");
   }catch(e){
-    authDebug("signInWithCredential 실패: "+((e&&e.code)||e));
+    authDebug("signInWithCredential: "+((e&&e.code)||e));
     setLastAuthError((e && e.code) || String(e));
     notify();
   }
 }
 export async function signInWithGoogle(){
-  authDebug("로그인 버튼 클릭");
+  authDebug("sign-in asked for");
   if(!gisTokenClient) await prepareGis();
-  if(!gisTokenClient){ toast("로그인 기능을 불러오지 못했어요. 연결을 확인해주세요."); return; }
+  if(!gisTokenClient){ toast(tr("signIn.unavailable")); return; }
   gisTokenClient.requestAccessToken();
 }
 export async function signOutOfCloud(){

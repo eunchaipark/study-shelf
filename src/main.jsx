@@ -1,10 +1,5 @@
-import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
-import { App } from "./App.jsx";
-import { boot } from "./app/boot.js";
+import { speak } from "./lang/index.js";
 import "./styles/index.css";
 
-// The page's elements first, then the modules that take hold of them.
-const root = createRoot(document.getElementById("app"));
-flushSync(()=> root.render(<App />));
-boot();
+// The words first: every other module may ask for its own as it is read.
+speak().then(()=> import("./start.jsx")).catch((e)=>{ withoutScripts(); throw e; });

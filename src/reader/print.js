@@ -10,7 +10,10 @@
    block it was written on (see ink.js), so it finds its place on paper the way
    it does on another screen. */
 import { inApp } from "../app/install.js";
+import { setLang } from "../core/dom.js";
+import { readFamily } from "../core/state.js";
 import { LINE } from "../ink/ink.js";
+import { tr } from "../lang/index.js";
 import { safeName } from "../library/backup.js";
 import { bodyMissing } from "../sync/payloads.js";
 import { toast } from "../ui/toast.js";
@@ -18,6 +21,7 @@ import { paintHighlights, readerBlocks } from "./highlights.js";
 import { headKey, HEADS } from "./links.js";
 import { readMarks } from "./marks.js";
 import { chapterIdx, chapterOnceRenewed, chaptersOf, fontFor, lineFor, screenClass } from "./reader.js";
+import { serifFace } from "./tools.js";
 
 // The column a tablet reads in (.read-inner in responsive.css), a little
 // smaller: the lines end at the same words, and what was written on them is
@@ -52,18 +56,20 @@ export async function makeSheet(f, how){
   dropSheet();
   const mine = sheet = el("div");
   let made = false;
-  try{ return (made = await layOut(mine, f, got.chapters, got.chapters[here] ? [here] : [...got.chapters.keys()], how)); }
+  try{ return (made = await layOut(mine, f, got, got.chapters[here] ? [here] : [...got.chapters.keys()], how)); }
   finally{ if(!made && sheet === mine) dropSheet(); }
 }
 async function layOut(mine, f, book, chapters, { marks, said, still }){
   mine.id = "printout";
   mine.dataset.ui = "light";    // black on white, however the app and the book look
   mine.inert = true;
+  setLang(mine, book.lang);
   // the type as it is on this device, or on a phone, whose column is half as wide, as on a tablet
   const screen = screenClass() === "phone" ? "tablet" : screenClass();
   mine.style.cssText = `width:${WIDTH}px; --read-size:${fontFor(f.progress, screen) * SCALE}px; --read-line:${lineFor(screen)}`;
   document.body.append(mine);
   const wanted = ()=> still() && sheet === mine;
+  if(readFamily !== "sans"){ await atMost(4000, serifFace(book.lang)); if(!wanted()) return false; }
 
   const pages = [];
   let rested = performance.now(), notes = 0;
@@ -77,7 +83,7 @@ async function layOut(mine, f, book, chapters, { marks, said, still }){
   };
   for(const [n, ch] of chapters.entries()){
     const page = el("section", "read-inner");
-    page.innerHTML = book[ch].html;
+    page.innerHTML = book.chapters[ch].html;
     for(const d of page.querySelectorAll("details")) d.open = true;
     let strokes = [];
     mine.append(page);
@@ -134,7 +140,7 @@ export async function printSheet(name){
   window.print();
   stood = Date.now() - from > 1000;
   // an app put on a phone's home screen may have no such window at all
-  setTimeout(()=>{ if(!came && !stood && !document.hidden) toast("저장 창이 안 열리면 브라우저에서 해 보세요"); }, 4000);
+  setTimeout(()=>{ if(!came && !stood && !document.hidden) toast(tr("pdf.noWindow")); }, 4000);
 }
 
 /* ---- notes ----

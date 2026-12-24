@@ -1,3 +1,4 @@
+import { tr } from "../lang/index.js";
 import { toast } from "../ui/toast.js";
 
 /* ---------------- storage: IndexedDB-backed key/value store ----------------
@@ -69,8 +70,8 @@ function storageFailed(e, aloud){
   warnedAt = Date.now();
   const name = (e && e.name) || "";
   const full = name === "QuotaExceededError" || /quota|exceed/i.test(String((e && e.message) || ""));
-  toast(full ? "기기 저장 공간이 가득 차서 저장하지 못했어요"
-             : "이 브라우저에는 저장할 수 없어요 (시크릿 모드인지 확인해주세요)");
+  toast(full ? tr("store.full")
+             : tr("store.none"));
 }
 /* Lists of marks on their way into the store. One there is no room for stays
    here, is read from here, and goes along with every later write of the shelf

@@ -1,5 +1,6 @@
 import { syncBackGuard } from "../app/back.js";
 import { isTabletUp } from "../app/screens.js";
+import { tr } from "../lang/index.js";
 import {
   inkCanvas, setInkColor, setInkSize, setInkTool, assignPenMode, penMode, setInkToolsFolded, inkToolsFolded, setInkPressClosedFlyout,
   showInk, wipeInk, hideInkCursor
@@ -42,7 +43,7 @@ export function setPenMode(on, byPen){
 // time the pen comes out on a touch screen.
 function showPenGestureHint(){
   if(!pageIsPaper() || !touchFirst() || !firstTime("penGestures")) return;
-  toast("본문을 톡 치면 도구가 접혀요 · 두 손가락으로 " + (flowing() ? "밀면 화면이 움직여요" : "옆으로 밀면 " + (paging() ? "쪽이" : "장이") + " 넘어가요"));
+  toast(tr(flowing() ? "ink.hintScroll" : paging() ? "ink.hintPage" : "ink.hintChapter"));
 }
 export let inkFly = null;            // null | color | size: the flyout that is open
 function openInkPop(folded){ setInkToolsFolded(!!folded); notify(); }
@@ -69,7 +70,7 @@ export function pickSize(size){ setInkSize(size); inkFly = null; notify(); }
 export async function clearInk(){
   if(flowing()) openForClearing();
   const back = await wipeInk();
-  if(back) toast("이 챕터의 필기를 모두 지웠어요", "되돌리기", back);
+  if(back) toast(tr("ink.cleared"), tr("undo"), back);
 }
 
 export function initTools(){

@@ -23,14 +23,10 @@ export let customText = "#1d1e21";
 export let readLine = 1.85;        // the spacing last chosen
 export let readLineByScreen = {};  // phone / tablet / desk each keep their own once set
 export let readFamily = "sans";    // typeface is a reading habit, shared across books and screens
-// what each typeface choice sets the text in. A version that doesn't know
-// a choice falls back to its own default and leaves the synced setting alone.
-export const READ_FAMILIES = {
-  serif: "'Noto Serif KR', serif",
-  maru: "'MaruBuri', 'Noto Serif KR', serif",
-  sans: "var(--sans-font)",
-};
-export const isReadFamily = (v)=> typeof v === "string" && Object.prototype.hasOwnProperty.call(READ_FAMILIES, v);
+// The faces there are (tokens.css says what each is in a language). A version
+// that doesn't know a choice falls back to its own default and leaves the
+// synced setting alone.
+export const isReadFamily = (v)=> ["sans", "serif", "maru"].includes(v);
 // 명조 was the default until the whole app went over to one face, so a
 // saved "serif" doesn't say anyone chose it. Settings saved since carry
 // famV: 2, and only a 명조 saved with it is a choice; one without it — from

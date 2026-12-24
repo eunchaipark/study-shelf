@@ -23,8 +23,10 @@ export function matchChapters(oldChunks, newChunks){
   newChunks.forEach((c, j)=>{ if(!byText.has(c.text)) byText.set(c.text, []); byText.get(c.text).push(j); });
   oldChunks.forEach((c, i)=>{ const js = byText.get(c.text); if(js && js.length) take(i, js.shift()); });
   const count = (list, key)=> list.filter(x=> x.title === key).length;
-  const oldLeft = ()=> oldChunks.map((c, i)=> ({ i, title: c.title })).filter(x=> !map.has(x.i));
-  const newLeft = ()=> newChunks.map((c, j)=> ({ j, title: c.title })).filter(x=> !used.has(x.j));
+  // a name the app made up is no heading that says the same
+  const name = (c)=> (c.own ? "\n" : "") + c.title;
+  const oldLeft = ()=> oldChunks.map((c, i)=> ({ i, title: name(c) })).filter(x=> !map.has(x.i));
+  const newLeft = ()=> newChunks.map((c, j)=> ({ j, title: name(c) })).filter(x=> !used.has(x.j));
   const ol = oldLeft(), nl = newLeft();
   for(const o of ol){
     if(count(ol, o.title) !== 1 || count(nl, o.title) !== 1) continue;

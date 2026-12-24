@@ -6,12 +6,7 @@
 :root{
   --accent:#A85F30;
 
-  --sans-font:'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
-  --ui-font:var(--sans-font);
-  --mono-font:'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, var(--sans-font), monospace;
   /* the page's own, set from the type panel (reader/type.js) */
-  --read-font-serif:'Noto Serif KR', serif;
-  --read-font:var(--sans-font);
   --read-line:1.85;
   --read-size:18px;
 
@@ -27,6 +22,45 @@
   --bar-h:48px;
 }
 :root[data-motion="slow"]{--pace:1.6;}
+
+/* What the letters are set in, and where a line may end, goes by the language:
+   that of the screens on the root (index.html), and a book's own on its text
+   (setLang). Korean breaks between words. Japanese and Chinese have no spaces
+   to break at, and are set in the system's own faces: Pretendard has some of
+   their letters, and a line in two faces at once is hard to read. */
+[lang]{
+  --sans-font:'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+  --serif-font:'Noto Serif KR', serif;
+  --maru-font:'MaruBuri', var(--serif-font);
+  --break:keep-all;
+}
+[lang|="ja"]{
+  --sans-font:-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans JP', system-ui, sans-serif;
+  --serif-font:'Noto Serif JP', serif;
+  --maru-font:var(--serif-font);
+  --break:normal;
+}
+[lang|="zh"]{
+  --sans-font:-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei UI', 'Noto Sans SC', system-ui, sans-serif;
+  --serif-font:'Noto Serif SC', serif;
+  --maru-font:var(--serif-font);
+  --break:normal;
+}
+[lang="zh-Hant"]{
+  --sans-font:-apple-system, BlinkMacSystemFont, 'PingFang TC', 'Microsoft JhengHei UI', 'Noto Sans TC', system-ui, sans-serif;
+  --serif-font:'Noto Serif TC', serif;
+}
+[lang]{
+  --ui-font:var(--sans-font);
+  --mono-font:'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, var(--sans-font), monospace;
+  --read-font:var(--sans-font);
+}
+/* for a page of it: the Windows one for screens sets kana too close */
+[lang|="ja"]{--read-font:-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic', Meiryo, system-ui, sans-serif;}
+:root[lang|="ja"]{--break:auto-phrase;}       /* the screens' short lines end with a phrase, where the browser can tell */
+/* the face picked for reading */
+[data-face="serif"], [data-face="serif"] [lang]{--read-font:var(--serif-font);}
+[data-face="maru"], [data-face="maru"] [lang]{--read-font:var(--maru-font);}
 
 /* The colours, light and dark. On the root they are the app's, resolved
    before the first paint by the script in index.html. The reader has a set of

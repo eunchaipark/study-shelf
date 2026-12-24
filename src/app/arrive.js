@@ -8,9 +8,11 @@ import { files } from "../core/state.js";
 import { restoreDraft } from "../editor/draft.js";
 import { openEditor } from "../editor/editor.js";
 import { handleFileBatch, takeIn } from "../import/upload.js";
+import { tr } from "../lang/index.js";
 import { latest, readingNow } from "../library/view.js";
 import { activeFile, openBook } from "../reader/reader.js";
 import { toast } from "../ui/toast.js";
+import { openDialog } from "../ui/ui-state.js";
 import { readerScreenVisible } from "./screens.js";
 
 const LEFT = "app.left", GOOD_FOR = 12 * 3600000;
@@ -53,7 +55,7 @@ async function takeShared(asked){
     await (navigator.locks ? navigator.locks.request(SHARED, take) : take());
   }catch(e){ console.warn("shared files not read", e); if(asked) nothingShared(); }
 }
-const nothingShared = ()=> toast("공유한 파일을 받지 못했어요");
+const nothingShared = ()=> toast(tr("arrive.notShared"));
 // The files under these names, each counted as tried once more before it is.
 async function again(cache, keys){
   const list = new Map();
@@ -72,9 +74,10 @@ export async function arrive(){
   // asked for once: loading the page again is not asking again
   if(location.search) history.replaceState(history.state, "", location.pathname);
   if("launchQueue" in window) launchQueue.setConsumer((launch)=>{
-    if(launch.files && launch.files.length) Promise.all(launch.files.map(h=> h.getFile())).then(takeIn, ()=> toast("파일을 열지 못했어요"));
+    if(launch.files && launch.files.length) Promise.all(launch.files.map(h=> h.getFile())).then(takeIn, ()=> toast(tr("arrive.notOpened")));
   });
   const open = asked.get("open"), shared = asked.has("shared");
+  if(open === "settings") openDialog("settings");
   if(open === "last"){ const f = readingNow()[0] || (files.length && latest()); if(f) openBook(f.id, undefined, { byItself: true }); }
   // a note half written comes first: a file goes on the shelf behind it (one
   // the app was opened with comes through the queue)

@@ -1,6 +1,7 @@
 import { Check, CircleCheck, Ellipsis } from "lucide-react";
 import { memo } from "react";
 import { useLongPress } from "../../hooks/useLongPress.js";
+import { tr } from "../../lang/index.js";
 import { progressWords } from "../../library/covers.js";
 import { isDone, isReading } from "../../library/view.js";
 import { openBook } from "../../reader/reader.js";
@@ -32,10 +33,10 @@ export const BookCard = memo(function BookCard({ f, title, pct, note, compact, c
     if(e.key === "F2"){ e.preventDefault(); openDialog("renameBook", { id: f.id }); }
     if(e.key === "Delete"){ e.preventDefault(); openDialog("deleteBooks", { ids: [f.id] }); }
   };
-  const hit = <button type="button" className="hit" onClick={open} aria-pressed={picking ? picked : undefined} aria-label={picking ? `${title} 선택` : `${title} 열기, ${words}`} />;
+  const hit = <button type="button" className="hit" onClick={open} aria-pressed={picking ? picked : undefined} aria-label={picking ? tr("book.select", { title }) : tr("book.open", { title, state: words })} />;
   const tick = picking && <span className="sel-check" aria-hidden="true"><Check /></span>;
   const more = !picking && <Menu items={()=> bookMenu(f)} trigger={
-    <button type="button" className="more-btn" aria-label={`${title} 메뉴`}><Ellipsis className="icon" aria-hidden="true" /></button>} />;
+    <button type="button" className="more-btn" aria-label={tr("menuOf", { name: title })}><Ellipsis className="icon" aria-hidden="true" /></button>} />;
   return (
     <div className={`file-card ${compact ? "list-card" : "cover-card"}${current ? " current" : ""}${picked ? " selected" : ""}`} data-id={f.id} onKeyDown={keys}
       {...press} onContextMenu={(e)=>{ press.onContextMenu(e); if(!picking) menuAt(e, ()=> bookMenu(f)); }}

@@ -47,7 +47,7 @@
 }
 .print-notes{
   margin:18px 5.1px 0; padding:10px 0 0; border-top:1px solid rgba(29,30,33,.16); list-style:none;
-  font-family:var(--read-font); font-size:calc(var(--read-size) * .8); line-height:1.6; color:#55565c; word-break:keep-all; overflow-wrap:anywhere;
+  font-family:var(--read-font); font-size:calc(var(--read-size) * .8); line-height:1.6; color:#55565c; word-break:var(--break); overflow-wrap:anywhere;
 }
 .print-notes li{position:relative; margin-bottom:.3em; padding-left:2em; white-space:pre-wrap; break-inside:avoid;}
 .print-notes .n{position:absolute; left:0; font-weight:600; color:#A85F30; font-variant-numeric:tabular-nums;}

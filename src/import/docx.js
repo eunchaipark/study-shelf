@@ -1,3 +1,4 @@
+import { tr } from "../lang/index.js";
 import { loadTool } from "./convert.js";
 
 /* ---- Word (.docx) ---- */
@@ -42,5 +43,5 @@ export async function convertDocx(buf){
   // "\*", is an entity, since "\*" still pairs up as emphasis when a
   // letter follows ("/tmp/\*.log /var/\*log")
   text = text.replace(/\$/g, "&#36;").replace(/\\([\s\S])/g, (m, c)=> c === "*" ? "&#42;" : m);
-  return { text, assets, note: skipped ? "그림 " + skipped + "개는 이 앱에서 볼 수 없는 형식이라 뺐어요" : "" };
+  return { text, assets, note: skipped ? tr("convert.picturesOut", { n: skipped }) : "" };
 }

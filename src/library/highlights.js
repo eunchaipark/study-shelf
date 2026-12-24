@@ -1,5 +1,6 @@
 import { files } from "../core/state.js";
 import { S } from "../core/storage.js";
+import { tr } from "../lang/index.js";
 import { contentFor } from "./search.js";
 import { chapterChunks } from "../reader/chapters.js";
 import { hlTsMap } from "../reader/highlights.js";
@@ -27,7 +28,7 @@ async function marksOf(f){
   // the text is read and split only for a book with marks, for the names
   const chunks = chapterChunks(await contentFor(f), f.title);
   for(const ch of chapters){
-    const title = chunks[ch.idx] ? chunks[ch.idx].title : "챕터 " + (ch.idx + 1);
+    const title = chunks[ch.idx] ? chunks[ch.idx].title : tr("chapter.n", { n: ch.idx + 1 });
     ch.title = title === f.title ? "" : title;
   }
   return { file: f, latest: Math.max(...all.map(h=> h.ts || 0)), count: all.length, chapters };

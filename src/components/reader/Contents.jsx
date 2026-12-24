@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { isTabletUp } from "../../app/screens.js";
 import { useApp } from "../../hooks/useApp.js";
 import { useGlide } from "../../hooks/useGlide.js";
+import { tr } from "../../lang/index.js";
 import { touchFirst } from "../../reader/bars.js";
 import { bookmarkRows, goToBookmark, removeBookmarks } from "../../reader/bookmarks.js";
 import { numbered } from "../../reader/chapter-no.js";
@@ -35,7 +36,7 @@ function Chapters(){
       {rows.map((c, i)=> (
         <button type="button" key={i} className={`toc-item${i === chapterIdx ? " active" : ""}`} aria-current={i === chapterIdx ? "true" : undefined} onClick={()=>{ offerWayBack(()=> renderChapter(i)); away(); }}>
           <span className="n">{c.no}</span><span className="toc-title">{c.name}</span>
-          {inked.includes(i) && <span className="toc-ink-dot" role="img" aria-label="필기 있음" />}
+          {inked.includes(i) && <span className="toc-ink-dot" role="img" aria-label={tr("toc.ink")} />}
         </button>
       ))}
     </div>
@@ -46,20 +47,20 @@ function Bookmarks({ rows }){
   useGlide(list, rows.map(r=> r.m.id).join());
   return (
     <div className="toc-list" id="bmList" ref={list}>
-      {!rows.length && <p className="bm-empty">읽다가 위쪽의 책갈피 버튼을 누르면 지금 보는 곳에 꽂혀요</p>}
+      {!rows.length && <p className="bm-empty">{tr("bookmarks.empty")}</p>}
       {rows.map(({ m, chapter, words })=> (
         <div className="bm-row" key={m.id} data-id={m.id}>
           <button type="button" className="bm-go" onClick={()=>{ offerWayBack(()=> goToBookmark(m)); away(); }}>
             <span className="bm-where"><span className="bm-ch">{chapter}</span><span className="bm-when">{relTime(m.ts)}</span></span>
             {words && <span className="bm-text">{words}</span>}
           </button>
-          <IconButton icon={X} label="책갈피 빼기" className="bm-del" onClick={()=> removeBookmarks(activeFile, [m.id], true)} />
+          <IconButton icon={X} label={tr("bookmark.remove")} className="bm-del" onClick={()=> removeBookmarks(activeFile, [m.id], true)} />
         </div>
       ))}
     </div>
   );
 }
-const TABS = [{ value: "toc", label: "목차" }, { value: "bm", label: "책갈피" }, { value: "hl", label: "하이라이트" }];
+const TABS = [{ value: "toc", label: tr("toc") }, { value: "bm", label: tr("bookmarks") }, { value: "hl", label: tr("highlights") }];
 /* Every way to a place in the open book: its chapters, what was put in it,
    and any word of it. */
 export function Contents(){
@@ -74,8 +75,8 @@ export function Contents(){
     <div className="drawer-inner" inert={!drawerOpen()}>
       <div className="drawer-head">
         <div className="book-title" id="drawerTitle">{activeFile ? activeFile.title : ""}</div>
-        <SearchField id="findInput" label="이 책에서 찾기" value={find.q} onChange={setFindQuery} onKeyDown={keys} />
-        {!find.q.trim() && <Segmented label="무엇을 볼지" value={tab} onChange={(v)=> setUi({ contentsTab: v })} options={TABS} />}
+        <SearchField id="findInput" label={tr("find.inBook")} value={find.q} onChange={setFindQuery} onKeyDown={keys} />
+        {!find.q.trim() && <Segmented label={tr("toc.which")} value={tab} onChange={(v)=> setUi({ contentsTab: v })} options={TABS} />}
       </div>
       {find.q.trim() ? <Found /> : tab === "bm" ? <Bookmarks rows={bookmarkRows()} /> : tab === "hl" ? <div className="toc-list" id="hlList">{activeFile && <Highlights fileId={activeFile.id} onOpen={away} />}</div> : <Chapters />}
     </div>

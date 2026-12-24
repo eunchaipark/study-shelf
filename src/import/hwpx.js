@@ -1,3 +1,4 @@
+import { tr } from "../lang/index.js";
 import { blocksToMarkdown, boxedLine } from "./blocks.js";
 import { userError, loadTool } from "./convert.js";
 import { styleHeadingLevel, assignHeadings } from "./headings.js";
@@ -10,7 +11,7 @@ export async function convertHwpx(buf){
   await loadTool("./vendor/jszip/jszip.min.js");
   let zip;
   try{ zip = await JSZip.loadAsync(buf); }
-  catch(e){ throw userError("한글(hwpx) 파일을 열지 못했어요 · 파일이 손상됐을 수 있어요"); }
+  catch(e){ throw userError(tr("hwp.broken", { kind: "hwpx" })); }
   const xml = async (path)=>{
     const f = zip.file(path);
     if(!f) return null;
@@ -27,7 +28,7 @@ export async function convertHwpx(buf){
     sections = Object.keys(zip.files).filter(n=> /^Contents\/section\d+\.xml$/i.test(n))
       .sort((a, b)=> parseInt(a.replace(/\D/g, ""), 10) - parseInt(b.replace(/\D/g, ""), 10));
   }
-  if(!sections.length) throw userError("한글(hwpx) 파일에서 본문을 찾지 못했어요");
+  if(!sections.length) throw userError(tr("hwpx.noBody"));
   const header = await xml("Contents/header.xml");
   const charSize = new Map(), charBold = new Map(), styleName = new Map();
   for(const c of els(header, "charPr")){
@@ -166,5 +167,5 @@ export async function convertHwpx(buf){
     for(const p of kids(doc.documentElement, "p")) await emitPara(p);
   }
   assignHeadings(blocks);
-  return { text: blocksToMarkdown(blocks), assets, note: unread ? "읽지 못해 빠진 부분이 있어요" : "" };
+  return { text: blocksToMarkdown(blocks), assets, note: unread ? tr("convert.unread") : "" };
 }

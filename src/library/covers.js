@@ -1,3 +1,4 @@
+import { tr } from "../lang/index.js";
 import { DONE_AT, bookPct } from "./view.js";
 
 /* ---------------- covers ----------------
@@ -21,5 +22,5 @@ export function coverFormat(f){
 }
 export function progressWords(f){
   const p = bookPct(f);
-  return p >= DONE_AT ? "다 읽음" : p > 0 ? Math.round(p * 100) + "%" : "새 책";
+  return p >= DONE_AT ? tr("shelf.done") : p > 0 ? Math.round(p * 100) + "%" : tr("book.new");
 }

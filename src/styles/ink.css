@@ -81,3 +81,4 @@
 /* on a phone the strip can run wider than the screen: it scrolls inside
    its pill, and 완료 stays pinned at the end */
 .ink-act.done{position:sticky; right:0;}
+@media (max-width:719px){ .ink-sep{margin:0 2px;} .ink-act.done{padding:0 10px;} }

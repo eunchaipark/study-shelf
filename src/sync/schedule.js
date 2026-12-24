@@ -51,8 +51,8 @@ export function watchCloud(uid){
       if(at && at === seenCloudAt) return;
       outOfStep();
       scheduleSync(400);
-    }, (e)=> authDebug("실시간 구독 오류: "+e)));
-  }catch(e){ authDebug("실시간 구독 실패: "+e); }
+    }, (e)=> authDebug("watching the cloud: "+e)));
+  }catch(e){ authDebug("cloud not watched: "+e); }
 }
 export function stopWatchingCloud(){
   if(unsubLibrary){ try{ unsubLibrary(); }catch(e){} setUnsubLibrary(null); }

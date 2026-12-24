@@ -9,6 +9,7 @@ import {
 import { bookKeys } from "../core/books.js";
 import { S } from "../core/storage.js";
 import { settledTitle } from "../core/text.js";
+import { tr } from "../lang/index.js";
 import { reconcileFolderTree } from "../library/folders.js";
 import { dropCachedContent } from "../library/search.js";
 import { refreshBookmarkUI } from "../reader/bookmarks.js";
@@ -307,7 +308,7 @@ export async function syncNow(){
         // to the page at once: there may be other books to wait for
         if(got.news && activeFile && activeFile.id === id) refreshMarks();
         for(const m of marks){
-          if(m.got) settleMarks(m, m.got); else marksMissing(m, new Error("클라우드에 없음"));
+          if(m.got) settleMarks(m, m.got); else marksMissing(m, new Error(tr("sync.missing")));
           seen(m);
         }
         if(got.owed){
@@ -481,7 +482,7 @@ export async function syncNow(){
         // being returned to the shelf with no explanation reads as the app
         // throwing you out, so say what happened
         $("backBtn").click();
-        toast("이 책이 다른 기기에서 삭제돼서 서재로 돌아왔어요");
+        toast(tr("sync.bookGone"));
       }
     }
 
@@ -492,8 +493,9 @@ export async function syncNow(){
     // retry kept a failure that won't clear by itself retrying every five
     // seconds for as long as the app stayed open.
     if(!failures) setSyncRetryDelay(0);
+    const why = failures && friendlySyncError(firstFailure);
     setSyncStatus(failures ? "error" : "synced",
-      failures ? (friendlySyncError(firstFailure) || (failures+"개 항목 실패")) + " (" + failures + "개)" : null);
+      failures ? why ? tr("sync.whyItems", { why, n: failures }) : tr("sync.items", { n: failures }) : null);
     if(failures) scheduleRetry();
 
     // Marks for a chapter on the page arrived: the reader has to show them.

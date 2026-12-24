@@ -264,7 +264,7 @@
 @supports not (color:color-mix(in oklab, red 50%, blue)){ .cv-art .lo{fill:var(--cv); fill-opacity:.26;} }
 .cv-title{
   position:relative; z-index:1; padding:14px 14px 0; font-size:14px; font-weight:600; line-height:1.38; letter-spacing:-.01em; color:var(--text-primary);
-  word-break:keep-all; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden;
+  word-break:var(--break); overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden;
 }
 
 .cover-grid{position:relative; display:grid; grid-template-columns:repeat(auto-fill, minmax(148px, 1fr)); gap:16px 24px;}
@@ -333,8 +333,9 @@
 .screen > .empty-state{margin:auto;}      /* all there is on it: in the middle */
 .empty-state .icon-lg{width:24px; height:24px; color:var(--text-secondary); margin-bottom:4px;}
 .empty-state .icon-lg [stroke], .empty-state .icon-lg[stroke]{stroke-width:1.5;}
-.empty-state strong{color:var(--text-primary); font-size:14px; font-weight:500;}
-.empty-state span{font-size:13px; line-height:1.5; color:var(--text-secondary); word-break:keep-all;}
+.empty-state strong{color:var(--text-primary); font-size:14px; font-weight:500; word-break:var(--break);}
+.empty-state strong, .empty-state span{text-wrap:balance;}
+.empty-state span{font-size:13px; line-height:1.5; color:var(--text-secondary); word-break:var(--break);}
 .empty-state .btn{margin-top:8px;}
 .empty-state .empty-sync{margin-top:8px; font-size:12px;}
 .quiet-line{margin:0; font-size:13px; color:var(--text-secondary);}

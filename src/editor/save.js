@@ -4,6 +4,7 @@ import { later } from "../core/clock.js";
 import { picturesIn } from "../core/pictures.js";
 import { files, keepFiles, setFiles } from "../core/state.js";
 import { labelTitle, genId } from "../core/text.js";
+import { tr } from "../lang/index.js";
 import {
   editorOpen, lowerEditor, editorTitleInput, editorTextarea, editingFileId, setEditingFileId,
   editorOriginalTitle, setEditorOriginalTitle, editorOriginalText, setEditorOriginalText,
@@ -14,7 +15,7 @@ import { keepDraft } from "./draft.js";
 import { newBookFolderId } from "../library/folders.js";
 import { dropCachedContent, plainish } from "../library/search.js";
 import { isDone } from "../library/view.js";
-import { chapterChunks } from "../reader/chapters.js";
+import { chapterChunks, headingOf } from "../reader/chapters.js";
 import { holdMarks, markClock, markClocks, readMarks } from "../reader/marks.js";
 import { linesKept, matchChapters } from "../reader/match.js";
 import { savedChapter, savedPlace } from "../reader/progress.js";
@@ -107,7 +108,7 @@ export async function saveEditorFile(){
   finally{ setEditorSaving(false); }
 }
 async function saveEditorFileNow(){
-  const title = labelTitle(editorTitleInput.value) || "제목 없음";
+  const title = labelTitle(editorTitleInput.value) || tr("untitled");
   const text = editorTextarea.value;
   const chapters = chapterChunks(text, title);
   const pics = picturesIn(text, editorPendingAssets);
@@ -143,7 +144,7 @@ async function saveEditorFileNow(){
       // read to the end is read to the end, unless there is more after it now
       const part = Math.max(0, Math.min(1, (p.pct || 0) * was.length - p.chapterIdx));
       const pct = isDone(f) && chapters.length - to <= was.length - from ? p.pct : (to + part) / chapters.length;
-      f.progress = { ...p, chapterIdx: to, pct, ...(savedPlace(p) && { at: { ...p.at, c: to, h: chapters[to].title } }) };
+      f.progress = { ...p, chapterIdx: to, pct, ...(savedPlace(p) && { at: { ...p.at, c: to, h: headingOf(chapters[to]) } }) };
     }
     Object.assign(f, { title, chapterCount: chapters.length, contentTs: now, updatedTs: now });
     try{ await keepFiles(bookData(f.id, text, pics), pics ? [] : ["assets:"+f.id]); }
@@ -160,7 +161,7 @@ async function saveEditorFileNow(){
     // file is then the only outcome that loses nothing
     const rec = {
       id: genId(), name: title+".md",
-      title: changedElsewhere ? labelTitle(title + " (사본)") : title,
+      title: changedElsewhere ? labelTitle(tr("editor.copyOf", { title })) : title,
       folderId: changedElsewhere ? (f.folderId || null) : newBookFolderId(),
       chapterCount: chapters.length,
       createdTs: now,
@@ -172,8 +173,8 @@ async function saveEditorFileNow(){
     try{ await keepFiles(bookData(rec.id, text, pics)); }
     catch(e){ setFiles(files.filter(x=> x !== rec)); return; }
   }
-  if(originalVanished) toast("원본이 다른 기기에서 삭제돼서, 새 파일로 저장했어요");
-  else if(changedElsewhere) toast("다른 기기에서 이 책이 수정돼서, 사본으로 저장했어요");
+  if(originalVanished) toast(tr("editor.savedAsNew"));
+  else if(changedElsewhere) toast(tr("editor.savedAsCopy"));
   const savedId = (originalVanished || changedElsewhere) ? null : editingFileId;
   const returnToReader = editorReturnScreen==="reader" && activeFile && savedId && activeFile.id===savedId;
   setEditorOriginalTitle(editorTitleInput.value);

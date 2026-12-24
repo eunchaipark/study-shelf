@@ -7,6 +7,7 @@ import { useApp } from "../../hooks/useApp.js";
 import { useGlide } from "../../hooks/useGlide.js";
 import { useLayer } from "../../hooks/useLayer.js";
 import { usePhone } from "../../hooks/useMediaQuery.js";
+import { tr } from "../../lang/index.js";
 import { progressWords } from "../../library/covers.js";
 import { bookPct } from "../../library/view.js";
 import { touchFirst } from "../../reader/bars.js";
@@ -31,16 +32,16 @@ function Tabs({ list }){
   // the one being read is always in sight, however many there are
   useEffect(()=>{ const el = row.current && row.current.querySelector(".tab.on"); if(el) el.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [on, list.length]);
   const menu = (f)=> [
-    { label: "탭 닫기", onSelect: ()=> closeTab(f.id) },
-    ...(list.length > 1 ? [{ label: "다른 탭 모두 닫기", onSelect: ()=> closeOtherTabs(f.id) }] : []),
+    { label: tr("tabs.close"), onSelect: ()=> closeTab(f.id) },
+    ...(list.length > 1 ? [{ label: tr("tabs.closeOthers"), onSelect: ()=> closeOtherTabs(f.id) }] : []),
   ];
   return (
-    <div className="tabs" role="tablist" aria-label="열린 책" ref={row}>
+    <div className="tabs" role="tablist" aria-label={tr("tabs")} ref={row}>
       {list.map(f=> (
         <RightClickMenu key={f.id} items={()=> menu(f)}>
           <div className={`tab${isOpen(f) ? " on" : ""}`} data-id={f.id} onAuxClick={(e)=>{ if(e.button === 1){ e.preventDefault(); closeTab(f.id); } }} onMouseDown={(e)=>{ if(e.button === 1) e.preventDefault(); }}>
             <button type="button" role="tab" aria-selected={isOpen(f)} className="tab-name" title={f.title} onClick={()=> switchTab(f.id)}><span id={isOpen(f) ? "bookTitleTop" : undefined}>{f.title}</span></button>
-            <button type="button" className="tab-x" aria-label={`${f.title} 닫기`} onClick={()=>{ closeTab(f.id); readScroll.focus({ preventScroll: true }); }}><X className="icon" aria-hidden="true" /></button>
+            <button type="button" className="tab-x" aria-label={tr("tabs.closeBook", { title: f.title })} onClick={()=>{ closeTab(f.id); readScroll.focus({ preventScroll: true }); }}><X className="icon" aria-hidden="true" /></button>
           </div>
         </RightClickMenu>
       ))}
@@ -55,7 +56,7 @@ function Row({ f, onPick, onClose }){
         <Cover f={f} />
         <span className="doc-name">{f.title}</span>{bookPct(f) > 0 && <span className="doc-pct">{progressWords(f)}</span>}
       </button>
-      {onClose && <IconButton icon={X} label="닫기" muted onClick={onClose} />}
+      {onClose && <IconButton icon={X} label={tr("close")} muted onClick={onClose} />}
     </div>
   );
 }
@@ -67,15 +68,15 @@ function Picker({ list, tabs, close }){
     .sort((a, b)=> (b.updatedTs || 0) - (a.updatedTs || 0)).slice(0, want ? 40 : 15);
   const go = (f)=>{ close(true); if(!isOpen(f)) openBook(f.id); };
   return <>
-    <SearchField className="doc-search" label="서재에서 찾기" value={q} onChange={setQ} onKeyDown={(e)=>{ if(e.key === "Enter" && rest[0]) go(rest[0]); }} />
+    <SearchField className="doc-search" label={tr("tabs.search")} value={q} onChange={setQ} onKeyDown={(e)=>{ if(e.key === "Enter" && rest[0]) go(rest[0]); }} />
     <div className="doc-list">
       {!want && !tabs && list.length > 0 && <>
-        <h5>열린 책</h5>
+        <h5>{tr("tabs")}</h5>
         {list.map(f=> <Row key={f.id} f={f} onPick={()=> go(f)} onClose={()=>{ if(list.length === 1) close(); closeTab(f.id); }} />)}
       </>}
-      {rest.length > 0 && !want && <h5>서재에서 열기</h5>}
+      {rest.length > 0 && !want && <h5>{tr("tabs.fromShelf")}</h5>}
       {rest.map(f=> <Row key={f.id} f={f} onPick={()=> go(f)} />)}
-      {!rest.length && (want || tabs) && <p className="doc-none">{want ? "이 제목의 책이 없어요" : "서재의 책이 모두 열려 있어요"}</p>}
+      {!rest.length && (want || tabs) && <p className="doc-none">{want ? tr("tabs.none") : tr("tabs.allOpen")}</p>}
     </div>
   </>;
 }
@@ -95,7 +96,7 @@ export function OpenBooks(){
   if(phone) return (
     <D.Root open={open} onOpenChange={change}>
       <D.Trigger asChild>
-        <button type="button" className="title-btn" id="booksBtn" aria-controls={open ? "booksPop" : undefined} aria-label={`${activeFile ? activeFile.title : ""}, 열린 책 ${list.length}권`}>
+        <button type="button" className="title-btn" id="booksBtn" aria-controls={open ? "booksPop" : undefined} aria-label={tr("tabs.count", { title: activeFile ? activeFile.title : "", n: list.length })}>
           <span className="title" id="bookTitleTop">{activeFile ? activeFile.title : ""}</span>
           <span className="tab-count" aria-hidden="true">{list.length}</span>
         </button>
@@ -103,7 +104,7 @@ export function OpenBooks(){
       <D.Portal>
         <D.Overlay className="scrim" onClick={()=> close()} />
         <D.Content className="pop sheet docs" id="booksPop" aria-describedby={undefined} onPointerDownOutside={notOutside} onInteractOutside={notOutside} onCloseAutoFocus={after} onOpenAutoFocus={itself}>
-          <Grip onClose={()=> close()} /><D.Title className="sr-only">열린 책</D.Title><Picker list={list} close={close} />
+          <Grip onClose={()=> close()} /><D.Title className="sr-only">{tr("tabs")}</D.Title><Picker list={list} close={close} />
         </D.Content>
       </D.Portal>
     </D.Root>
@@ -113,8 +114,8 @@ export function OpenBooks(){
       <Tabs list={list} />
       {open && <Shield onClose={()=> close()} />}
       <P.Root open={open} onOpenChange={change}>
-        <P.Trigger asChild><IconButton icon={Plus} label="다른 책 열기" id="booksBtn" muted aria-controls={open ? "booksPop" : undefined} /></P.Trigger>
-        <P.Portal><P.Content className="pop docs" id="booksPop" align="start" sideOffset={8} collisionPadding={8} aria-label="다른 책 열기" onCloseAutoFocus={after} onOpenAutoFocus={(e)=>{ if(touchFirst()) itself(e); }}><Picker list={list} tabs close={close} /></P.Content></P.Portal>
+        <P.Trigger asChild><IconButton icon={Plus} label={tr("tabs.another")} id="booksBtn" muted aria-controls={open ? "booksPop" : undefined} /></P.Trigger>
+        <P.Portal><P.Content className="pop docs" id="booksPop" align="start" sideOffset={8} collisionPadding={8} aria-label={tr("tabs.another")} onCloseAutoFocus={after} onOpenAutoFocus={(e)=>{ if(touchFirst()) itself(e); }}><Picker list={list} tabs close={close} /></P.Content></P.Portal>
       </P.Root>
     </div>
   );

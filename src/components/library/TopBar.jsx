@@ -2,6 +2,7 @@ import { SquarePen, Upload } from "lucide-react";
 import { searchQuery } from "../../core/state.js";
 import { openEditor } from "../../editor/editor.js";
 import { useMouse } from "../../hooks/useMediaQuery.js";
+import { tr } from "../../lang/index.js";
 import { pickFiles } from "../../ui/files.js";
 import { search } from "../../ui/shelf-nav.js";
 import { Button, IconButton } from "../ui/Button.jsx";
@@ -20,12 +21,12 @@ export function TopBar({ phone }){
   return (
     <header className="lib-topbar">
       <div className="lib-search">
-        <SearchField id="searchInput" label="책 찾기" placeholder="제목, 본문 검색" value={searchQuery} onChange={search} onKeyDown={keys} />
+        <SearchField id="searchInput" label={tr("search.label")} placeholder={tr("search.placeholder")} value={searchQuery} onChange={search} onKeyDown={keys} />
       </div>
       {phone ? <Account small side="bottom" align="end" /> : (
         <div className="lib-actions">
-          <IconButton icon={SquarePen} label="새 노트" id="newFileBtn" onClick={()=> openEditor(null)} />
-          <Button kind="primary" icon={Upload} id="uploadBtn" onClick={pickFiles}>파일 올리기</Button>
+          <IconButton icon={SquarePen} label={tr("newNote")} id="newFileBtn" onClick={()=> openEditor(null)} />
+          <Button kind="primary" icon={Upload} id="uploadBtn" onClick={pickFiles}>{tr("upload")}</Button>
         </div>
       )}
     </header>

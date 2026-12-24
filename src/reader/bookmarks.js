@@ -3,6 +3,7 @@ import { readerScreenVisible } from "../app/screens.js";
 import { firstTime } from "../core/hints.js";
 import { files, persistFiles } from "../core/state.js";
 import { genId } from "../core/text.js";
+import { tr } from "../lang/index.js";
 import { shownChapters } from "./flow.js";
 import { readerBlocks } from "./highlights.js";
 import { goToPlace } from "./jump.js";
@@ -95,7 +96,7 @@ export function bookmarkRows(){
     const chapter = activeChapters[Math.min(m.ch, activeChapters.length - 1)];
     const title = chapter ? chapter.title : "";
     // put on the chapter's own heading it would say the same thing twice
-    return { m, chapter: title, words: m.t && title.startsWith(m.t.replace(/…$/, "")) ? "" : m.t || "(그림·수식)" };
+    return { m, chapter: title, words: m.t && title.startsWith(m.t.replace(/…$/, "")) ? "" : m.t || tr("bookmark.noWords") };
   });
 }
 // the clock moves as for any other change to the record, so a version
@@ -114,7 +115,7 @@ export function removeBookmarks(f, ids, undoable){
   const tombs = gone.map(m=> ({ id: m.id, ts: later(m.ts), del: true }));
   saveBookmarks(f, mergeBookmarks(f.bookmarks, tombs));
   if(!undoable) return;
-  toast(gone.length > 1 ? "책갈피 " + gone.length + "개를 뺐어요" : "책갈피를 뺐어요", "되돌리기", ()=> saveBookmarks(f, mergeBookmarks(f.bookmarks, gone.map((m, k)=> Object.assign({}, m, { ts: later(tombs[k].ts) })))));
+  toast(gone.length > 1 ? tr("bookmark.removedMany", { n: gone.length }) : tr("bookmark.removed"), tr("undo"), ()=> saveBookmarks(f, mergeBookmarks(f.bookmarks, gone.map((m, k)=> Object.assign({}, m, { ts: later(tombs[k].ts) })))));
 }
 export async function toggleBookmark(){
   if(!activeFile || !readerScreenVisible()) return;
@@ -125,7 +126,7 @@ export async function toggleBookmark(){
   if(!a) return;
   const m = { id: genId(), ch: await chapterOnceRenewed(chapterIdx), b: a.b, o: a.o, t: a.t, ts: Date.now() };
   saveBookmarks(f, mergeBookmarks(f.bookmarks, [m]));
-  toast(firstTime("bookmarks") ? "책갈피를 꽂았어요 · 목차 옆 탭에 모여요" : "책갈피를 꽂았어요");
+  toast(firstTime("bookmarks") ? tr("bookmark.addedFirst") : tr("bookmark.added"));
 }
 export function goToBookmark(m){
   if(!activeFile) return;

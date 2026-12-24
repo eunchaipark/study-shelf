@@ -12,8 +12,8 @@ const FONT_CACHE = "seojae-fonts";
 const SHARED_CACHE = "seojae-shared";
 const CURRENT_CACHES = [SHELL_CACHE, SDK_CACHE, FONT_CACHE, SHARED_CACHE];
 
-// The scripts and styles this build made: the page names them, by names that
-// change with their content.
+// The scripts and styles this build made, by names that change with their
+// content. The page names the first of them, and those the rest.
 const BUILD_FILES = [/* __BUILD_FILES__ */];
 const SHELL_URLS = [
   "./",
@@ -69,8 +69,8 @@ self.addEventListener("install", (event) => {
           // different builds. A page kept beside scripts it doesn't ask for
           // would open to nothing offline: fail, and install on a later visit.
           if (url === "./" || url === "./index.html") {
-            const page = await res.clone().text();
-            if (!BUILD_FILES.every((f) => page.includes(f))) throw new Error("the page is from another build");
+            const asks = (await res.clone().text()).match(/\.\/assets\/[\w.-]+/g) || [];
+            if (!asks.length || !asks.every((f) => BUILD_FILES.includes(f))) throw new Error("the page is from another build");
           }
           return cache.put(url, res);
         }))
@@ -79,12 +79,29 @@ self.addEventListener("install", (event) => {
   );
 });
 
+// The shell that was in use before this one stays until the next: this can
+// happen between a page that came from there and its scripts, and without a
+// connection that page then opened to nothing. An install that broke off, or
+// was never used, leaves a shell as well, so each is marked as its worker takes
+// over. Up to version 90 none was, and the oldest is the one in use; up to 85
+// they had no build in their name, and are not wanted back (see withoutScripts
+// in index.html).
+const MARK = "./in-charge";
+async function shellBefore(names) {
+  let last = null, since = -1;
+  for (const n of names.filter((n) => /^seojae-shell-v\d+-/.test(n))) {
+    const mark = await (await caches.open(n)).match(MARK), at = mark ? Number(await mark.text()) : 0;
+    if (at > since) { last = n; since = at; }
+  }
+  return last;
+}
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((names) => Promise.all(names.filter((n) => !CURRENT_CACHES.includes(n)).map((n) => caches.delete(n))))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const old = (await caches.keys()).filter((n) => !CURRENT_CACHES.includes(n)), last = await shellBefore(old);
+    await Promise.all(old.filter((n) => n !== last).map((n) => caches.delete(n)));
+    await (await caches.open(SHELL_CACHE)).put(MARK, new Response(String(Date.now()))).catch(() => {});
+    await self.clients.claim();
+  })());
 });
 
 function isFontRequest(url) {
@@ -117,17 +134,18 @@ async function handleKept(request, url, cacheName) {
 }
 
 // Cache-first for same-origin shell assets, with a network fallback that
-// backfills the cache (covers files added after the last SW install).
+// backfills the cache (covers files added after the last SW install). A page of
+// the version before gets its scripts from the shell they came with: their
+// names change with what is in them, so one found is the right one.
 async function handleShellRequest(request) {
   const cache = await caches.open(SHELL_CACHE);
-  const cached = await cache.match(request);
+  const cached = (await cache.match(request)) || (request.url.includes("/assets/") && (await caches.match(request)));
   if (cached) return cached;
   try {
     const res = await fetch(request, { cache: "reload" });
     if (res && res.ok) cache.put(request, res.clone());
     return res;
   } catch (e) {
-    if (request.mode === "navigate") return cache.match("./index.html");
     return Response.error();
   }
 }
@@ -179,7 +197,7 @@ async function takeShared(request) {
     const files = form.getAll("files").filter((f) => f && f.size);
     const words = [form.get("text"), form.get("url")].filter(Boolean).join("\n\n").trim();
     if (!files.length && words) {
-      const name = String(form.get("title") || words).trim().split("\n")[0].replace(/[\\/:*?"<>|#]/g, " ").trim().slice(0, 40) || "공유한 글";
+      const name = String(form.get("title") || words).trim().split("\n")[0].replace(/[\\/:*?"<>|#]/g, " ").trim().slice(0, 40) || "note";
       files.push(new File([words], name + ".md", { type: "text/markdown" }));
     }
     // under one name for all that came together

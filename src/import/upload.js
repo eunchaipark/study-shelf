@@ -5,6 +5,7 @@ import { files, keepFiles, libraryReady, setFiles } from "../core/state.js";
 import { S } from "../core/storage.js";
 import { cleanTitle, labelTitle, genId } from "../core/text.js";
 import { editorOpen } from "../editor/editor.js";
+import { tr } from "../lang/index.js";
 import { DOC_EXT_RE, convertDocument } from "./convert.js";
 import { decodeText } from "./text.js";
 import { newBookFolderId } from "../library/folders.js";
@@ -42,8 +43,8 @@ export async function handleFileBatch(fileList, left = []){
   const assetFiles = fileList.filter(f=> IMAGE_EXT_RE.test(f.name));
   if(mdFiles.length===0 && docFiles.length===0){
     if(fileList.length) toast(assetFiles.length
-      ? "이미지는 마크다운 파일과 함께 올려주세요"
-      : "마크다운, 텍스트, 워드, PDF, 한글 파일을 올릴 수 있어요");
+      ? tr("upload.imagesAlone")
+      : tr("upload.kinds"));
     return [];
   }
   let assetMap = {};
@@ -66,29 +67,29 @@ function handleFile(file, assetMap, left){
       try{
         await libraryReady;
         const text = decodeText(e.target.result);
-        const title = labelTitle(cleanTitle(firstH1(text))) || labelTitle(file.name.replace(/\.(md|markdown)$/i,"")) || "제목 없음";
+        const title = labelTitle(cleanTitle(firstH1(text))) || labelTitle(file.name.replace(/\.(md|markdown)$/i,"")) || tr("untitled");
         const book = await addBook(file.name, title, text, assetMap);
         id = book.id;
         if(!id) left.push(file);
-        else if(!book.had && editorOpen()) toast("\"" + file.name + "\"을 서재에 추가했어요");      // nobody sees it arrive
+        else if(!book.had && editorOpen()) toast(tr("upload.added", { name: file.name }));      // nobody sees it arrive
       }finally{ resolve(id); }
     };
     // without this the promise never settles and every file queued behind
     // this one is dropped too
-    reader.onerror = ()=>{ toast("\""+file.name+"\" 파일을 읽지 못했어요"); resolve(null); };
+    reader.onerror = ()=>{ toast(tr("upload.notRead", { name: file.name })); resolve(null); };
     reader.readAsArrayBuffer(file);
   });
 }
 // Puts a book on the shelf: text, the pictures it names, and its record.
 // { id } of it, had: true if it was there already; no id if there is no room.
 async function addBook(fileName, title, text, assetMap){
-  const pics = picturesIn(text, assetMap), noRoom = ()=>{ toast("\""+fileName+"\"을 저장하지 못했어요 · 기기 저장 공간을 확인해주세요"); return {}; };
+  const pics = picturesIn(text, assetMap), noRoom = ()=>{ toast(tr("upload.noRoom", { name: fileName })); return {}; };
   // the same file, unchanged, is the same book
   for(const f of files) if(f.name === fileName && await S.get("file-content:"+f.id) === text){
     let added;
     try{ added = pics && await addPictures(f, pics); }catch(e){ return noRoom(); }
-    const go = editorOpen() ? [] : ["열기", ()=> openBook(f.id), true];
-    toast(added ? "이미 있던 책에 사진을 넣었어요" : "이미 서재에 있는 책이에요", ...go);
+    const go = editorOpen() ? [] : [tr("open"), ()=> openBook(f.id), true];
+    toast(added ? tr("upload.picturesIn") : tr("upload.had"), ...go);
     return { id: f.id, had: true };
   }
   const now = Date.now(), rec = {
@@ -130,26 +131,26 @@ async function addPictures(f, pics){
 // Word, PDF and 한글 files are turned into a book here, once, at upload.
 async function handleDocument(file, left){
   await libraryReady;
-  const label = "\"" + file.name + "\"";
-  toast(label + " 변환 중…");
+  const name = file.name;
+  toast(tr("upload.converting", { name }));
   let out;
   try{
-    out = await convertDocument(file, (done, total)=> toast(label + " 변환 중… " + done + " / " + total + "쪽"));
+    out = await convertDocument(file, (done, total)=> toast(tr("upload.convertingPages", { name, n: done, all: total })));
   }catch(e){
     console.warn("convert failed", file.name, e);
     if((e && e.again) || !navigator.onLine) left.push(file);
-    toast(e && e.userMessage ? e.userMessage : label + "을 변환하지 못했어요");
+    toast(e && e.userMessage ? e.userMessage : tr("upload.notConverted", { name }));
     return;
   }
-  if(!out || !out.text.trim()){ toast(label + "에서 읽을 수 있는 글자를 찾지 못했어요"); return; }
+  if(!out || !out.text.trim()){ toast(tr("upload.noText", { name })); return; }
   // The file's name is its title — unless the name itself arrived broken
   // (a zip made on a Korean PC and opened elsewhere turns 한글 into "���"):
   // then the document's first heading names it instead.
   let title = labelTitle(file.name.replace(/\.[^.]+$/, ""));
-  if(!title || /�/.test(title)) title = labelTitle(cleanTitle(firstH1(out.text))) || labelTitle(title.replace(/�+/g, "")) || "제목 없음";
+  if(!title || /�/.test(title)) title = labelTitle(cleanTitle(firstH1(out.text))) || labelTitle(title.replace(/�+/g, "")) || tr("untitled");
   const { id, had } = await addBook(file.name, title, out.text, out.assets);
   if(!id) left.push(file);
-  else if(!had) toast(label + "을 서재에 추가했어요" + (out.note ? " · " + out.note : ""));
+  else if(!had) toast(tr("upload.added", { name }) + (out.note ? " · " + out.note : ""));
   return id;
 }
 // The book's title: its first "# " heading outside a code block. A plain

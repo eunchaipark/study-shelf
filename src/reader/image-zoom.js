@@ -1,8 +1,10 @@
 import { syncBackGuard } from "../app/back.js";
 import { readerScreenVisible } from "../app/screens.js";
 import { firstTime } from "../core/hints.js";
+import { escapeHtml } from "../core/text.js";
 import { penBusy } from "../ink/ink.js";
 import { pageIsPaper } from "../ink/pen.js";
+import { tr } from "../lang/index.js";
 import { toast } from "../ui/toast.js";
 import { ui } from "../ui/ui-state.js";
 import { touchFirst } from "./bars.js";
@@ -32,8 +34,8 @@ function openImageZoom(src, alt){
   wrap.className = "img-zoom";
   wrap.innerHTML =
     '<img alt="">' +
-    '<button class="img-zoom-close" aria-label="닫기"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
-    '<div class="img-zoom-hint">두 손가락으로 확대 · 두 번 탭 · 빈 곳을 탭하면 닫혀요</div>';
+    '<button class="img-zoom-close" aria-label="' + escapeHtml(tr("close")) + '"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
+    '<div class="img-zoom-hint">' + escapeHtml(tr("zoom.hint")) + '</div>';
   const img = wrap.querySelector("img");
   img.src = src;
   img.alt = alt || "";
@@ -154,11 +156,11 @@ function openWide(box){
   wrap.setAttribute("style", readerScreen.getAttribute("style") || "");      // colours of one's own (직접)
   wrap.innerHTML =
     '<div class="wide-scroll"><div class="read-inner wide-body"></div></div>' +
-    '<div class="wide-bar" role="toolbar" aria-label="크게 보기">' +
-    '<button type="button" data-by="-1" aria-label="작게"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M5 12h14"/></svg></button>' +
+    '<div class="wide-bar" role="toolbar" aria-label="' + escapeHtml(tr("zoom")) + '">' +
+    '<button type="button" data-by="-1" aria-label="' + escapeHtml(tr("zoom.smaller")) + '"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M5 12h14"/></svg></button>' +
     '<span class="wide-size" aria-live="polite"></span>' +
-    '<button type="button" data-by="1" aria-label="크게"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></button>' +
-    '<button type="button" class="wide-close">닫기</button></div>';
+    '<button type="button" data-by="1" aria-label="' + escapeHtml(tr("zoom.larger")) + '"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></button>' +
+    '<button type="button" class="wide-close">' + escapeHtml(tr("close")) + '</button></div>';
   const pane = wrap.firstChild, body = pane.firstChild, copy = box.cloneNode(true);
   copy.classList.remove("bm-mark", "bm-flash");
   body.appendChild(copy);
@@ -206,7 +208,7 @@ export function hintWide(){
   setTimeout(()=>{
     if(hinted || ui.toast || !readerScreenVisible()) return;
     hinted = true;
-    if(firstTime("wide")) toast("화면보다 넓은 표와 코드는 " + (paging() ? "가운데를 " : "") + "누르면 크게 볼 수 있어요");
+    if(firstTime("wide")) toast(tr(paging() ? "zoom.widePage" : "zoom.wide"));
   });
 }
 

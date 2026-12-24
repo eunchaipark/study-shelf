@@ -1,8 +1,10 @@
 import { syncBackGuard } from "../app/back.js";
 import { readerScreenVisible } from "../app/screens.js";
+import { tr } from "../lang/index.js";
 import { dropDraft, keepDraftPics } from "./draft.js";
-import { $ } from "../core/dom.js";
 import { readBook } from "../core/books.js";
+import { $, setLang } from "../core/dom.js";
+import { langOf } from "../core/text.js";
 import { holdsFiles } from "../import/drop.js";
 import { readFileAsDataURL, IMAGE_EXT_RE } from "../import/upload.js";
 import { penMode } from "../ink/ink.js";
@@ -49,7 +51,7 @@ export async function openEditor(f, draft){
   let book = { text: "", pics: {}, at: 0 };
   if(f){
     try{ book = await readBook(f); }
-    catch(e){ console.warn("book not read", e); toast("책을 열지 못했어요. 앱을 다시 열어 주세요"); return false; }
+    catch(e){ console.warn("book not read", e); toast(tr("editor.notOpened")); return false; }
     if(book.text == null){ bodyMissing(f); return false; }
   }
   // a book on its way back to the shelf is closed already
@@ -71,6 +73,7 @@ export async function openEditor(f, draft){
     editorOpenedContentTs = draft.openedTs || 0;
     Object.assign(editorPendingAssets, draft.pics);
   }
+  inOwnLanguage();
   editorPreviewParts = [];
   editorPreviewPane.innerHTML = "";
   editorPreviewOn = false;
@@ -82,6 +85,11 @@ export async function openEditor(f, draft){
   editorTextarea.focus();
   syncBackGuard();
   return true;
+}
+// what is written in it, in the letters of its own language, before it and in the preview
+function inOwnLanguage(){
+  const lang = langOf(editorTextarea.value);
+  for(const el of [editorTextarea, editorPreviewPane]) setLang(el, lang);
 }
 /* The editor comes up over the screen it was opened from and goes back down
    to it, as a book does over the shelf. That screen is only put away once it
@@ -147,8 +155,9 @@ function isEditorSplitView(){ return window.innerWidth >= 960; }
 // typed. Otherwise the preview stays where it was scrolled to.
 async function renderEditorPreviewContent(follow, glide){
   try{ await pageTools(editorTextarea.value); }
-  catch(e){ toast("미리보기를 준비하지 못했어요. 인터넷 연결을 확인해 주세요"); return; }
-  const chunks = chapterChunks(editorTextarea.value, editorTitleInput.value.trim() || "제목 없음");
+  catch(e){ toast(tr("editor.noPreview")); return; }
+  inOwnLanguage();
+  const chunks = chapterChunks(editorTextarea.value, editorTitleInput.value.trim() || tr("untitled"));
   const byText = new Map();
   for(const p of editorPreviewParts){
     if(!byText.has(p.text)) byText.set(p.text, []);
@@ -227,7 +236,7 @@ export function applyEditorPreviewState(){
   }
   editorTextarea.classList.toggle("hidden", editorPreviewOn);
   editorPreviewScroll.classList.toggle("hidden", !editorPreviewOn);
-  $("editorPreviewBtn").textContent = editorPreviewOn ? "편집" : "미리보기";
+  $("editorPreviewBtn").textContent = editorPreviewOn ? tr("editor.edit") : tr("editor.preview");
   if(editorPreviewOn) renderEditorPreviewContent(!shown);
 }
 let editorPreviewDebounce = null;
@@ -273,7 +282,7 @@ export function initEditor(){
     e.preventDefault();
     editorBody.classList.remove("drag-over");
     const imgFiles = [...e.dataTransfer.files].filter(f=> IMAGE_EXT_RE.test(f.name));
-    if(imgFiles.length) attachEditorImages(imgFiles); else toast("이미지만 넣을 수 있어요");
+    if(imgFiles.length) attachEditorImages(imgFiles); else toast(tr("editor.imagesOnly"));
   });
   // pasting an image (e.g. a screenshot copied to the clipboard) attaches
   // it the same way — browsers give pasted images a blank/generic name, so

@@ -1,3 +1,4 @@
+import { tr } from "../lang/index.js";
 import { blocksToMarkdown, boxedLine } from "./blocks.js";
 import { userError, loadTool } from "./convert.js";
 import { styleHeadingLevel, assignHeadings } from "./headings.js";
@@ -15,13 +16,13 @@ export async function convertHwp(buf){
   const lead = new Uint8Array(buf, 0, Math.min(32, buf.byteLength));
   const CFB_MAGIC = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
   if(!CFB_MAGIC.every((v, i)=> lead[i] === v)){
-    if(new TextDecoder("latin1").decode(lead).startsWith("HWP Document File")) throw userError("한글 97 같은 아주 오래된 형식은 읽을 수 없어요 · 한글에서 HWPX로 저장해 올려주세요");
-    throw userError("한글(hwp) 파일을 열지 못했어요 · 파일이 손상됐을 수 있어요");
+    if(new TextDecoder("latin1").decode(lead).startsWith("HWP Document File")) throw userError(tr("hwp.old"));
+    throw userError(tr("hwp.broken", { kind: "hwp" }));
   }
   await loadTool("./vendor/cfb/cfb.min.js");
   let cfb;
   try{ cfb = CFB.read(new Uint8Array(buf), { type: "array" }); }
-  catch(e){ throw userError("한글(hwp) 파일을 열지 못했어요 · 파일이 손상됐을 수 있어요"); }
+  catch(e){ throw userError(tr("hwp.broken", { kind: "hwp" })); }
   const stream = (name)=>{
     const i = cfb.FullPaths.findIndex(p=> p.toLowerCase().endsWith("/" + name.toLowerCase()));
     const c = i >= 0 ? cfb.FileIndex[i].content : null;
@@ -29,12 +30,12 @@ export async function convertHwp(buf){
   };
   const head = stream("FileHeader");
   if(!head || new TextDecoder("ascii").decode(head.slice(0, 17)) !== "HWP Document File"){
-    throw userError("한글 97 같은 아주 오래된 형식은 읽을 수 없어요 · 한글에서 HWPX로 저장해 올려주세요");
+    throw userError(tr("hwp.old"));
   }
   const hv = new DataView(head.buffer, head.byteOffset, head.byteLength);
   const flags = hv.getUint32(36, true);
-  if(flags & 2) throw userError("암호가 걸린 한글 문서는 열 수 없어요");
-  if(flags & 4) throw userError("배포용 한글 문서는 열 수 없어요 · 한글에서 HWPX로 저장해 올려주세요");
+  if(flags & 2) throw userError(tr("hwp.locked"));
+  if(flags & 4) throw userError(tr("hwp.sealed"));
   const compressed = !!(flags & 1);
   // Hancom pads its streams past the end of the deflated data. The
   // browser's own decompressor calls that padding an error and throws
@@ -45,7 +46,7 @@ export async function convertHwp(buf){
   const inflate = async (data)=>{
     if(!compressed) return data;
     try{ return fflate.inflateSync(data); }
-    catch(e){ throw userError("한글(hwp) 파일의 압축을 풀지 못했어요 · 한글에서 HWPX로 저장해 올려주세요"); }
+    catch(e){ throw userError(tr("hwp.packed")); }
   };
   const records = (data)=>{
     const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
@@ -205,7 +206,7 @@ export async function convertHwp(buf){
       }
     }
   }
-  if(!blocks.length) throw userError("한글(hwp) 파일에서 글자를 찾지 못했어요 · 한글에서 HWPX로 저장해 올려주세요");
+  if(!blocks.length) throw userError(tr("hwp.noText"));
   assignHeadings(blocks);
-  return { text: blocksToMarkdown(blocks), assets: {}, note: "hwp는 글자와 표만 가져왔어요" };
+  return { text: blocksToMarkdown(blocks), assets: {}, note: tr("hwp.textOnly") };
 }

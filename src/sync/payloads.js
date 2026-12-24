@@ -1,6 +1,7 @@
 import { later } from "../core/clock.js";
 import { files, persistFiles, storeFiles } from "../core/state.js";
 import { S } from "../core/storage.js";
+import { tr } from "../lang/index.js";
 import { holdMarks, markClock, markKey, readMarks } from "../reader/marks.js";
 import { writeChunked, replaceChunked, cloudMissing, readChunked, deleteChunked, hashOf } from "./chunks.js";
 import { syncNow } from "./engine.js";
@@ -36,7 +37,7 @@ export async function pushContentToCloud(uid, f, ts, cloudVer){
   const text = await S.get("file-content:"+f.id);
   // returning quietly here counted as an upload, and the cloud then
   // advertised a body it was never sent
-  if(text == null) throw new Error("이 기기에 본문 없음");
+  if(text == null) throw new Error(tr("sync.noTextHere"));
   // Images live in their own IndexedDB entry. They go up only when they
   // changed: fixing one typo used to send every picture in the book again,
   // and the other device then downloaded them all over again. They go
@@ -60,8 +61,8 @@ export async function pushContentToCloud(uid, f, ts, cloudVer){
 }
 /* ---- a chapter's marks: handwriting ("ink") and highlights ("hl") ---- */
 const PACK = {
-  ink: { to: encodeStrokes, from: decodeStrokes, none: "클라우드에 필기 없음" },
-  hl: { to: (list)=> JSON.stringify(list || []), from: (raw)=> raw, none: "클라우드에 하이라이트 없음" },
+  ink: { to: encodeStrokes, from: decodeStrokes, none: tr("sync.noInk") },
+  hl: { to: (list)=> JSON.stringify(list || []), from: (raw)=> raw, none: tr("sync.noHighlights") },
 };
 /* A job is one chapter's list: { kind, rec, idx }, with ts, the version the
    library claims the cloud has of it, and lts, the last one this device had
@@ -110,7 +111,7 @@ export async function pushMarks(job, uid){
     if(put && put.length) job.took = true;
     if(now() === got.ver) return got.ver;
   }
-  throw new Error("다른 기기와 동시에 바뀌고 있어요");
+  throw new Error(tr("sync.racing"));
 }
 // The version a chapter's marks really are is the one written on their
 // document, not the library's claim. Labelled with the claim, marks uploaded
@@ -200,7 +201,7 @@ async function each(list, fn){
    here while the download ran. Nothing is written in either case. */
 export async function pullContentFromCloud(uid, f, claim, localTs, marks){
   const got = await readChunked(uid, "content", f.id);
-  if(!got || got.text == null) throw cloudMissing("클라우드에 본문 없음");
+  if(!got || got.text == null) throw cloudMissing(tr("sync.noText"));
   const ver = docVersion(got);
   if(ver != null && ver <= localTs) return { ver, stale: true };
   // Pictures only when the body says they differ from ours. A body from
@@ -218,7 +219,7 @@ export async function pullContentFromCloud(uid, f, claim, localTs, marks){
       const pics = await readChunked(uid, "assets", f.id), all = pics && pics.text != null && JSON.parse(pics.text);
       if(all && typeof all === "object" && Object.keys(all).length) vals["assets:"+f.id] = all;
     }catch(e){
-      owed = e instanceof SyntaxError ? cloudMissing("사진 조각이 맞지 않음") : e;
+      owed = e instanceof SyntaxError ? cloudMissing(tr("sync.badPictures")) : e;
       if(!owed.cloudMissing && !owed.halfWay) throw e;
       // sent by a device that had none, it doesn't promise any
       if(sig === null && owed.cloudMissing) owed = null;
@@ -244,7 +245,7 @@ export async function pullContentFromCloud(uid, f, claim, localTs, marks){
 // unsynced edits, and resetting the clock would let the cloud overwrite it.
 export async function bodyMissing(f){
   const signedIn = !!(fb && fb.currentUser);
-  toast(signedIn ? "아직 내려받지 못한 책이에요 · 동기화를 기다려주세요" : "이 책의 본문을 찾을 수 없어요");
+  toast(signedIn ? tr("book.notYet") : tr("book.noTextHere"));
   if(fileContentTs(f) !== 0 && (await S.has("file-content:"+f.id)) === false){
     f.contentTs = 0;
     await persistFiles();

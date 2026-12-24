@@ -8,6 +8,7 @@
 import { files } from "../core/state.js";
 import { S } from "../core/storage.js";
 import { genId } from "../core/text.js";
+import { tr } from "../lang/index.js";
 import { toast } from "../ui/toast.js";
 import { editingFileId, editorIsDirty, editorOpen, editorOpenedContentTs, editorPendingAssets, editorTextarea, editorTitleInput, openEditor } from "./editor.js";
 
@@ -73,6 +74,6 @@ export async function restoreDraft(){
   if(d.pics) keepDraftPics();
   await store();
   S.del(...old);
-  toast("쓰던 글을 되살렸어요");
+  toast(tr("editor.draftBack"));
   return true;
 }

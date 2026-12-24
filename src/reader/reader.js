@@ -3,11 +3,12 @@ import { syncBackGuard } from "../app/back.js";
 import { isTabletUp, readerScreenVisible } from "../app/screens.js";
 import { resolvedUi } from "../app/theme.js";
 import { readBook } from "../core/books.js";
-import { $ } from "../core/dom.js";
+import { $, setLang } from "../core/dom.js";
 import { files, readLine, readLineByScreen } from "../core/state.js";
-import { escapeHtml } from "../core/text.js";
+import { escapeHtml, langOf } from "../core/text.js";
 import { dropInk, forgetInk, inkDrawing, loadInk, penMode } from "../ink/ink.js";
 import { setPenMode } from "../ink/tools.js";
+import { LANG, tr } from "../lang/index.js";
 import { showBars } from "./bars.js";
 import { bookmarkBlock, currentAnchor, refreshBookmarkUI } from "./bookmarks.js";
 import { splitChapters } from "./chapters.js";
@@ -46,6 +47,7 @@ export let progressPct;
 export let drawer;
 export let activeFile = null;
 export let activeChapters = [];
+export let activeLang = null;       // what the open book is written in (see langOf)
 export let chapterIdx = 0;
 export let fontSize = 18;
 export let theme = "light";
@@ -144,7 +146,7 @@ export async function chaptersOf(f){
   const { text, pics, at } = await readBook(f);
   if(text == null) return null;
   await pageTools(text);
-  const got = { ts: at, title: f.title, chapters: splitChapters(text, f.title, pics) };
+  const got = { ts: at, title: f.title, lang: langOf(text), chapters: splitChapters(text, f.title, pics) };
   atHand.delete(f.id);
   atHand.set(f.id, got);
   if(atHand.size > 4) atHand.delete(atHand.keys().next().value);
@@ -155,6 +157,12 @@ export async function chaptersOf(f){
    that may be another one by now. The new text takes its place, with the same
    words on the same line, as soon as nothing is being written or picked out. */
 let textTs = 0;         // the clock of the text activeChapters were made from
+function takeText(got){
+  activeChapters = got.chapters;
+  textTs = got.ts;
+  activeLang = got.lang;
+  setLang(readScroll, activeLang);
+}
 export const textBehind = ()=> pageDrawn() && fileContentTs(activeFile) !== textTs;
 const busyOnPage = ()=> !!inkDrawing || !!hlBarEl || selectionSpans().length > 0;
 let renewTimer = null;
@@ -169,9 +177,8 @@ export async function renewText(){
   const place = p ? { frac: p.frac || 0, at: savedPlace(p) } : { at: currentAnchor() };
   // the record has this page's own place, by a number that is another chapter's now
   const recount = !p && placeKept() && to !== undefined && to !== chapterIdx;
-  activeChapters = got.chapters;
-  textTs = got.ts;
-  toast("다른 기기에서 고친 글로 바꿨어요");
+  takeText(got);
+  toast(tr("reader.renewed"));
   const drawn = renderChapter(to === undefined ? chapterIdx : to, { ...place, announce: false, keep: saveDue() || recount });
   if(p) atPlace();
   if(looking) setFindQuery(looking);
@@ -190,7 +197,7 @@ export function followPlace(early){
     if(textsComing.has(activeFile.id) && (early || !sure)){ followAwhile(Infinity); return; }
     // (the same words, saved again there, are no move)
     if(!(ch === chapterIdx && at && here && at.b === here.b && Math.abs(at.o - here.o) < .1))
-      offerWayBack(()=> renderChapter(ch, { frac: p.frac || 0, at, announce: false, keep: false }), "다른 기기에서 읽던 곳으로 옮겼어요", "되돌리기");
+      offerWayBack(()=> renderChapter(ch, { frac: p.frac || 0, at, announce: false, keep: false }), tr("reader.followed"), tr("undo"));
     atPlace();
   }
   followNoLonger();
@@ -219,7 +226,7 @@ export async function openBook(id, targetChapter, { mark, word, byItself } = {})
   try{ got = await chaptersOf(f); }
   catch(e){
     console.warn("book not opened", e);
-    if(seq === openSeq) toast("책을 펼치지 못했어요. " + (navigator.onLine ? "앱을 다시 열어 주세요" : "인터넷 연결을 확인해 주세요"));
+    if(seq === openSeq) toast(tr(navigator.onLine ? "reader.notOpened" : "reader.notOpenedOffline"));
     return false;
   }
   if(seq !== openSeq) return true;     // another one is on its way
@@ -230,8 +237,7 @@ export async function openBook(id, targetChapter, { mark, word, byItself } = {})
   endFind();
   clearFlow();        // its marks are read afresh, even if it is the same book
   activeFile = f;
-  activeChapters = got.chapters;
-  textTs = got.ts;
+  takeText(got);
   noteTab(id);
   if(!f.progress) f.progress = {};
   claimFontForScreen(f.progress);
@@ -290,6 +296,8 @@ export async function openBook(id, targetChapter, { mark, word, byItself } = {})
   }
   return true;
 }
+// how many letters of a study text are read in a minute, about
+const READ_IN_A_MINUTE = { ko: 500, ja: 500, "zh-Hans": 350, "zh-Hant": 350 };
 // A chapter that is nothing but its book's (or part's) title — what
 // "# 제목" followed straight by "## 1장" makes — was a page with one line
 // at the top and nothing under it. It is laid out as a title page. The
@@ -302,8 +310,9 @@ function markCoverPage(el, idx){
   delete el.dataset.sub;
   if(!cover || idx !== 0 || activeChapters.length < 2) return;
   const chars = activeChapters.reduce((n, c)=> n + c.text.length, 0);
-  const mins = Math.round(chars / 500);   // about how fast Korean study text is read
-  el.dataset.sub = (activeChapters.length - 1) + "개의 장" + (mins >= 1 ? " · 읽는 데 약 " + (mins >= 60 ? Math.floor(mins/60) + "시간" + (mins % 60 ? " " + (mins % 60) + "분" : "") : mins + "분") : "");
+  const mins = Math.round(chars / (READ_IN_A_MINUTE[activeLang ?? LANG] || 1100));
+  const h = Math.floor(mins / 60), m = mins % 60, time = tr(!h ? "time.minutes" : m ? "time.both" : "time.hours", { h, m });
+  el.dataset.sub = tr("cover.chapters", { n: activeChapters.length - 1 }) + (mins >= 1 ? " · " + tr("cover.time", { time }) : "");
 }
 // A chapter's text into its element, the way the reader shows it.
 export function drawChapter(el, idx){
@@ -340,7 +349,7 @@ function announceChapter(dir){
   turnClassTimer = setTimeout(()=> readInner.classList.remove("turn-next", "turn-prev"), 1200);
 }
 export const flash = (words)=> showChapterFlash(words, true);
-export function announceEdge(dir){ flash(dir > 0 ? "마지막 장이에요" : "첫 장이에요"); }
+export function announceEdge(dir){ flash(dir > 0 ? tr("edge.last") : tr("edge.first")); }
 export function goChapter(delta){
   const next = chapterIdx + delta;
   if(next < 0 || next > activeChapters.length - 1){ announceEdge(delta); return; }

@@ -7,6 +7,7 @@
    It is offered once, when a pen first touches a page. */
 import { firstTime, wasTold } from "../core/hints.js";
 import { local } from "../core/local.js";
+import { tr } from "../lang/index.js";
 import { inkForScreen } from "../reader/flow.js";
 import { flowing } from "../reader/mode.js";
 import { readScroll } from "../reader/reader.js";
@@ -32,7 +33,7 @@ export function setPenWrites(on){
 }
 export function offerPen(){
   if(penWrites || !firstTime("penWrites")) return;
-  toast("펜이 닿으면 바로 쓸까요?", "켜기", ()=>{ setPenWrites(true); toast("이제 펜은 쓰고, 손가락은 넘겨요"); });
+  toast(tr("pen.offer"), tr("on"), ()=>{ setPenWrites(true); toast(tr("pen.offered")); });
 }
 
 /* Whether a touch scrolls the page is settled by the browser as it begins.

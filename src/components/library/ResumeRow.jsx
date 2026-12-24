@@ -1,4 +1,5 @@
 import { libView, searchQuery, sortMode } from "../../core/state.js";
+import { tr } from "../../lang/index.js";
 import { progressWords } from "../../library/covers.js";
 import { bookPct, latest, readingNow } from "../../library/view.js";
 import { openBook } from "../../reader/reader.js";
@@ -18,10 +19,10 @@ export function ResumeRow({ layout, inert }){
   if(!list.length || (sortMode === "recent" && latest() === list[0])) return null;
   return (
     <section className="resume-sec" id="resumeSec" aria-labelledby="resumeTitle" inert={inert}>
-      <h2 className="sec-label" id="resumeTitle">이어 읽기</h2>
+      <h2 className="sec-label" id="resumeTitle">{tr("resume")}</h2>
       <div className="resume-row" id="resumeRow">
         {list.map(f=> (
-          <button type="button" key={f.id} className="resume-card" aria-label={`${f.title} 이어 읽기, ${progressWords(f)}`} onClick={()=> openBook(f.id)}>
+          <button type="button" key={f.id} className="resume-card" aria-label={tr("resume.book", { title: f.title, state: progressWords(f) })} onClick={()=> openBook(f.id)}>
             <Cover f={f} />
             <span className="resume-info"><span className="resume-title">{f.title}</span><Progress value={bookPct(f)} /></span>
           </button>

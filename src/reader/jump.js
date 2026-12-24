@@ -3,6 +3,7 @@
    scroll: the book remembers only where it is now, and the line that was
    being read was gone. Leaving a chapter part-way offers it back. */
 import { readerScreenVisible } from "../app/screens.js";
+import { tr } from "../lang/index.js";
 import { toast } from "../ui/toast.js";
 import { bookmarkBlock, currentAnchor } from "./bookmarks.js";
 import { readerBlocks } from "./highlights.js";
@@ -26,11 +27,11 @@ export function goToPlace(p){
 }
 // why: what is said of it where the way back is wanted from anywhere — a link
 // in the text was followed, another device had read on.
-export function offerWayBack(go, why, back = "읽던 곳으로"){
+export function offerWayBack(go, why, back = tr("jump.back")){
   const id = activeFile && activeFile.id, from = chapterIdx, place = why || midway() ? currentAnchor() : null;
   go();
   if(!place || !activeFile || activeFile.id !== id || (chapterIdx === from && !why)) return;
-  toast(why || "다른 장으로 옮겼어요", back, async ()=>{
+  toast(why || tr("jump.moved"), back, async ()=>{
     if(!activeFile || activeFile.id !== id || !readerScreenVisible()) await openBook(id);
     if(activeFile && activeFile.id === id) goToPlace({ ch: from, ...place });
   }, true);

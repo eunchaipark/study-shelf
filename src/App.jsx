@@ -7,6 +7,7 @@ import { Menus } from "./components/ui/Menu.jsx";
 import { TipProvider } from "./components/ui/Tip.jsx";
 import { Toaster } from "./components/ui/Toaster.jsx";
 import { handleFileBatch } from "./import/upload.js";
+import { tr } from "./lang/index.js";
 import { importBackup } from "./library/backup.js";
 
 const BOOKS = ".md,.markdown,.txt,text/markdown,text/plain,.docx,.pdf,.hwpx,.hwp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.png,.jpg,.jpeg,.gif,.webp,.svg,image/*";
@@ -20,7 +21,7 @@ export function App(){
       <Reader />
       <Editor />
       <div className="overlay" id="overlay" />
-      <div className="drag-overlay" id="dragOverlay" aria-hidden="true">놓으면 서재에 추가돼요</div>
+      <div className="drag-overlay" id="dragOverlay" aria-hidden="true">{tr("shelf.dropHere")}</div>
       <Guard quiet><Menus /></Guard>
       <Guard quiet><Dialogs /></Guard>
       <Toaster />

@@ -1,11 +1,12 @@
 {
   "name": "study-shelf",
   "private": true,
-  "version": "90.0.0",
+  "version": "91.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "check": "node scripts/check-words.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

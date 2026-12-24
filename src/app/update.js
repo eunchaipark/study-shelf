@@ -1,5 +1,6 @@
 import { local } from "../core/local.js";
 import { editorOpen } from "../editor/editor.js";
+import { tr } from "../lang/index.js";
 import { saveProgress } from "../reader/progress.js";
 import { setUi, ui } from "../ui/ui-state.js";
 
@@ -54,7 +55,7 @@ function paintUpdateBanner(force){
   const apk = apkIsBehind();
   if(!web && !apk){ setUi({ update: null }); return; }
   if(!force && local.get("update.dismissed") === offerToken()){ setUi({ update: null }); return; }
-  setUi({ update: { text: web ? "새 버전이 있어요" : "새 설치 파일이 있어요. 지금 앱 위에 설치돼요", web, apk } });
+  setUi({ update: { text: web ? tr("update.web") : tr("update.apk"), web, apk } });
 }
 export function dismissUpdate(){
   local.set("update.dismissed", offerToken());

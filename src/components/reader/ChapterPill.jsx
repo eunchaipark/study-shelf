@@ -1,6 +1,7 @@
 import { ALargeSmall, ChevronLeft, ChevronRight, List, X } from "lucide-react";
 import { useApp } from "../../hooks/useApp.js";
 import { usePhone } from "../../hooks/useMediaQuery.js";
+import { tr } from "../../lang/index.js";
 import { drawerOpen, toggleDrawer } from "../../reader/contents-panel.js";
 import { endFind, find, stepHit } from "../../reader/find.js";
 import { paging } from "../../reader/mode.js";
@@ -22,24 +23,24 @@ export function ChapterPill(){
   const phone = usePhone(), byPage = paging();
   const n = activeChapters.length, c = activeChapters[chapterIdx];
   const back = byPage ? canTurn(-1) : chapterIdx > 0, on = byPage ? canTurn(1) : chapterIdx < n - 1;
-  const unit = byPage ? "쪽" : "장", finding = find.at >= 0;
-  const contents = phone && <IconButton icon={List} label="목차와 찾기" id="tocBtn" active={drawerOpen()} aria-expanded={drawerOpen()} onClick={toggleDrawer} />;
+  const finding = find.at >= 0;
+  const contents = phone && <IconButton icon={List} label={tr("find.open")} id="tocBtn" active={drawerOpen()} aria-expanded={drawerOpen()} onClick={toggleDrawer} />;
   if(finding) return (
-    <nav key="find" className={`chapternav${phone ? " across" : ""}`} id="findBar" aria-label="찾은 곳 이동">
+    <nav key="find" className={`chapternav${phone ? " across" : ""}`} id="findBar" aria-label={tr("find.move")}>
       {contents}
-      <Step d={-1} label="이전에 찾은 곳" can go={stepHit} />
+      <Step d={-1} label={tr("find.prev")} can go={stepHit} />
       <div className="chapter-indicator" role="status"><b>{find.at + 1} / {find.hits.length}{find.more && "+"}</b>{" · " + find.q.trim()}</div>
-      <Step d={1} label="다음에 찾은 곳" can go={stepHit} />
-      <IconButton icon={X} label="찾기 끝내기" className="find-end" onClick={()=>{ endFind(); readScroll.focus({ preventScroll: true }); }} />
+      <Step d={1} label={tr("find.next")} can go={stepHit} />
+      <IconButton icon={X} label={tr("find.end")} className="find-end" onClick={()=>{ endFind(); readScroll.focus({ preventScroll: true }); }} />
     </nav>
   );
   return (
-    <nav key="go" className={`chapternav${phone ? " across" : ""}`} aria-label={`${unit} 이동`}>
+    <nav key="go" className={`chapternav${phone ? " across" : ""}`} aria-label={tr(byPage ? "go.pages" : "go.chapters")}>
       {contents}
-      <Step d={-1} id="prevBtn" label={`이전 ${unit}`} can={back} go={turn} />
-      <div className="chapter-indicator" id="chapterIndicator"><b>{byPage ? `${pageNo() + 1} / ${pageCount()}쪽` : `${chapterIdx + 1} / ${n || 1}`}</b>{c && c.title ? " · " + c.title : ""}</div>
-      <Step d={1} id="nextBtn" label={`다음 ${unit}`} can={on} go={turn} />
-      {phone && <TypePanel trigger={<IconButton icon={ALargeSmall} label="글자와 읽기 방식" id="settingsBtn" />} />}
+      <Step d={-1} id="prevBtn" label={tr(byPage ? "go.prevPage" : "go.prevChapter")} can={back} go={turn} />
+      <div className="chapter-indicator" id="chapterIndicator"><b>{byPage ? tr("go.page", { n: pageNo() + 1, all: pageCount() }) : `${chapterIdx + 1} / ${n || 1}`}</b>{c && c.title ? " · " + c.title : ""}</div>
+      <Step d={1} id="nextBtn" label={tr(byPage ? "go.nextPage" : "go.nextChapter")} can={on} go={turn} />
+      {phone && <TypePanel trigger={<IconButton icon={ALargeSmall} label={tr("type")} id="settingsBtn" />} />}
     </nav>
   );
 }

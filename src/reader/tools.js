@@ -4,6 +4,7 @@
    script there is, and the shelf needs none of it: read when it is up, or by
    the first book opened. */
 import { loadScript, loadStyle } from "../core/load.js";
+import { LANG } from "../lang/index.js";
 
 const quietly = (...loads)=> Promise.all(loads).catch(()=>{});     // the page can do without
 export async function pageTools(text = ""){
@@ -12,5 +13,7 @@ export async function pageTools(text = ""){
   if(text.includes("$")) page.push(quietly(loadScript("./vendor/katex/katex.min.js"), loadStyle("./vendor/katex/katex.min.css")));
   await Promise.all(page);
 }
-// 명조: for a page set in it, and for the button that offers it
-export const serifFace = ()=> quietly(loadStyle("https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;600;700&display=swap"));
+// The face with serifs (명조, 明朝, 宋体) for a text in that language, or in that
+// of the screens: for a page set in it, and for the button that offers it.
+const SERIF = { ja: "JP", "zh-Hans": "SC", "zh-Hant": "TC" };
+export const serifFace = (lang)=> quietly(loadStyle(`https://fonts.googleapis.com/css2?family=Noto+Serif+${SERIF[lang ?? LANG] || "KR"}:wght@400;500;600;700&display=swap`));

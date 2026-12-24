@@ -1,4 +1,5 @@
 import { folders, files, libView, setLibView, folderPath, setFolderPath, expandedFolders } from "../core/state.js";
+import { LOCALE } from "../lang/index.js";
 
 /* ---------------- folder tree helpers ---------------- */
 export function currentParentId(){ return folderPath.length ? folderPath[folderPath.length-1] : null; }
@@ -8,7 +9,7 @@ export function currentParentId(){ return folderPath.length ? folderPath[folderP
 export function newBookFolderId(){ return libView === "browse" ? currentParentId() : null; }
 export function folderById(id){ return folders.find(f=>f.id===id); }
 // "2주차" before "10주차"
-export const byName = new Intl.Collator("ko", { numeric: true }).compare;
+export const byName = new Intl.Collator(LOCALE, { numeric: true }).compare;
 export function childFolders(parentId){
   return folders.filter(f=>(f.parentId||null)===(parentId||null)).sort((a, b)=> byName(a.name || "", b.name || ""));
 }

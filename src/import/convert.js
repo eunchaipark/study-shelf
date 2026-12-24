@@ -1,4 +1,5 @@
 import { loadScript } from "../core/load.js";
+import { tr } from "../lang/index.js";
 import { convertDocx } from "./docx.js";
 import { convertHwp } from "./hwp.js";
 import { convertHwpx } from "./hwpx.js";
@@ -22,7 +23,7 @@ import { convertText } from "./text.js";
 export const DOC_EXT_RE = /\.(docx|pdf|hwpx|hwp|txt)$/i;
 export function userError(msg){ const e = new Error(msg); e.userMessage = msg; return e; }
 // what reads the format couldn't be fetched: nothing is wrong with the file
-export const noTool = ()=> Object.assign(userError("변환 도구를 불러오지 못했어요 · 연결을 확인해주세요"), { again: true });
+export const noTool = ()=> Object.assign(userError(tr("convert.noTool")), { again: true });
 export const loadTool = (src)=> loadScript(src).catch(()=>{ throw noTool(); });
 export async function convertDocument(file, progress){
   const ext = (file.name.match(/\.([^.]+)$/) || [])[1].toLowerCase();
@@ -32,5 +33,5 @@ export async function convertDocument(file, progress){
   if(ext === "hwpx") return convertHwpx(buf);
   if(ext === "hwp") return convertHwp(buf);
   if(ext === "txt") return convertText(buf);
-  throw userError("이 형식은 아직 읽을 수 없어요");
+  throw userError(tr("convert.unknown"));
 }

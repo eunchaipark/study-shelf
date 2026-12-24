@@ -3,6 +3,7 @@ import { useRef } from "react";
 import { density, files, libView, searchQuery } from "../../core/state.js";
 import { useGlide } from "../../hooks/useGlide.js";
 import { useMouse } from "../../hooks/useMediaQuery.js";
+import { tr } from "../../lang/index.js";
 import { childFolders, currentParentId, folderPathLabel } from "../../library/folders.js";
 import { CONTENT_HIT_LIMIT, contentHits, contentSearchBusy } from "../../library/search.js";
 import { bookPct, readingNow, visibleFilesCached } from "../../library/view.js";
@@ -11,6 +12,7 @@ import { pickFiles } from "../../ui/files.js";
 import { showShelf } from "../../ui/shelf-nav.js";
 import { ui } from "../../ui/ui-state.js";
 import { Button } from "../ui/Button.jsx";
+import { Rich } from "../ui/Rich.jsx";
 import { account } from "./Account.jsx";
 import { BookCard } from "./BookCard.jsx";
 import { ContentHits } from "./ContentHits.jsx";
@@ -23,18 +25,18 @@ import { newFolderHere, ShelfHead } from "./ShelfHead.jsx";
 function Nothing({ searching }){
   if(searching){
     if(contentHits.length || contentSearchBusy) return null;
-    return <Empty icon={Search} title={`"${searchQuery.trim()}" 검색 결과가 없어요`} />;
+    return <Empty icon={Search} title={tr("search.none", { q: searchQuery.trim() })} />;
   }
   if(!files.length) return (
-    <Empty icon={FileText} title="마크다운, 워드, PDF, 한글 파일을 올리면 책이 돼요" action={<Button kind="primary" onClick={pickFiles}>파일 올리기</Button>}>
+    <Empty icon={FileText} title={tr("shelf.empty")} action={<Button kind="primary" onClick={pickFiles}>{tr("upload")}</Button>}>
       {/* A new device starts empty, and so does an iPhone's home-screen app,
           which keeps its own storage: signing in brings the books over. */}
-      {!account().user && <span className="empty-sync">다른 기기에 넣어 둔 책은 <button type="button" className="link" onClick={()=> signInWithGoogle()}>로그인</button>하면 내려와요</span>}
+      {!account().user && <span className="empty-sync"><Rich text={tr("shelf.signIn")} a={(words)=> <button type="button" className="link" onClick={()=> signInWithGoogle()}>{words}</button>} /></span>}
     </Empty>
   );
-  if(libView === "reading") return <Empty icon={BookOpen} title="책을 펼치면 여기에 모여요" action={<Button onClick={()=> showShelf("all")}>전체 보기</Button>} />;
-  if(libView === "done") return <Empty icon={BookOpen} title="끝까지 읽은 책이 여기에 모여요" action={<Button onClick={()=> showShelf("all")}>전체 보기</Button>} />;
-  return <Empty icon={FolderOpen} title="책 메뉴의 폴더로 옮기기에서 고르면 여기에 모여요" action={<Button onClick={pickFiles}>파일 올리기</Button>} />;
+  if(libView === "reading") return <Empty icon={BookOpen} title={tr("shelf.readingEmpty")} action={<Button onClick={()=> showShelf("all")}>{tr("shelf.showAll")}</Button>} />;
+  if(libView === "done") return <Empty icon={BookOpen} title={tr("shelf.doneEmpty")} action={<Button onClick={()=> showShelf("all")}>{tr("shelf.showAll")}</Button>} />;
+  return <Empty icon={FolderOpen} title={tr("folder.empty")} action={<Button onClick={pickFiles}>{tr("upload")}</Button>} />;
 }
 
 // where a book is filed, unless that is the folder on screen
@@ -57,14 +59,14 @@ export function Shelf(){
   const compact = density === "compact";
   if(root && !kids.length && files.length) return <>
     <ShelfHead count={null} books={0} />
-    <Empty icon={FolderPlus} title="폴더를 만들면 책을 나눠 담을 수 있어요" action={<Button onClick={newFolderHere}>새 폴더</Button>} />
+    <Empty icon={FolderPlus} title={tr("folder.none")} action={<Button onClick={newFolderHere}>{tr("folder.new")}</Button>} />
   </>;
   return <>
     <ShelfHead count={root ? null : searching ? books.length + contentHits.length : books.length} more={searching && (contentSearchBusy || contentHits.length >= CONTENT_HIT_LIMIT)} books={books.length}
       allPicked={books.length > 0 && books.every(f=> ui.picked.has(f.id))} />
     <div id="fileList" className={ui.picking ? `selecting${ui.picked.size ? " has-sel" : ""}` : undefined}>
       {kids.length > 0 && <FolderTiles list={kids} inert={ui.picking} />}
-      {root && books.length > 0 && <h2 className="sec-label">미분류 <span className="count">{books.length}</span></h2>}
+      {root && books.length > 0 && <h2 className="sec-label">{tr("uncategorized")} <span className="count">{books.length}</span></h2>}
       {books.length > 0
         ? <Books key={compact ? "rows" : "covers"} list={books} compact={compact} />
         : !kids.length && <Nothing searching={searching} />}

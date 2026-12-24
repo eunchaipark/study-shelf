@@ -1,6 +1,7 @@
 import { Highlighter } from "lucide-react";
 import { useEffect, useState } from "react";
 import { files } from "../../core/state.js";
+import { tr } from "../../lang/index.js";
 import { collectHighlights } from "../../library/highlights.js";
 import { hlColorCss, hlTsMap } from "../../reader/highlights.js";
 import { offerWayBack } from "../../reader/jump.js";
@@ -27,8 +28,8 @@ export function Highlights({ fileId, onOpen }){
     collectHighlights(fileId).then(list=>{ if(live) setBooks(list); });
     return ()=>{ live = false; };
   }, [clocks, fileId]);
-  if(!books) return <p className="quiet-line">불러오는 중…</p>;
-  if(!books.length) return <Empty icon={Highlighter} title="읽다가 문장을 길게 눌러 고르면 형광펜을 칠할 수 있어요" />;
+  if(!books) return <p className="quiet-line">{tr("loading")}</p>;
+  if(!books.length) return <Empty icon={Highlighter} title={tr("highlights.empty")} />;
   if(fileId) return <Marks b={books[0]} go={(b, ch, h)=>{ onOpen(); offerWayBack(()=> renderChapter(ch.idx, { mark: h, announce: false })); }} />;
   return (
     <div className="book-parts">

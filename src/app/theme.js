@@ -3,15 +3,16 @@
    phone's night setting onto a desktop at noon. index.html applies both
    before the first paint. */
 import { local } from "../core/local.js";
+import { tr } from "../lang/index.js";
 import { readerScreen } from "../reader/reader.js";
 import { recolour } from "../ui/motion.js";
 import { notify } from "../ui/store.js";
 
 export const ACCENTS = [
-  { hex: "#A85F30", label: "흙색" },
-  { hex: "#0071E3", label: "파랑" },
-  { hex: "#4E7A5C", label: "초록" },
-  { hex: "#44607E", label: "남색" },
+  { hex: "#A85F30", label: tr("accent.clay") },
+  { hex: "#0071E3", label: tr("accent.blue") },
+  { hex: "#4E7A5C", label: tr("accent.green") },
+  { hex: "#44607E", label: tr("accent.navy") },
 ];
 export let uiTheme = "auto";
 export let uiAccent = ACCENTS[0].hex;

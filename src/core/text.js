@@ -56,5 +56,19 @@ export function labelTitle(s){
   const t = String(s == null ? "" : s).replace(/\s+/g, " ").trim();
   return t ? settledTitle(t.replace(/\]\(/g, "] (")) : "";
 }
+/* What a text is written in, by its letters: "ko", "ja", "zh-Hans" or
+   "zh-Hant", "" for any other, null where there are too few of them to tell.
+   Some of one language's are in the books of every other: a Korean one is full
+   of English names, and has a line of Chinese in it. */
+const AHEAD = 20000;       // enough of a book to go by
+export function langOf(text){
+  const some = text.slice(0, AHEAD), count = (re)=> (some.match(re) || []).length;
+  const hangul = count(/[가-힣]/g), kana = count(/[ぁ-ヺ]/g), han = count(/[一-鿿]/g), all = count(/\p{L}/gu);
+  if(all < 40) return null;
+  if((hangul + kana + han) * 10 < all) return "";
+  if(hangul * 4 > kana + han) return "ko";
+  if(kana * 8 > han) return "ja";
+  return count(/[这们对时会国学说为来过后发经无开关实现点]/g) >= count(/[這們對時會國學說為來過後發經無開關實現點]/g) ? "zh-Hans" : "zh-Hant";
+}
 export const genId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 export const escapeHtml = (s) => String(s).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[ch]));

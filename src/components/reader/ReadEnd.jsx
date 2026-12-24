@@ -1,4 +1,5 @@
 import { ArrowRight } from "lucide-react";
+import { tr } from "../../lang/index.js";
 import { closeAllOverlays } from "../../ui/overlays.js";
 import { useApp } from "../../hooks/useApp.js";
 import { flowEnds } from "../../reader/flow.js";
@@ -17,16 +18,16 @@ export function ReadEnd(){
   if(!n || paging() || (flowing() && !flowEnds())) return null;
   if(next && !flowing()) return (
     <button type="button" className="next-card" id="nextCard" onClick={()=> renderChapter(chapterIdx + 1)}>
-      <span className="next-text"><span className="next-k">다음 장</span><span className="next-title">{next.title}</span></span>
+      <span className="next-text"><span className="next-k">{tr("go.nextChapter")}</span><span className="next-title">{next.title}</span></span>
       <ArrowRight className="icon" aria-hidden="true" />
     </button>
   );
   return (
     <div className="end-card">
-      <span className="next-k">끝까지 읽었어요</span>
+      <span className="next-k">{tr("end.done")}</span>
       <div className="end-acts">
-        {n > 1 && <Button onClick={()=> renderChapter(0)}>처음부터</Button>}
-        <Button onClick={()=>{ closeAllOverlays(); leaveReader(); }}>서재로</Button>
+        {n > 1 && <Button onClick={()=> renderChapter(0)}>{tr("end.again")}</Button>}
+        <Button onClick={()=>{ closeAllOverlays(); leaveReader(); }}>{tr("reader.back")}</Button>
       </div>
     </div>
   );

@@ -1,12 +1,12 @@
 import {
   customBg, setCustomBg, customText, setCustomText, readLine, setReadLine, readLineByScreen,
-  readFamily, setReadFamily, READ_FAMILIES, isReadFamily, persistPrefs
+  readFamily, setReadFamily, isReadFamily, persistPrefs
 } from "../core/state.js";
 import { readMode, storeMode } from "./mode.js";
 import { placeNow } from "./place.js";
 import { flushProgress, saveProgress } from "./progress.js";
 import {
-  readerScreen, readScroll, setFontSize, fontSize, theme, setTheme, SCREEN_CLASSES,
+  readerScreen, readScroll, setFontSize, fontSize, theme, setTheme, activeLang, SCREEN_CLASSES,
   LINE_CHOICES, screenClass, lineFor, pageDrawn, redrawFor
 } from "./reader.js";
 import { relaid } from "./resize.js";
@@ -24,9 +24,9 @@ export function applyFont(){
 }
 export function applyReadStyle(){
   const line = lineFor();
-  if(readFamily !== "sans") serifFace();
+  if(readFamily !== "sans") serifFace(activeLang);
   document.documentElement.style.setProperty("--read-line", String(line));
-  document.documentElement.style.setProperty("--read-font", isReadFamily(readFamily) ? READ_FAMILIES[readFamily] : READ_FAMILIES.sans);
+  document.documentElement.dataset.face = isReadFamily(readFamily) ? readFamily : "sans";
   notify();
   // both reflow the text: the same words stay where they are being read
   relaid();

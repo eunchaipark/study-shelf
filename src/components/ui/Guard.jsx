@@ -1,4 +1,5 @@
 import { Component } from "react";
+import { tr } from "../../lang/index.js";
 import { Button } from "./Button.jsx";
 /* If something inside can't be drawn, only this part of the screen says so:
    the open book, the text in the editor and the data are not touched. */
@@ -11,9 +12,9 @@ export class Guard extends Component {
     if(this.props.quiet) return null;
     return (
       <div className="empty-state">
-        <strong>이 화면을 그리지 못했어요</strong>
-        <span>책은 그대로 있어요</span>
-        <Button onClick={()=> this.setState({ failed: false })}>다시 시도</Button>
+        <strong>{tr("guard.title")}</strong>
+        <span>{tr("guard.note")}</span>
+        <Button onClick={()=> this.setState({ failed: false })}>{tr("retry")}</Button>
       </div>
     );
   }

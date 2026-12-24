@@ -1,3 +1,4 @@
+import { tr } from "../lang/index.js";
 import { fb } from "./state.js";
 
 /* ---- oversized payloads: split one string across numbered documents ----
@@ -120,9 +121,9 @@ export async function readChunked(uid, coll, id, tries = 3){
     if(part || moved){
       const seen = halfWay.get(key), since = seen && seen.v === d.updatedAt ? seen.at : Date.now();
       halfWay.set(key, { v: d.updatedAt, at: since });
-      if(Date.now() - since < GIVEN_UP) throw Object.assign(new Error("다른 기기가 아직 올리는 중이에요"), { halfWay: true });
+      if(Date.now() - since < GIVEN_UP) throw Object.assign(new Error(tr("sync.halfWay")), { halfWay: true });
     }
-    throw cloudMissing("조각 누락: "+key+"__"+i);
+    throw cloudMissing(tr("sync.noPiece", { name: key+"__"+i }));
   }
   halfWay.delete(key);
   lastChunkCount.set(key, n);
