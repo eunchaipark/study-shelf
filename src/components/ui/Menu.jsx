@@ -72,7 +72,7 @@ export function Menus(){
   // in, or another menu has been asked for: those have taken it for themselves.
   const back = (e)=>{
     e.preventDefault();
-    if(m.n !== asked || document.querySelector("[role=dialog],[role=alertdialog]") || document.activeElement.matches("input, textarea")) return;
+    if(m.n !== asked || document.querySelector("[role=dialog],[role=alertdialog]") || document.activeElement.matches("input, textarea, [contenteditable]")) return;
     m.back.focus({ preventScroll: true });
   };
   const { x: left, y: top, width, height } = m.box;

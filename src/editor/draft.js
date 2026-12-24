@@ -10,7 +10,7 @@ import { S } from "../core/storage.js";
 import { genId } from "../core/text.js";
 import { tr } from "../lang/index.js";
 import { toast } from "../ui/toast.js";
-import { editingFileId, editorIsDirty, editorOpen, editorOpenedContentTs, editorPendingAssets, editorTextarea, editorTitleInput, openEditor } from "./editor.js";
+import { editingFileId, editorField, editorIsDirty, editorOpen, editorOpenedContentTs, editorPendingAssets, editorTitleInput, openEditor } from "./editor.js";
 
 const TEXT = "app:draft:", PICS = "app:draftPics:", ME = genId();
 let timer = null, letGo = null;
@@ -26,7 +26,7 @@ function store(){
   if(!editorIsDirty()) return S.del(TEXT + ME);
   hold();
   return S.set(TEXT + ME, {
-    id: editingFileId, title: editorTitleInput.value, text: editorTextarea.value, caret: editorTextarea.selectionStart,
+    id: editingFileId, title: editorTitleInput.value, text: editorField.value, caret: editorField.selectionStart,
     openedTs: editorOpenedContentTs, ts: Date.now()
   });
 }
@@ -61,7 +61,8 @@ async function leftBehind(){
   }
   return last;
 }
-// True if there was one, and it is open again.
+// True if there was one, and it is open again; or it waits for the next start,
+// as something else was opened before it could be.
 export async function restoreDraft(){
   const d = await leftBehind();
   if(!d) return false;
@@ -69,7 +70,8 @@ export async function restoreDraft(){
   // saved after all, just before the app went away
   if(f && f.title === d.title && await S.get("file-content:"+f.id) === d.text){ S.del(...old); return false; }
   d.pics = await S.get(PICS + d.by);
-  if(!(await openEditor(f, d))) return false;
+  const opened = await openEditor(f, d);
+  if(!opened) return opened === null;
   // this window's own from here on
   if(d.pics) keepDraftPics();
   await store();

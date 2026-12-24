@@ -6,6 +6,7 @@ import { appInstalled, installApp } from "../../app/install.js";
 import { pickLanguage, pickedLanguage } from "../../app/language.js";
 import { APP_VERSION, apkHref, checkForUpdate, inAndroidApp, showApkDownload, webIsBehind } from "../../app/update.js";
 import { density } from "../../core/state.js";
+import { setWritesLive, writesLive } from "../../editor/pane.js";
 import { useApp } from "../../hooks/useApp.js";
 import { penKnown, penWrites, setPenWrites } from "../../ink/pen.js";
 import { LANG, LANGS, tr } from "../../lang/index.js";
@@ -53,6 +54,9 @@ function Screen(){
     </Row>
     <Row title={tr("settings.motion")}>
       <Segmented label={tr("settings.motion")} value={motion} onChange={setMotion} options={opt(["off", tr("off")], ["normal", tr("motion.normal")], ["slow", tr("motion.slow")])} />
+    </Row>
+    <Row title={tr("settings.editor")} note={tr("settings.editorNote")}>
+      <Segmented label={tr("settings.editor")} value={writesLive ? "on" : "off"} onChange={(v)=> setWritesLive(v === "on")} options={opt(["on", tr("on")], ["off", tr("off")])} />
     </Row>
     {penKnown() && <Row title={tr("settings.pen")} note={tr("settings.penNote")}>
       <Segmented label={tr("settings.pen")} value={penWrites ? "on" : "off"} onChange={(v)=> setPenWrites(v === "on")} options={opt(["on", tr("on")], ["off", tr("off")])} />

@@ -1,7 +1,7 @@
 import { syncBackGuard } from "../app/back.js";
 import { readerScreenVisible } from "../app/screens.js";
 import { tr } from "../lang/index.js";
-import { dropDraft, keepDraftPics } from "./draft.js";
+import { dropDraft, keepDraft, keepDraftPics } from "./draft.js";
 import { readBook } from "../core/books.js";
 import { $, setLang } from "../core/dom.js";
 import { langOf } from "../core/text.js";
@@ -12,7 +12,7 @@ import { setPenMode } from "../ink/tools.js";
 import { chapterChunks, renderChapterHtml } from "../reader/chapters.js";
 import { refreshMarks } from "../reader/marks.js";
 import { flushProgress } from "../reader/progress.js";
-import { readerScreen, libraryScreen, activeFile, readScroll } from "../reader/reader.js";
+import { readerScreen, libraryScreen, activeFile, openBook, readScroll } from "../reader/reader.js";
 import { fitScreen, relaid } from "../reader/resize.js";
 import { pageTools } from "../reader/tools.js";
 import { bodyMissing } from "../sync/payloads.js";
@@ -21,12 +21,14 @@ import { closeAllOverlays } from "../ui/overlays.js";
 import { renderAll } from "../ui/store.js";
 import { closeWayOut, toast } from "../ui/toast.js";
 import { openDialog } from "../ui/ui-state.js";
+import { initPane, liveField, writesLive } from "./pane.js";
 import { readAt, showWritten } from "./spot.js";
 
 /* ---------------- md editor (new file + edit existing) ---------------- */
 let editorScreen;
 export let editorTitleInput;
 export let editorTextarea;
+export let editorField;       // the one it is written in: the plain one, or the new one (pane.js)
 let editorPreviewScroll;
 let editorPreviewPane;
 export let editingFileId = null;
@@ -40,9 +42,23 @@ export let editorPendingAssets = {}; // filename -> data URL; existing assets wh
 export let editorOpenedContentTs = 0;
 export let editorSaving = false;
 let editorPreviewParts = [];  // [{ text, el }] per chapter, so typing re-renders only the chapter typed in
+// the book that is read, as far as there is one on the screen: one on its way
+// back to the shelf is closed already
+const reading = ()=> readerScreenVisible() && !readerScreen.classList.contains("screen-leave") && activeFile ? activeFile.id : null;
+// words in it that are not saved: no other text takes their place
+const busy = ()=> editorOpen() && editorIsDirty();
+let asked = 0;
+// one more each time a text is opened, and closed: what takes a while can tell
+// whether it is still the one it was begun for (save.js)
+export let opening = 0;
+let storedHere = null;        // the book, once some of what is written is stored and the editor is still open
 /* f: the book, or null for a new one. draft: what had been written before the
-   app was closed under it (see draft.js). True once it is open. */
+   app was closed under it (see draft.js). True once it is open, false if it
+   can't be. null if meanwhile another text was asked for or another book
+   opened: putting this one there then would take what is being written. */
 export async function openEditor(f, draft){
+  if(busy() || (draft && asked)) return null;       // a draft is looked for as the app starts, and somebody was faster
+  const turn = ++asked, from = reading();
   closeAllOverlays();
   closeWayOut();
   // A book whose text hasn't arrived used to open as an empty editor, and
@@ -54,8 +70,13 @@ export async function openEditor(f, draft){
     catch(e){ console.warn("book not read", e); toast(tr("editor.notOpened")); return false; }
     if(book.text == null){ bodyMissing(f); return false; }
   }
-  // a book on its way back to the shelf is closed already
-  editorReturnScreen = readerScreenVisible() && !readerScreen.classList.contains("screen-leave") ? "reader" : "library";
+  const live = writesLive ? await liveField($("editorLive"), writtenLive) : null;
+  if(turn !== asked || reading() !== from || busy()) return null;
+  opening++;
+  storedHere = null;
+  editorField = live || editorTextarea;
+  editorScreen.classList.toggle("live", !!live);
+  editorReturnScreen = from ? "reader" : "library";
   if(editorReturnScreen === "reader") flushProgress();
   if(penMode) setPenMode(false);       // left on under the editor, it took the first press of the back button
   // a book deleted since is still the one it belongs to: saving it says so
@@ -63,33 +84,43 @@ export async function openEditor(f, draft){
   editorOpenedContentTs = book.at;
   editorTitleInput.value = f ? f.title : "";
   editorOriginalTitle = editorTitleInput.value;
-  editorTextarea.value = book.text;
-  editorOriginalText = editorTextarea.value;
-  editorPendingAssets = book.pics;
+  // before the text: the new field draws them as soon as it has it
+  editorPendingAssets = draft ? { ...book.pics, ...draft.pics } : book.pics;
+  editorField.value = book.text;
+  editorOriginalText = editorField.value;
   if(draft){
     editorTitleInput.value = draft.title || "";
-    editorTextarea.value = draft.text;
+    editorField.value = draft.text;
     // the version it was begun on: a newer one that came in since is kept too
     editorOpenedContentTs = draft.openedTs || 0;
-    Object.assign(editorPendingAssets, draft.pics);
   }
   inOwnLanguage();
   editorPreviewParts = [];
   editorPreviewPane.innerHTML = "";
   editorPreviewOn = false;
   // left alone, a caret starts at the end of what was put in
-  const at = draft ? draft.caret || 0 : f ? readAt(f, editorTextarea.value) : 0;
-  editorTextarea.setSelectionRange(at, at);
+  const at = draft ? draft.caret || 0 : f ? readAt(f, editorField.value) : 0;
+  editorField.setSelectionRange(at, at);
   applyEditorPreviewState();
   raiseEditor();
-  editorTextarea.focus();
+  editorField.focus();
+  if(live) live.toCaret();
   syncBackGuard();
   return true;
 }
 // what is written in it, in the letters of its own language, before it and in the preview
 function inOwnLanguage(){
-  const lang = langOf(editorTextarea.value);
-  for(const el of [editorTextarea, editorPreviewPane]) setLang(el, lang);
+  const lang = langOf(editorField.value);
+  for(const el of [editorField.el || editorTextarea, editorPreviewPane]) setLang(el, lang);
+  if(editorField.relaid) editorField.relaid();
+}
+// The new field has no preview to be made again: only its letters are seen to,
+// once enough is written to tell the language by.
+let writtenTimer = null;
+function writtenLive(){
+  keepDraft();
+  clearTimeout(writtenTimer);
+  writtenTimer = setTimeout(()=>{ if(editorOpen()) inOwnLanguage(); }, 700);
 }
 /* The editor comes up over the screen it was opened from and goes back down
    to it, as a book does over the shelf. That screen is only put away once it
@@ -108,6 +139,7 @@ function raiseEditor(){
 }
 export function lowerEditor(){
   const s = editorScreen;
+  opening++;
   dropDraft();
   s.classList.remove("arriving");
   s.classList.add("leaving");
@@ -127,7 +159,8 @@ export function askToCloseEditor(){ if(editorIsDirty()) openDialog("leaveEditor"
 export function closeEditor(){
   lowerEditor();
   editingFileId = null;
-  if(editorReturnScreen==="reader" && activeFile){
+  if(editorReturnScreen==="reader" && activeFile && storedHere === activeFile.id) openBook(storedHere);       // it is another text now
+  else if(editorReturnScreen==="reader" && activeFile){
     readerScreen.classList.remove("hidden");
     // Marks may have arrived while the editor covered the reader (a hidden
     // reader isn't refreshed), and the screen may have been turned.
@@ -142,7 +175,7 @@ export function closeEditor(){
   syncBackGuard();
 }
 export function editorIsDirty(){
-  return editorTextarea.value !== editorOriginalText || editorTitleInput.value !== editorOriginalTitle;
+  return editorField.value !== editorOriginalText || editorTitleInput.value !== editorOriginalTitle;
 }
 // desktop has room to show source and rendered preview side by side —
 // no need to toggle between them there, see the 960px CSS breakpoint
@@ -175,10 +208,11 @@ async function renderEditorPreviewContent(follow, glide){
   if(follow) showWritten(editorPreviewScroll, next, editorTextarea.value, editorTextarea.selectionStart, glide);
 }
 // as if it were typed, so that it can be undone
-function insertAtCursor(textarea, text){
-  textarea.focus();
-  if(document.execCommand("insertText", false, text)) return;
-  textarea.setRangeText(text, textarea.selectionStart, textarea.selectionEnd, "end");
+function insertAtCursor(text){
+  const field = editorField;
+  field.focus();
+  if(field.insert) field.insert(text);
+  else if(!document.execCommand("insertText", false, text)) field.setRangeText(text, field.selectionStart, field.selectionEnd, "end");
 }
 // CommonMark only accepts a bare link destination with no whitespace and
 // balanced parentheses. A Windows/Android screenshot is named things like
@@ -212,13 +246,13 @@ async function attachEditorImages(imgFiles){
     try{
       const url = await readFileAsDataURL(imf);
       const name = uniqueAssetName(imf.name);
-      editorPendingAssets[name] = url;
+      editorPendingAssets = { ...editorPendingAssets, [name]: url };     // others now: what shows pictures is drawn again (live/blocks.js)
       inserts.push("!["+mdLinkText(name.replace(/\.[^.]+$/,""))+"]("+mdLinkDest(name)+")");
     }catch(err){}
   }
   if(inserts.length){
-    const at = editorTextarea.selectionStart, needsLeadingBreak = at > 0 && editorTextarea.value[at - 1] !== "\n";
-    insertAtCursor(editorTextarea, (needsLeadingBreak ? "\n" : "") + inserts.join("\n") + "\n");
+    const at = editorField.selectionStart, needsLeadingBreak = at > 0 && editorField.value[at - 1] !== "\n";
+    insertAtCursor((needsLeadingBreak ? "\n" : "") + inserts.join("\n") + "\n");
     // a chapter that already named this picture renders differently now
     editorPreviewParts = [];
     scheduleEditorPreviewRefresh(true);
@@ -227,6 +261,7 @@ async function attachEditorImages(imgFiles){
 }
 let editorBody;
 export function applyEditorPreviewState(){
+  if(editorField !== editorTextarea) return;      // there is none
   const shown = !editorPreviewScroll.classList.contains("hidden") && editorPreviewParts.length > 0;
   if(isEditorSplitView()){
     editorTextarea.classList.remove("hidden");
@@ -242,7 +277,7 @@ export function applyEditorPreviewState(){
 let editorPreviewDebounce = null;
 let editorFollow = false;
 export function scheduleEditorPreviewRefresh(follow){
-  if(!editorOpen()) return;
+  if(!editorOpen() || editorField !== editorTextarea) return;
   editorFollow = editorFollow || follow;
   if(!isEditorSplitView() && !editorPreviewOn) return; // preview pane not visible right now, nothing to refresh
   clearTimeout(editorPreviewDebounce);
@@ -251,6 +286,8 @@ export function scheduleEditorPreviewRefresh(follow){
 
 // Other modules read these directly and change them through here.
 export function setEditingFileId(v){ return (editingFileId = v); }
+// what is stored now is what is edited from here on: its id, version, title and text
+export function goOnFrom(id, ts, title, text){ editingFileId = storedHere = id; editorOpenedContentTs = ts; editorOriginalTitle = title; editorOriginalText = text; }
 export function setEditorOriginalTitle(v){ return (editorOriginalTitle = v); }
 export function setEditorOriginalText(v){ return (editorOriginalText = v); }
 export function setEditorSaving(v){ return (editorSaving = v); }
@@ -259,7 +296,7 @@ export function setEditorSaving(v){ return (editorSaving = v); }
 export function initEditor(){
   editorScreen = $("editorScreen");
   editorTitleInput = $("editorTitleInput");
-  editorTextarea = $("editorTextarea");
+  editorField = editorTextarea = $("editorTextarea");
   editorPreviewScroll = $("editorPreviewScroll");
   editorPreviewPane = $("editorPreviewPane");
   $("editorImageBtn").addEventListener("click", ()=> $("editorImageInput").click());
@@ -268,36 +305,44 @@ export function initEditor(){
     e.target.value = "";
     attachEditorImages(imgFiles);
   });
+  // Files are taken here before the field they are over hears of them: the new
+  // one would read them itself, and put what is in them into the text.
   editorBody = document.querySelector(".editor-body");
   editorBody.addEventListener("dragover", (e)=>{
     if(!holdsFiles(e)) return;
     e.preventDefault();
+    e.stopPropagation();
     editorBody.classList.add("drag-over");
-  });
+  }, true);
   editorBody.addEventListener("dragleave", (e)=>{
     if(e.target===editorBody || !editorBody.contains(e.relatedTarget)) editorBody.classList.remove("drag-over");
   });
   editorBody.addEventListener("drop", (e)=>{
     if(!holdsFiles(e)) return;
     e.preventDefault();
+    e.stopPropagation();
     editorBody.classList.remove("drag-over");
     const imgFiles = [...e.dataTransfer.files].filter(f=> IMAGE_EXT_RE.test(f.name));
-    if(imgFiles.length) attachEditorImages(imgFiles); else toast(tr("editor.imagesOnly"));
-  });
+    if(!imgFiles.length){ toast(tr("editor.imagesOnly")); return; }
+    if(editorField.pointTo) editorField.pointTo(e.clientX, e.clientY);
+    attachEditorImages(imgFiles);
+  }, true);
   // pasting an image (e.g. a screenshot copied to the clipboard) attaches
   // it the same way — browsers give pasted images a blank/generic name, so
   // synthesize one instead of relying on file.name
-  editorTextarea.addEventListener("paste", (e)=>{
+  editorBody.addEventListener("paste", (e)=>{
     const items = Array.from(e.clipboardData && e.clipboardData.items || []);
     const imgItems = items.filter(it=> it.kind==="file" && it.type.startsWith("image/"));
     if(!imgItems.length) return; // let normal text paste proceed
     e.preventDefault();
+    e.stopPropagation();
     const imgFiles = imgItems.map((it,i)=>{
       const blob = it.getAsFile();
       const ext = (it.type.split("/")[1] || "png").replace("jpeg","jpg");
       return new File([blob], "pasted-image-"+Date.now()+(i?"-"+i:"")+"."+ext, {type: it.type});
     });
     attachEditorImages(imgFiles);
-  });
+  }, true);
   $("editorPreviewBtn").addEventListener("click", ()=>{ editorPreviewOn = !editorPreviewOn; applyEditorPreviewState(); });
+  initPane();
 }

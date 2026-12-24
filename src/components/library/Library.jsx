@@ -56,7 +56,7 @@ export function Library(){
     const keys = (e)=>{
       if(e.defaultPrevented || !ui.picking || ui.dialog || $("libraryScreen").classList.contains("hidden")) return;
       if(e.key === "Escape") stopPicking();
-      if(e.key === "Delete" && ui.picked.size && !/INPUT|TEXTAREA/.test(e.target.tagName)) openDialog("deleteBooks", { ids: [...ui.picked] });
+      if(e.key === "Delete" && ui.picked.size && !/INPUT|TEXTAREA/.test(e.target.tagName) && !e.target.isContentEditable) openDialog("deleteBooks", { ids: [...ui.picked] });
     };
     document.addEventListener("keydown", keys);
     return ()=> document.removeEventListener("keydown", keys);

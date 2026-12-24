@@ -158,8 +158,12 @@ export function paintHighlights(el, list){
 // early in a paragraph moved every later highlight onto other words. The
 // stored words decide: the same place if they are still there, else the
 // nearest place they appear, else nowhere (still saved and listed, just
-// not painted onto text it no longer belongs to).
+// not painted onto text it no longer belongs to). Stars among them may have
+// been marks of a bold word that wasn't taken for one (attached.js).
 function locateHighlight(h, blocks){
+  return wordsNow(h, blocks) || (h.text && h.text.includes("**") ? wordsNow({ ...h, text: h.text.replaceAll("**", "") }, blocks) : null);
+}
+function wordsNow(h, blocks){
   const here = blocks[h.block];
   if(!h.text) return here ? { block: here, start: h.start, end: h.end } : null;   // saved before the words were kept
   if(here && here.textContent.slice(h.start, h.end) === h.text) return { block: here, start: h.start, end: h.end };

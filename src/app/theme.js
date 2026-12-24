@@ -2,6 +2,7 @@
    in the room is not a property of the library, and syncing it would drag a
    phone's night setting onto a desktop at noon. index.html applies both
    before the first paint. */
+import { $ } from "../core/dom.js";
 import { local } from "../core/local.js";
 import { tr } from "../lang/index.js";
 import { readerScreen } from "../reader/reader.js";
@@ -34,6 +35,7 @@ export function applyUiTheme(){
   if(resolved === applied) return;
   applied = resolved;
   document.documentElement.dataset.ui = resolved;
+  $("editorScreen").dataset.theme = resolved === "dark" ? "night" : "light";     // for the colours of code (reading.css)
   const meta = document.querySelector('meta[name="theme-color"]');
   if(meta) meta.setAttribute("content", resolved === "dark" ? "#1C1C1E" : "#F7F7F8");
 }

@@ -1,0 +1,94 @@
+/* ============ THE NEW EDITOR ============
+   The text as it will read, in the place it is written (editor/live/), in the
+   page's own letters and measure (reading.css). Every line is an element of its
+   own, and what is around one is padding: the field adds lines up by their
+   boxes, and a margin is in none. The ids are for being heard over the field's
+   own styles, which come after these. */
+.editor-live{display:none;}
+#editorScreen.live :is(.editor-textarea, .editor-split-handle, #editorPreviewScroll, #editorPreviewBtn){display:none;}
+#editorScreen.live .editor-live{
+  display:block; flex:1; min-width:0; height:calc(100% - var(--keyboard, 0px)); background:var(--bg-surface);
+  padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  font-family:var(--read-font); font-size:var(--read-size); line-height:var(--read-line); color:var(--rt);
+  --step:1.5em;      /* one deeper in a list */
+}
+#editorLive .cm-editor{height:100%; outline:none;}
+#editorLive .cm-scroller{font:inherit; line-height:inherit; scrollbar-width:thin; scrollbar-color:var(--border-strong) transparent; scrollbar-gutter:stable both-edges;}
+#editorLive .cm-content{
+  max-width:min(680px, calc(100% - 32px)); margin:0 auto; padding:32px 6px 40vh; caret-color:var(--accent-text);
+  word-break:var(--break); overflow-wrap:anywhere; font-kerning:normal;
+}
+#editorLive .cm-line{padding:0;}
+#editorLive .cm-placeholder{color:var(--text-tertiary); white-space:pre-wrap;}
+#editorLive .cm-dropCursor{border-color:var(--accent); border-width:2px;}
+
+/* What is put on either side of something hidden, for a caret to stand at, is
+   a picture, and a line may end at one: a comma after a bold word began the next. */
+.cm-widgetBuffer:has(+ .lv-gone), .lv-gone + .cm-widgetBuffer{position:absolute;}
+
+/* what makes the text look so: seen where the caret is */
+.lv-mark{color:var(--read-muted); font-weight:400;}
+.lv-faint, .lv-math{color:var(--read-muted); font-family:var(--mono-font); font-size:.86em;}
+.lv-strong{font-weight:600;}
+.lv-em{font-style:italic;}
+.lv-strike{text-decoration:line-through;}
+.lv-link{color:var(--read-accent); text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:.24em; text-decoration-color:color-mix(in srgb, var(--read-accent) 45%, transparent);}
+.lv-code{font-family:var(--mono-font); font-size:.86em; background:var(--read-soft); padding:.12em .38em; border-radius:5px;}
+
+#editorLive .lv-h{font-weight:600; line-height:1.4; letter-spacing:-.02em; padding-top:.35em;}
+#editorLive .lv-h1{font-size:1.6em; line-height:1.3; padding-bottom:.35em; border-bottom:1px solid var(--read-rule);}
+#editorLive .lv-h2{font-size:1.32em;}
+#editorLive .lv-h3{font-size:1.14em;}
+#editorLive .lv-h4{color:var(--read-accent);}
+#editorLive :is(.lv-h5, .lv-h6){font-size:.92em; color:var(--read-muted); letter-spacing:0;}
+
+/* in a quote --q deep, in a list --in deep: what is before the words hangs in the last step */
+#editorLive :is(.lv-quote, .lv-in){padding-left:calc(var(--q, 0) * 1.1em + var(--in, 0) * var(--step));}
+#editorLive .lv-item{padding-top:.12em; padding-bottom:.12em; text-indent:calc(var(--step) * -1);}
+.lv-item > *{text-indent:0;}
+.lv-dot, .lv-no, .lv-box-in{display:inline-block; min-width:var(--step); color:var(--read-muted); font-variant-numeric:tabular-nums;}
+.lv-no{padding-right:.3em;}
+#editorLive .lv-quote{
+  border-left:3px solid var(--read-accent); background:linear-gradient(var(--read-accent), var(--read-accent)) 1.1em 0 / calc(min(var(--q) - 1, 1) * 3px) 100% no-repeat color-mix(in srgb, var(--read-accent) 8%, transparent);
+}
+#editorLive .lv-quote.lv-first{padding-top:.4em; border-top-right-radius:10px;}
+#editorLive .lv-quote.lv-last{padding-bottom:.4em; border-bottom-right-radius:10px;}
+.lv-box{
+  -webkit-appearance:none; appearance:none; width:1.02em; height:1.02em; margin:0; vertical-align:-.16em; font-size:1em; cursor:pointer;
+  border:1.5px solid var(--read-muted); border-radius:.26em; background:transparent;
+}
+.lv-box:checked{
+  border-color:var(--read-accent); background:var(--read-accent) no-repeat center / 78% url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+.lv-done{color:var(--read-muted);}
+
+#editorLive :is(.lv-pre, .lv-raw){font-family:var(--mono-font); font-size:.84em; line-height:1.6;}
+#editorLive .lv-pre{background:var(--read-soft); padding:0 16px;}
+#editorLive .lv-pre.lv-first{padding-top:6px; border-radius:10px 10px 0 0;}
+#editorLive .lv-pre.lv-last{padding-bottom:6px; border-radius:0 0 10px 10px;}
+#editorLive .lv-pre.lv-first.lv-last{border-radius:10px;}
+#editorLive .lv-pre.lv-in{margin-left:calc(var(--in) * var(--step) / .84); text-indent:0;}
+#editorLive .lv-rule{background:linear-gradient(var(--read-rule), var(--read-rule)) center / 100% 1px no-repeat;}
+
+.lv-pic{display:block; padding:8px 0;}
+.lv-pic img{display:block; max-width:100%; margin:0 auto; border-radius:8px;}
+#editorLive .lv-only{font-size:0; line-height:0;}      /* its name is out of sight, and leaves no line above it */
+.lv-block{display:block;}
+#editorLive .katex{font-size:1.05em;}
+
+/* drawn by the reader, in the place of the lines it is made from */
+#editorLive .lv-made{display:flow-root; max-width:none; margin:0; padding:4px 0; white-space:normal; cursor:text;}
+.lv-made > *{margin-top:0; margin-bottom:0;}
+#editorLive .lv-made img{cursor:text; margin-top:0; margin-bottom:0;}
+#editorLive .lv-made :is(.katex-display, .table-scroll){margin:0;}
+#editorLive .lv-under{padding:8px 0;}
+
+/* looking for words in it */
+#editorLive .cm-panels{border:none; background:var(--bg-surface); color:var(--text-primary); font-family:var(--ui-font); font-size:14px; line-height:1.5;}
+.lv-find{display:flex; align-items:center; gap:4px; max-width:min(680px, calc(100% - 32px)); margin:0 auto; padding:8px 0;}
+.lv-find .search-field{flex:1; max-width:none;}
+.lv-find .search-field input{padding-right:72px;}
+.lv-count{position:absolute; right:12px; color:var(--text-secondary); font-size:12px; font-variant-numeric:tabular-nums; pointer-events:none;}
+#editorLive .cm-searchMatch{background:rgba(255,196,60,.42);}
+#editorLive .cm-searchMatch-selected{background:#F59E2C; color:#1d1e21;}
+#editorLive .cm-searchMatch-selected *{color:inherit;}

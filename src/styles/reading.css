@@ -10,7 +10,7 @@
    colour itself, so the four themes, a custom pair and the editor's
    preview all get rules, panels and muted greys that belong to them —
    the fixed rgba(0,0,0,…) ones vanished on the night page. */
-.read-inner, .read-end, .page-band{
+.read-inner, .read-end, .page-band, .editor-live{
   --rt:var(--read-text, #1d1e21);
   --read-rule:color-mix(in srgb, var(--rt) 14%, transparent);
   --read-soft:color-mix(in srgb, var(--rt) 5.5%, transparent);
@@ -30,7 +30,7 @@
    above would be dropped — rules, code panels, and with them the drawn
    checkboxes. Plain values that read on light and dark pages alike. */
 @supports not (color: color-mix(in srgb, red 50%, blue)){
-  .read-inner, .read-end, .page-band{
+  .read-inner, .read-end, .page-band, .editor-live{
     --read-rule:rgba(128,128,128,.32); --read-soft:rgba(128,128,128,.12); --read-muted:rgba(128,128,128,.95);
     --read-accent:var(--read-accent-theme, #C97A45);
   }
@@ -286,7 +286,7 @@
 .end-card .btn, .end-card .btn:active:not(:disabled){background:var(--read-soft); color:var(--rt);}
 @media (hover:hover) and (pointer:fine){ .end-card .btn:hover:not(:disabled){background:var(--read-rule);} }
 
-/* the editor's preview is the one place .read-inner renders without a
-   reader theme, so it needs the app's own colours instead of the light
-   defaults baked into the reading styles */
-:root[data-ui="dark"] #editorPreviewScroll{--read-bg:var(--bg-app); --read-text:var(--text-primary);}
+/* the editor is the one place a page renders without a reader theme, so it
+   needs the app's own colours instead of the light defaults baked into the
+   reading styles */
+:root[data-ui="dark"] :is(#editorPreviewScroll, .editor-live){--read-bg:var(--bg-app); --read-text:var(--text-primary);}

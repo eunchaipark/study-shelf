@@ -1,6 +1,7 @@
 import { pictureFor } from "../core/pictures.js";
 import { cleanTitle, escapeHtml } from "../core/text.js";
 import { tr } from "../lang/index.js";
+import { attachedWords, covered } from "./attached.js";
 
 /* ---------------- markdown -> chapters ---------------- */
 // LaTeX math ($...$ inline, $$...$$ block) is pulled out into placeholders
@@ -41,26 +42,31 @@ function injectMath(html, store){
     catch(e){ return m; }
   });
 }
-// CommonMark's emphasis rules (which marked correctly implements) refuse
-// to close **bold**/*italic* when the character right before the closing
-// delimiter is punctuation and the character right after is a letter/digit
-// with no space in between — e.g. "**모델(Model)**과" never becomes <strong>,
-// because ")" then "과" trips the rule. That combination is extremely
-// common in Korean, where grammatical particles attach directly to the
-// preceding word with no space, so it silently breaks bold/italic constantly
-// in Korean notes. Pre-convert just that pattern to literal <strong>/<em>
-// before marked ever sees it; normal usage (followed by space/punctuation/
-// end-of-line) already works fine and is left to marked as-is. Code spans
-// and fenced code blocks are skipped so `**` used as an operator (e.g.
-// Python's 2**3) is never touched.
-function fixAttachedEmphasis(md){
-  return mapOutsideCode(md, (seg)=>{
-    let out = seg.replace(/\*\*([^\*\n]+?)\*\*(?=[\p{L}\p{N}])/gu, (m, inner)=>
-      "<strong>"+marked.parseInline(inner)+"</strong>");
-    out = out.replace(/(^|[^*])\*([^\*\n]+?)\*(?=[\p{L}\p{N}])/gu, (m, before, inner)=>
-      before+"<em>"+marked.parseInline(inner)+"</em>");
-    return out;
-  });
+// In a block of html the standard leaves every mark as it is. A word with letters
+// written onto it is meant to be bold there too: "<summary>**핵심**은".
+function wordsInHtml(html){
+  const all = covered(html);
+  let out = "", done = 0;
+  for(const pair of all.matchAll(/(\*\*?)[^\s*](?:[^*\n]*[^\s*])?\1/g)){
+    const at = pair.index, end = at + pair[0].length, m = /^[\p{L}\p{N}]/u.test(all.slice(end, end + 2)) && attachedWords(all.slice(at), all.charAt(at - 1));
+    if(!m || m.length !== end - at) continue;
+    const tag = m.n > 1 ? "strong" : "em";
+    out += html.slice(done, at) + `<${tag}>` + marked.parseInline(html.slice(at + m.n, end - m.n)) + `</${tag}>`;
+    done = end;
+  }
+  return out + html.slice(done);
+}
+// The parser, with what it is told as soon as it is there: see attached.js.
+let told = false;
+function parser(){
+  if(!told) marked.use({ renderer: { html: (html, block)=> block ? wordsInHtml(html) : false }, tokenizer: { emStrong(src, all){      // all: what src is the rest of, covered
+    const at = all.length - src.length, m = attachedWords(all.slice(at), all.charAt(at - 1));
+    if(!m) return false;
+    const raw = src.slice(0, m.length), text = raw.slice(m.n, -m.n);
+    return { type: m.n > 1 ? "strong" : "em", raw, text, tokens: this.lexer.inlineTokens(text) };
+  } } });
+  told = true;
+  return marked;
 }
 // Rewrites <img src="relative-name.png"> to the matching data: URL from an
 // uploaded-alongside-the-md asset map; remote/data URLs pass through untouched.
@@ -123,9 +129,8 @@ function wrapWideTables(root){
   });
 }
 export function renderChapterHtml(text, assetMap){
-  const {text: mathSafeText, store} = extractMath(text);
-  const safeText = fixAttachedEmphasis(mathSafeText);
-  let html = marked.parse(safeText);
+  const {text: safeText, store} = extractMath(text);
+  let html = parser().parse(safeText);
   html = injectMath(html, store);
   html = applyLocalImages(html, assetMap);
   const clean = DOMPurify.sanitize(html);
@@ -157,12 +162,12 @@ export function chapterTokens(text){
     lines.push(i + more);
     for(const m of l.matchAll(/@@MATH(\d+)@@/g)) if(store[m[1]]) more += store[m[1]].expr.split("\n").length - 1;
   });
-  return { tokens: new marked.Lexer().blockTokens(fixAttachedEmphasis(safe).replace(/\r\n?/g, "\n"), []), lines };
+  return { tokens: new (parser().Lexer)().blockTokens(safe.replace(/\r\n?/g, "\n"), []), lines };
 }
 // The same text for finding words in, with nothing in it to look at: a
 // formula is there as the one thing it is (see reader/find.js).
 export function chapterWords(text){
-  return marked.parse(fixAttachedEmphasis(extractMath(text).text)).replace(/@@MATH\d+@@/g, '<span class="katex"></span>');
+  return parser().parse(extractMath(text).text).replace(/@@MATH\d+@@/g, '<span class="katex"></span>');
 }
 // Each chapter's HTML is made the first time it is asked for: opening a
 // long book used to parse every chapter before the first could show.

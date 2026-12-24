@@ -1,4 +1,5 @@
 import { syncBackGuard } from "../app/back.js";
+import { readerScreenVisible } from "../app/screens.js";
 import { bookData } from "../core/books.js";
 import { later } from "../core/clock.js";
 import { picturesIn } from "../core/pictures.js";
@@ -6,10 +7,10 @@ import { files, keepFiles, setFiles } from "../core/state.js";
 import { labelTitle, genId } from "../core/text.js";
 import { tr } from "../lang/index.js";
 import {
-  editorOpen, lowerEditor, editorTitleInput, editorTextarea, editingFileId, setEditingFileId,
+  editorOpen, lowerEditor, editorTitleInput, editorTextarea, editorField, editingFileId, setEditingFileId,
   editorOriginalTitle, setEditorOriginalTitle, editorOriginalText, setEditorOriginalText,
-  editorReturnScreen, editorPendingAssets, editorOpenedContentTs, editorSaving, setEditorSaving,
-  applyEditorPreviewState, scheduleEditorPreviewRefresh
+  editorReturnScreen, editorPendingAssets, editorOpenedContentTs, editorSaving, goOnFrom, setEditorSaving,
+  applyEditorPreviewState, opening, scheduleEditorPreviewRefresh
 } from "./editor.js";
 import { keepDraft } from "./draft.js";
 import { newBookFolderId } from "../library/folders.js";
@@ -108,31 +109,35 @@ export async function saveEditorFile(){
   finally{ setEditorSaving(false); }
 }
 async function saveEditorFileNow(){
-  const title = labelTitle(editorTitleInput.value) || tr("untitled");
-  const text = editorTextarea.value;
+  // Looked up once, now: before all of it is stored this text may have been left,
+  // and what the editor says of itself be about another book.
+  const begun = opening, id = editingFileId, openedTs = editorOpenedContentTs, oldText = editorOriginalText, oldTitle = editorOriginalTitle;
+  const named = editorTitleInput.value, title = labelTitle(named) || tr("untitled");
+  const text = editorField.value;
   const chapters = chapterChunks(text, title);
   const pics = picturesIn(text, editorPendingAssets);
   // What moves along with the text is worked out before anything is changed,
   // and again if marks came in from another device meanwhile.
   let f, changedElsewhere, was = [], map = null, moved = [], seen = null;
   for(;;){
-    f = editingFileId ? files.find(x=> x.id === editingFileId) : null;
+    f = id ? files.find(x=> x.id === id) : null;
     // A sync brought in a newer version of this book while the editor was
     // open. Saving over it would erase that edit on every device without a
     // word, so this one is kept beside it as a copy instead.
-    changedElsewhere = !!f && fileContentTs(f) !== editorOpenedContentTs;
+    changedElsewhere = !!f && fileContentTs(f) !== openedTs;
     if(!f || changedElsewhere || seen === markClocksOf(f)) break;
     seen = markClocksOf(f);
-    was = chapterChunks(editorOriginalText, editorOriginalTitle.trim() || f.title);
+    was = chapterChunks(oldText, oldTitle.trim() || f.title);
     map = matchChapters(was, chapters);
     moved = await movedMarks(f, was, chapters, map).catch((e)=>{ console.warn("marks not moved", e); return []; });
   }
-  const originalVanished = !!editingFileId && !f;
+  const originalVanished = !!id && !f;
   // All of it is stored or nothing is, in one write begun the moment the
   // clocks move. Stored one after the other, an app closed in between was left
   // with the new text and the old chapters' marks; and a download checking in
   // between saw the old clock and wrote another device's text over this one.
   // A write that failed used to close the editor as though it had worked.
+  let kept = f;            // what it is stored as
   const now = f ? later(Math.max(fileContentTs(f), f.updatedTs || 0)) : Date.now();
   if(f && !changedElsewhere){
     const { contentTs, updatedTs, title: name, chapterCount, progress: p, bookmarks } = f;
@@ -169,16 +174,30 @@ async function saveEditorFileNow(){
       contentTs: now,
       progress: { chapterIdx: 0, pct: 0 }
     };
-    files.push(rec);
+    files.push(kept = rec);
     try{ await keepFiles(bookData(rec.id, text, pics)); }
     catch(e){ setFiles(files.filter(x=> x !== rec)); return; }
   }
   if(originalVanished) toast(tr("editor.savedAsNew"));
   else if(changedElsewhere) toast(tr("editor.savedAsCopy"));
-  const savedId = (originalVanished || changedElsewhere) ? null : editingFileId;
+  const savedId = (originalVanished || changedElsewhere) ? null : id;
+  // It was left while it was being stored, and another text may have been begun
+  // since: that one stays open, and its draft is kept.
+  if(begun !== opening){
+    if(!editorOpen() && readerScreenVisible() && activeFile && f && activeFile.id === f.id) await openBook(f.id);
+    else renderAll();
+    return;
+  }
+  // More was written since: it stays open, on what is stored now.
+  if(editorField.value !== text || editorTitleInput.value !== named){
+    goOnFrom(kept.id, now, named, text);
+    keepDraft();
+    renderAll();
+    return;
+  }
   const returnToReader = editorReturnScreen==="reader" && activeFile && savedId && activeFile.id===savedId;
   setEditorOriginalTitle(editorTitleInput.value);
-  setEditorOriginalText(editorTextarea.value);
+  setEditorOriginalText(editorField.value);
   lowerEditor();
   setEditingFileId(null);
   if(returnToReader){

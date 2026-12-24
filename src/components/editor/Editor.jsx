@@ -4,8 +4,8 @@ import { saveEditorFile } from "../../editor/save.js";
 import { tr } from "../../lang/index.js";
 import { Button, IconButton } from "../ui/Button.jsx";
 
-/* The editor's frame, drawn once: editor/ owns the text, the preview and
-   what the buttons with ids do. */
+/* The editor's frame, drawn once: editor/ owns the text, in the one field or
+   the other (pane.js), the preview and what the buttons with ids do. */
 export function Editor(){
   return (
     <section id="editorScreen" className="screen hidden">
@@ -20,6 +20,7 @@ export function Editor(){
       </header>
       <div className="editor-body" data-drop={tr("editor.dropImage")}>
         <textarea id="editorTextarea" className="editor-textarea" spellCheck="false" aria-label={tr("editor.body")} placeholder={tr("editor.placeholder")} />
+        <div id="editorLive" className="editor-live" />
         <div className="editor-split-handle" id="editorSplitHandle" aria-hidden="true" />
         <div className="read-scroll hidden" id="editorPreviewScroll"><div className="read-inner" id="editorPreviewPane" /></div>
       </div>

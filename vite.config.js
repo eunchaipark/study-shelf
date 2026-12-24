@@ -19,12 +19,15 @@ function serviceWorker(){
     configResolved(c){ outDir = c.build.outDir; },
     writeBundle(_, bundle){
       const made = Object.keys(bundle).filter((f)=> f !== "index.html" && !f.endsWith(".map"));
+      // the new editor is for those who picked it: they fetch it themselves (editor/pane.js)
+      const later = made.filter((f)=> /[\\/]editor[\\/]live[\\/]live\.js$/.test(bundle[f].facadeModuleId || ""));
+      if(!later.length) throw new Error("the new editor is not a file of its own");
       const file = path.join(outDir, "sw.js");
       const src = fs.readFileSync("public/sw.js", "utf8");
       // the cache is named after the build as well as the version, so a build
       // never writes into the cache a page is being served from
       const build = createHash("sha256").update(made.join()).digest("hex").slice(0, 8);
-      const out = src.replaceAll("__VERSION__", version).replaceAll("__BUILD__", build).replace("/* __BUILD_FILES__ */", made.map((f)=> JSON.stringify("./" + f)).join(", "));
+      const out = src.replaceAll("__VERSION__", version).replaceAll("__BUILD__", build).replace("/* __BUILD_FILES__ */", made.filter((f)=> !later.includes(f)).map((f)=> JSON.stringify("./" + f)).join(", "));
       if(/__(VERSION|BUILD|BUILD_FILES)__/.test(out)) throw new Error("sw.js still has a placeholder");
       fs.writeFileSync(file, out);
     },
